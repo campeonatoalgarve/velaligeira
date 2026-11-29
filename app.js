@@ -137,11 +137,11 @@ function viewLogin(){
 async function gasEntrar(user, pass){
   V.loginMsg=''; 
   try{ const r=JSON.parse(await gasCall('entrar', user, pass));
-    if(r.ok){ gasSessao(r); try{ sessionStorage.setItem('ca_ses',JSON.stringify(r)); }catch(e){} V.sec=r.clube==='ARVS'?'admin':'chegadas'; render(); return true; }
+    if(r.ok){ gasSessao(r); try{ sessionStorage.setItem('ca_ses',JSON.stringify(r)); }catch(e){} V.sec=r.tipo==='juiz'?'juri':r.clube==='ARVS'?'admin':'chegadas'; render(); return true; }
     V.loginMsg='Utilizador ou palavra-passe errados.'; render();
   }catch(e){ V.loginMsg='Não foi possível entrar: '+String(e&&e.message||e); render(); }
   return false; }
-function gasSessao(r){ CAP.code=r.token; CAP.me=r.nome; if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
+function gasSessao(r){ CAP.code=r.token; CAP.me=r.nome; CAP.nom=r.nomeacoes||{}; if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
 function viewInicio(){
   const last=(S.log||[]).slice(-6).reverse();
   return `<section class="hero band"><div class="wrap"><h1>Campeonato do Algarve de Vela Ligeira ${esc(S.season)}</h1>
@@ -362,12 +362,15 @@ const canEntry = e => isAdmin() || (V.role==='club' && e.club===V.club);
 function viewClubes(){
   if(V.role==='public') return CAP.gas?viewLogin():viewInicio();
   if(V.role==='pending'||V.role==='editor') return viewPedido();
+  if(V.role==='juiz') return viewJuri();
   const nreg=regsVisible().length;
-  const tabs=[['chegadas','Chegadas'],['presencas','Presenças'],['inscritos','Inscritos'],['online','Inscrições online'+(nreg?` (${nreg})`:'')]]; if(isAdmin()) tabs.push(['admin','Administração']);
+  const tabs=[['chegadas','Chegadas'],['presencas','Presenças'],['inscritos','Inscritos'],['online','Inscrições online'+(nreg?` (${nreg})`:'')]];
+  if(CAP.gas) tabs.push(['docsp','Documentos das etapas']);
+  if(isAdmin()){ tabs.push(['admin','Administração']); if(CAP.gas) tabs.push(['users','Utilizadores']); }
   const myStages=S.stages.filter(canStage);
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
   let body='';
-  if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='online') body=secOnline(); else body=secAdmin();
+  if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsPriv(canStage); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin();
   return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${CAP.sample?'':' · leitura de fotografias indisponível nesta vista'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
    <div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${body}</div></section>`;
@@ -654,6 +657,89 @@ function editorToRace(E,draft){ return {id:E.id,stage:E.stage,cls:E.cls,n:E.n,ph
 function openEditor(r){ const lines=r.results.map(x=>({k:uid(),sail:x.sail||entryById(r.cls,x.e).sail,e:x.e,code:x.code||'',tie:!!x.tie,doubt:false}));
   V.editor={id:r.id,stage:r.stage,cls:r.cls,n:r.n,photo:r.photo,photoUrl:r.photo?'/_blob/'+r.photo:null,lines,careful:false}; }
 
+/* ---------- Júri, documentos privados das etapas e utilizadores (servidor Google) ---------- */
+const CARGOS={PCR:'Presidente da Comissão de Regatas',MCR:'Membro da Comissão de Regatas',PCP:'Presidente da Comissão de Protestos',MCP:'Membro da Comissão de Protestos'};
+const isJuizDe = st => V.role==='juiz' && !!(CAP.nom||{})[st.id];
+const canDocs = st => canStage(st) || isJuizDe(st);
+function viewJuri(){
+  const nom=CAP.nom||{}, mine=S.stages.filter(st=>nom[st.id]);
+  return `<section class="band"><div class="wrap"><h1>Júri</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')}</p>
+   ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
+   <div class="card"><h2>As minhas nomeações ${esc(S.season)}</h2>${mine.length?`<div class="scroll"><table><thead><tr><th>Etapa</th><th>Datas</th><th>Clube organizador</th><th>Cargo</th></tr></thead><tbody>${mine.map(st=>`<tr><td><b>${esc(st.name)}</b></td><td>${esc(st.dates||'a definir')}</td><td>${esc(clubName(st.club)||'a definir')}</td><td>${esc(CARGOS[nom[st.id]]||nom[st.id])}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Não tem nomeações nesta época.</p>'}</div>
+   ${mine.length?`<div style="margin-top:18px">${secDocsPriv(isJuizDe)}</div>`:''}</div></section>`;
+}
+const DOCS_P={}; let docsLoading={};
+async function loadDocs(stId){ if(docsLoading[stId]) return; docsLoading[stId]=true;
+  try{ const r=JSON.parse(await gasCall('docsEtapa',stId,CAP.code||'')); DOCS_P[stId]=r.ok?r.docs:{err:r.code}; }
+  catch(e){ DOCS_P[stId]={err:String(e&&e.message||e)}; } finally{ docsLoading[stId]=false; render(); } }
+const fmtSize = b => b>1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';
+function secDocsPriv(filt){
+  const list=S.stages.filter(filt); if(!list.length) return '<div class="empty">Não tem etapas atribuídas.</div>';
+  if(!list.some(s=>s.id===V.stage)) V.stage=list[0].id;
+  const st=stage(V.stage), d=DOCS_P[st.id]; if(d===undefined) loadDocs(st.id);
+  return `<div class="tabs" role="group" aria-label="Etapa">${list.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${esc(s.name)}</button>`).join('')}</div>
+   <div class="card"><h2>Documentos privados · ${esc(st.name)}</h2><p class="note">Só veem estes documentos a ARVS, o clube organizador e os juízes nomeados para esta etapa.</p>
+   ${d===undefined?'<p class="mute">A carregar…</p>':d.err?`<div class="msg err">Não foi possível abrir a lista (${esc(d.err)}).</div>`:d.length?`<div class="scroll"><table><thead><tr><th>Documento</th><th>Tamanho</th><th>Carregado</th><th></th></tr></thead><tbody>${d.map(f=>`<tr><td><b>${esc(f.name)}</b></td><td>${fmtSize(f.size||0)}</td><td>${esc(fmtAt(f.at))}${f.by?' · '+esc(f.by):''}</td><td class="row" style="gap:6px"><button class="sm" data-act="docopen" data-id="${esc(f.id)}">Abrir</button>${f.del?`<button class="sm ghost" data-act="docdel" data-id="${esc(f.id)}">Apagar</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Ainda não há documentos nesta etapa.</p>'}
+   <div class="row" style="margin-top:12px"><label class="f">Carregar documento (até 20 MB)<input type="file" id="docUp"></label></div></div>`;
+}
+async function docUpload(file){
+  const st=stage(V.stage); if(!st||!file) return; if(file.size>20*1048576){ V.msg=['err','O ficheiro tem mais de 20 MB.']; render(); return; }
+  V.msg=['warn','A carregar '+file.name+'…']; render();
+  try{ const b64=u8b64(new Uint8Array(await file.arrayBuffer()));
+    const r=JSON.parse(await gasCall('carregarDoc',st.id,file.name,file.type||'application/octet-stream',b64,CAP.code||''));
+    V.msg=r.ok?['ok','Documento carregado.']:['err','Não foi possível carregar ('+r.code+').']; }
+  catch(e){ V.msg=['err','Não foi possível carregar: '+String(e&&e.message||e)]; }
+  delete DOCS_P[st.id]; render(); }
+async function docOpen(id,btn){
+  const st=stage(V.stage), w=window.open('','_blank'); const label=btn.textContent; btn.disabled=true; btn.textContent='A abrir…';
+  try{ const r=JSON.parse(await gasCall('abrirDoc',st.id,id,CAP.code||'')); if(!r.ok) throw new Error(r.code);
+    const bin=atob(r.b64), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+    const url=URL.createObjectURL(new Blob([u8],{type:r.mime||'application/octet-stream'}));
+    if(w&&/^(application\/pdf|image\/|text\/)/.test(r.mime||'')) w.location=url;
+    else { if(w) w.close(); const a=document.createElement('a'); a.href=url; a.download=r.name||'documento'; document.body.appendChild(a); a.click(); a.remove(); }
+    setTimeout(()=>URL.revokeObjectURL(url),120000); }
+  catch(e){ if(w) w.close(); V.msg=['err','Não foi possível abrir o documento ('+String(e&&e.message||e)+').']; render(); }
+  finally{ btn.disabled=false; btn.textContent=label; } }
+/* Utilizadores: só a ARVS vê e altera (lidos do servidor, nunca ficam nos dados públicos) */
+let USERS=null, usersLoading=false;
+async function loadUsers(){ if(usersLoading) return; usersLoading=true;
+  try{ const r=JSON.parse(await gasCall('listarUtilizadores',CAP.code||''));
+    USERS=r.ok?Object.keys(r.users).sort().map(k=>Object.assign({user:k},r.users[k])):{err:r.code}; }
+  catch(e){ USERS={err:String(e&&e.message||e)}; } finally{ usersLoading=false; render(); } }
+const genPass = () => { const a='abcdefghjkmnpqrstuvwxyz', n='23456789'; let p=''; for(let i=0;i<4;i++) p+=a[Math.floor(Math.random()*a.length)]; p+='-'; for(let i=0;i<4;i++) p+=n[Math.floor(Math.random()*n.length)]; return p; };
+const userTipo = u => u.tipo||(u.clube==='ARVS'?'arvs':'clube');
+function secUsers(){
+  if(USERS===null){ loadUsers(); return '<p class="mute">A carregar utilizadores…</p>'; }
+  if(USERS.err) return `<div class="msg err">Não foi possível ler os utilizadores (${esc(USERS.err)}).</div>`;
+  const row=(u,i)=>{ const t=userTipo(u);
+    return `<tr><td><input data-usr="${i}" data-f="user" value="${esc(u.user)}" style="width:11em" autocomplete="off"></td>
+     <td><input data-usr="${i}" data-f="senha" value="${esc(u.senha)}" style="width:8em" autocomplete="off"> <button class="sm ghost" data-act="usrgen" data-i="${i}" title="Gerar nova palavra-passe">↻</button></td>
+     <td><input data-usr="${i}" data-f="nome" value="${esc(u.nome)}" style="width:13em"></td>
+     <td><select data-usr="${i}" data-f="tipo">${[['arvs','ARVS'],['clube','Clube'],['juiz','Juiz']].map(([k,l])=>`<option value="${k}" ${t===k?'selected':''}>${l}</option>`).join('')}</select></td>
+     <td>${t==='clube'?`<select data-usr="${i}" data-f="clube">${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}" ${c.code===u.clube?'selected':''}>${esc(c.code)}</option>`).join('')}</select>`:t==='juiz'?`<input class="small" data-usr="${i}" data-f="ld" value="${esc(u.ld||'')}" placeholder="L.D." style="width:5em">`:'<span class="mute">tudo</span>'}</td>
+     <td>${t==='juiz'?S.stages.map(st=>`<label class="row" style="gap:4px;display:inline-flex;margin:0 8px 4px 0">${esc(st.name)} <select data-usr="${i}" data-f="nom" data-st="${st.id}"><option value=""></option>${Object.keys(CARGOS).map(k=>`<option value="${k}" ${(u.nomeacoes||{})[st.id]===k?'selected':''} title="${esc(CARGOS[k])}">${k}</option>`).join('')}</select></label>`).join(''):''}</td>
+     <td><button class="sm ghost" data-act="usrdel" data-i="${i}">Retirar</button></td></tr>`; };
+  return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Só a ARVS vê esta lista. Cargos: ${Object.entries(CARGOS).map(([k,v])=>`<b>${k}</b> ${esc(v)}`).join(' · ')}. Ao mudar a palavra-passe ou retirar um utilizador, a sessão dele termina na ação seguinte.</p>
+   <div class="scroll"><table><thead><tr><th>Utilizador</th><th>Palavra-passe</th><th>Nome</th><th>Tipo</th><th>Clube / L.D.</th><th>Nomeações</th><th></th></tr></thead><tbody>${USERS.map(row).join('')}</tbody></table></div>
+   <div class="row" style="margin-top:12px"><button data-act="usradd">+ Novo utilizador</button><button class="pri" data-act="usrsave">Gravar utilizadores</button><button class="ghost" data-act="usrreload">Recarregar</button></div></div>`;
+}
+function readUsers(){ if(!Array.isArray(USERS)) return; document.querySelectorAll('[data-usr]').forEach(i=>{ const u=USERS[+i.dataset.usr]; if(!u) return; const f=i.dataset.f, v=i.value.trim();
+  if(f==='nom'){ u.nomeacoes=u.nomeacoes||{}; if(v) u.nomeacoes[i.dataset.st]=v; else delete u.nomeacoes[i.dataset.st]; }
+  else if(f==='tipo'){ u.tipo=v; if(v==='arvs') u.clube='ARVS'; else if(v==='juiz') u.clube='JURI'; else if(!u.clube||u.clube==='ARVS'||u.clube==='JURI') u.clube=(S.clubs.find(c=>c.code!=='ARVS')||{}).code||''; }
+  else u[f]=v; }); }
+async function saveUsers(){
+  readUsers(); const map={}, seen={};
+  for(const u of USERS){ const k=String(u.user||'').trim().toLowerCase(); if(!k){ V.msg=['err','Há um utilizador sem nome de utilizador.']; return render(); }
+    if(seen[k]){ V.msg=['err','O utilizador "'+k+'" está repetido.']; return render(); } seen[k]=1;
+    if(String(u.senha||'').length<4){ V.msg=['err','A palavra-passe de "'+k+'" tem de ter pelo menos 4 caracteres.']; return render(); }
+    const t=userTipo(u), o={senha:u.senha,nome:u.nome||k,tipo:t,clube:t==='arvs'?'ARVS':t==='juiz'?'JURI':u.clube};
+    if(t==='juiz'){ o.ld=u.ld||''; o.nomeacoes=u.nomeacoes||{}; } map[k]=o; }
+  V.msg=['warn','A gravar utilizadores…']; render();
+  try{ const r=JSON.parse(await gasCall('gravarUtilizadores',map,CAP.code||''));
+    V.msg=r.ok?['ok','Utilizadores gravados.']:['err',r.code==='lockout'?'Tem de ficar pelo menos um utilizador ARVS (e o seu).':'Não foi possível gravar ('+r.code+').'];
+    if(r.ok){ USERS=null; } }
+  catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; }
+  render(); }
 /* ---------- eventos ---------- */
 function lineOf(k){ return V.editor.lines.find(l=>l.k===k); }
 document.addEventListener('click', async ev=>{
@@ -674,6 +760,13 @@ document.addEventListener('click', async ev=>{
     S.docs=S.docs||[]; S.docs.push({id:'d'+Date.now().toString(36),type:$('#dType').value,title:ti,stage:$('#dStage').value,url:u}); await save('Documento publicado: '+ti); return; }
   if(a==='gasentrar'){ const u=($('#gasUser')||{}).value||'', pw=($('#gasPass')||{}).value||''; if(u.trim()&&pw) await gasEntrar(u.trim(),pw); return; }
   if(a==='pdfdrive'){ publicarPdfsDrive(); return; }
+  if(a==='docopen'){ docOpen(t.dataset.id,t); return; }
+  if(a==='docdel'){ askConfirm('Apagar este documento da etapa?',async()=>{ const st=stage(V.stage); try{ const r=JSON.parse(await gasCall('apagarDoc',st.id,t.dataset.id,CAP.code||'')); V.msg=r.ok?['ok','Documento apagado.']:['err','Não foi possível apagar ('+r.code+').']; }catch(e){ V.msg=['err','Não foi possível apagar.']; } delete DOCS_P[st.id]; render(); }); return; }
+  if(a==='usradd'){ readUsers(); USERS.push({user:'',senha:genPass(),nome:'',tipo:'juiz',clube:'JURI',nomeacoes:{}}); render(); return; }
+  if(a==='usrdel'){ readUsers(); USERS.splice(+t.dataset.i,1); render(); return; }
+  if(a==='usrgen'){ readUsers(); USERS[+t.dataset.i].senha=genPass(); render(); return; }
+  if(a==='usrsave'){ saveUsers(); return; }
+  if(a==='usrreload'){ USERS=null; V.msg=null; render(); return; }
   if(a==='gassair'){ CAP.code=''; CAP.me=null; V.role='public'; try{ sessionStorage.removeItem('ca_ses'); }catch(e){} location.hash='#inicio'; render(); return; }
   if(a==='addnotice'){ const ti=$('#nTitle').value.trim(), tx=$('#nText').value.trim(), u=$('#nUrl').value.trim();
     if(!ti){ V.msg=['err','Escreva o título do aviso.']; render(); return; } if(u&&!okUrl(u)){ V.msg=['err','O link tem de começar por https://']; render(); return; }
@@ -732,6 +825,8 @@ document.addEventListener('click', async ev=>{
 document.addEventListener('change', ev=>{
   const t=ev.target;
   if(t.id==='photoIn'&&t.files?.[0]){ readPhoto(t.files[0]); return; }
+  if(t.id==='docUp'&&t.files?.[0]){ docUpload(t.files[0]); return; }
+  if(t.dataset.usr&&t.dataset.f==='tipo'){ readUsers(); render(); return; }
   if(t.id==='careful'&&V.editor){ V.editor.careful=t.checked; return; }
   if(t.dataset.line&&V.editor){ const l=lineOf(t.dataset.line); if(!l) return;
     if(t.dataset.f==='sail'){ l.sail=t.value.trim(); const m=S.entries[V.editor.cls].filter(e=>normSail(e.sail)===normSail(l.sail)); l.e=m.length===1?m[0].id:''; l.doubt=m.length!==1; }
