@@ -136,7 +136,7 @@ window.GAS = { modo: 'publico', api: 'https://script.google.com/macros/s/AKfycbz
     .then(function (t) {
       JSON.parse(t);
       var s = document.createElement('script'); s.type = 'application/json'; s.id = 'state'; s.textContent = t; document.body.appendChild(s);
-      var a = document.createElement('script'); a.id = 'app'; a.src = 'app.js?v=' + Date.now().toString(36).slice(0, 5); document.body.appendChild(a);
+      var a = document.createElement('script'); a.id = 'app'; a.src = 'app.js?v=' + Math.floor(Date.now() / 60000).toString(36); document.body.appendChild(a);
     })
     .catch(function (e) { erro('Não foi possível carregar os dados. Recarregue a página dentro de momentos.'); });
 })();
