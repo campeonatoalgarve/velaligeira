@@ -160,13 +160,27 @@ function descTxt(list){ const f=list.findIndex(x=>x>0); if(f<0) return 'sem desc
   if(max===1) return `1 descarte a partir de ${f+1} regatas`; return `1 descarte a partir de ${f+1} regatas, até ${max}`; }
 function clsTabs(cur, attr='data-cls', list=S.classes){ return `<div class="tabs" role="group" aria-label="Classe">${list.map(c=>`<button class="tab" ${attr}="${c.id}" aria-pressed="${c.id===cur}">${esc(c.name)}</button>`).join('')}</div>`; }
 function catChips(clsId){ const c=cls(clsId); if(!c?.cats?.length) return ''; return `<div class="tabs" role="group" aria-label="Categoria"><button class="chip" data-cat="" aria-pressed="${!V.cat}">Geral</button>${c.cats.map(k=>`<button class="chip" data-cat="${k}" aria-pressed="${V.cat===k}">${k}</button>`).join('')}</div>`; }
+/* Categorias por idade: contam os anos que o atleta faz no ano em que a etapa se realiza.
+   No ranking conta o ano da etapa mais recente. Sem ano de nascimento, usa as categorias marcadas à mão. */
+const AGE_CATS={SUB11:{max:10},SUB16:{max:15},MASTER:{min:40}};
+const yearIn = t => { const m=String(t||'').match(/(20\d\d)/); return m?+m[1]:null; };
+function stageYear(st){ if(!st) return null; const i=S.stages.indexOf(st);
+  for(let k=i;k>=0;k--){ const y=yearIn(S.stages[k].dates); if(y) return y; }
+  for(let k=i+1;k<S.stages.length;k++){ const y=yearIn(S.stages[k].dates); if(y) return y; }
+  return +String(S.season).slice(0,4)||new Date().getFullYear(); }
+function entCats(clsId,e,year){ const c=e.cats||[], by=birthYear(e.birth); if(!by||!year) return c;
+  const age=year-by, out=c.filter(k=>!AGE_CATS[k]);
+  (cls(clsId)?.cats||[]).forEach(k=>{ const r=AGE_CATS[k]; if(r&&(r.max==null||age<=r.max)&&(r.min==null||age>=r.min)) out.push(k); });
+  return out; }
+const tableYear = T => stageYear(stage(T.races[T.races.length-1]?.stage));
+const refYear = () => { const done=S.stages.filter(st=>S.races.some(r=>r.stage===st.id)); return stageYear(done[done.length-1]||S.stages[0])||new Date().getFullYear(); };
 function resultTable(clsId, T, labelFn){
-  let rows=T.rows; const ent=id=>entryById(clsId,id);
-  if(V.cat) rows=rows.filter(r=>(ent(r.id).cats||[]).includes(V.cat));
+  let rows=T.rows; const ent=id=>entryById(clsId,id), yr=tableYear(T), ecats=id=>entCats(clsId,ent(id),yr);
+  if(V.cat) rows=rows.filter(r=>ecats(r.id).includes(V.cat));
   if(!rows.length) return '<div class="empty">Ninguém nesta categoria.</div>';
   const heads=T.races.map(r=>`<th class="n" title="${esc(stage(r.stage)?.name)} · regata ${r.n}${r.status!=='confirmada'?' · provisória':''}">${esc(labelFn(r))}${r.status!=='confirmada'?'*':''}</th>`).join('');
   return `<div class="scroll"><table><thead><tr><th class="n">${V.cat?'Cat.':'Pos.'}</th>${V.cat?'<th class="n">Geral</th>':''}<th class="stick">Atleta</th><th>Vela</th><th>Clube</th><th>Cat.</th>${heads}<th class="n">Total</th><th class="n">Líq.</th></tr></thead><tbody>
-   ${rows.map((r,i)=>{ const e=ent(r.id); return `<tr class="${r.rank<=3&&!V.cat?'top3':''}"><td class="n pos">${V.cat?i+1:r.rank}</td>${V.cat?`<td class="n">${r.rank}</td>`:''}<td class="stick big">${esc(e.name)}</td><td>${esc(e.sail)}</td><td>${esc(e.club)}</td><td>${esc((e.cats||[]).join(' · '))}</td>
+   ${rows.map((r,i)=>{ const e=ent(r.id); return `<tr class="${r.rank<=3&&!V.cat?'top3':''}"><td class="n pos">${V.cat?i+1:r.rank}</td>${V.cat?`<td class="n">${r.rank}</td>`:''}<td class="stick big">${esc(e.name)}</td><td>${esc(e.sail)}</td><td>${esc(e.club)}</td><td>${esc(ecats(r.id).join(' · '))}</td>
      ${r.pts.map((p,k)=>`<td class="r ${r.disc[k]?'d':''}">${r.disc[k]?'('+fmt(p)+')':fmt(p)}${r.codes[k]?`<span class="c">${esc(r.codes[k])}</span>`:''}</td>`).join('')}<td class="n">${fmt(r.total)}</td><td class="n big">${fmt(r.nett)}</td></tr>`; }).join('')}
    </tbody></table></div>`;
 }
@@ -410,18 +424,19 @@ function secPresencas(){
   return `${stageSelect(()=>true)}${clsTabs(V.cls)}<p class="note">Marque quem está inscrito nesta etapa. Quem não estiver marcado e não tiver resultados não conta na classificação da etapa.</p>
    ${canStage(st)?`<div class="row" style="margin-bottom:8px"><button class="sm" data-act="presall">Marcar todos</button><button class="sm ghost" data-act="presnone">Desmarcar todos</button></div>`:''}
    <div class="scroll"><table><thead><tr><th>Presente</th><th class="stick">Atleta</th><th>Vela</th><th>Clube</th><th>Cat.</th></tr></thead><tbody>
-   ${ents.map(e=>`<tr><td><input type="checkbox" data-pres="${e.id}" ${pres[e.id]?'checked':''} ${can(e)?'':'disabled'} aria-label="presente"></td><td class="stick">${esc(e.name)}</td><td>${esc(e.sail)}</td><td>${esc(e.club)}</td><td>${esc((e.cats||[]).join(' · '))}</td></tr>`).join('')}</tbody></table></div>
+   ${ents.map(e=>`<tr><td><input type="checkbox" data-pres="${e.id}" ${pres[e.id]?'checked':''} ${can(e)?'':'disabled'} aria-label="presente"></td><td class="stick">${esc(e.name)}</td><td>${esc(e.sail)}</td><td>${esc(e.club)}</td><td>${esc(entCats(V.cls,e,stageYear(st)).join(' · '))}</td></tr>`).join('')}</tbody></table></div>
    <div class="row" style="margin-top:12px"><button class="pri" data-act="savepres">Gravar presenças</button></div>`;
 }
 function secInscritos(){
-  const c=cls(V.cls), ents=S.entries[V.cls];
-  return `${clsTabs(V.cls)}<p class="note">${ents.length} inscritos. ${isAdmin()?'Pode alterar todos.':'Pode alterar os atletas do seu clube.'}</p>
-   <div class="scroll"><table><thead><tr><th>Vela</th><th class="stick">Atleta</th><th>Lic. desp.</th><th>Clube</th><th>Categorias</th><th></th></tr></thead><tbody>
+  const c=cls(V.cls), ents=S.entries[V.cls], ry=refYear();
+  return `${clsTabs(V.cls)}<p class="note">${ents.length} inscritos. ${isAdmin()?'Pode alterar todos.':'Pode alterar os atletas do seu clube.'} Com o ano de nascimento preenchido, as categorias por idade (${Object.keys(AGE_CATS).join(', ')}) são calculadas sozinhas em cada etapa, pelos anos que o atleta faz no ano da etapa (marcadas com *; aqui mostradas para ${ry}).</p>
+   <div class="scroll"><table><thead><tr><th>Vela</th><th class="stick">Atleta</th><th>Lic. desp.</th><th>Ano nasc.</th><th>Clube</th><th>Categorias</th><th></th></tr></thead><tbody>
    ${ents.map(e=>{ const ed=canEntry(e); return `<tr><td>${ed?`<input class="sail" data-ent="${e.id}" data-f="sail" value="${esc(e.sail)}">`:esc(e.sail)}</td>
      <td class="stick">${ed?`<input data-ent="${e.id}" data-f="name" value="${esc(e.name)}" style="width:16em">`:esc(e.name)}</td>
      <td>${ed?`<input class="small" data-ent="${e.id}" data-f="ld" value="${esc(e.ld)}">`:esc(e.ld)}</td>
+     <td>${ed?`<input class="small" data-ent="${e.id}" data-f="birth" value="${esc(birthYear(e.birth)||'')}" inputmode="numeric" maxlength="4" style="width:4.5em">`:esc(birthYear(e.birth)||'')}</td>
      <td>${isAdmin()?`<select data-ent="${e.id}" data-f="club">${S.clubs.map(k=>`<option value="${k.code}" ${k.code===e.club?'selected':''}>${esc(k.code)}</option>`).join('')}</select>`:esc(e.club)}</td>
-     <td>${c.cats.map(k=>`<label class="row" style="gap:4px;display:inline-flex;margin-right:8px"><input type="checkbox" data-ent="${e.id}" data-f="cat" data-cat="${k}" ${(e.cats||[]).includes(k)?'checked':''} ${ed?'':'disabled'}>${k}</label>`).join('')}</td>
+     <td>${(()=>{ const auto=!!birthYear(e.birth), now=entCats(V.cls,e,ry); return c.cats.map(k=>{ const byAge=auto&&AGE_CATS[k]; return `<label class="row" style="gap:4px;display:inline-flex;margin-right:8px"${byAge?` title="Calculada pelo ano de nascimento em cada etapa"`:''}><input type="checkbox" data-ent="${e.id}" data-f="cat" data-cat="${k}" ${(byAge?now:(e.cats||[])).includes(k)?'checked':''} ${ed&&!byAge?'':'disabled'}>${k}${byAge?'*':''}</label>`; }).join(''); })()}</td>
      <td>${ed?`<button class="sm ghost" data-act="delent" data-id="${e.id}">Retirar</button>`:''}</td></tr>`; }).join('')}
    </tbody></table></div>
    <div class="row" style="margin-top:12px"><button data-act="addent">+ Novo atleta</button><button class="pri" data-act="saveents">Gravar inscritos</button></div>`;
@@ -439,8 +454,7 @@ function birthYear(d){ const m=String(d||'').match(/(\d{4})/); return m?+m[1]:nu
 function isoBirth(d){ d=String(d||'').trim(); let m=d.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return d.slice(0,10); m=d.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/); return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:d; }
 function regCats(r){ const c=cls(r.cls); if(!c) return []; const out=[];
   if(r.gender==='F'&&c.cats.includes('FEM')) out.push('FEM');
-  const y=birthYear(r.birth); if(r.cls==='oinf'&&y&&y>=2017) out.push('SUB11');
-  return out; }
+  return entCats(r.cls,{cats:out,birth:r.birth},refYear()); }
 function regFromValues(sub, kind){
   const v=sub.v||{}, pick=re=>{ const k=Object.keys(v).find(k=>re.test(k)); return k?v[k]:''; };
   const base={at:sub.at, kind, email:pick(/^email_/), phone:pick(/^phone_/), status:'pend'};
@@ -499,7 +513,7 @@ function readRegInputs(){ document.querySelectorAll('[data-reg]').forEach(i=>{ c
 function acceptReg(r){
   const d=regDup(r);
   if(d){ d.sail=r.sail||d.sail; if(isAdmin()) d.club=r.club||d.club; r.status='ok'; r.entry=d.id; r.note='já inscrito: dados atualizados'; return; }
-  const e={id:r.cls+'-w'+uid(), sail:r.sail, name:r.name, ld:r.ld, club:r.club, cats:r.cats||[]}; if(r.birth) e.birth=r.birth; if(r.gender) e.gender=r.gender;
+  const e={id:r.cls+'-w'+uid(), sail:r.sail, name:r.name, ld:r.ld, club:r.club, cats:r.cats||[]}; if(birthYear(r.birth)) e.birth=birthYear(r.birth); if(r.gender) e.gender=r.gender;
   S.entries[r.cls].push(e); r.status='ok'; r.entry=e.id; }
 function secOnline(){
   const w=S.wix||{}, list=regsVisible(), done=(S.regs||[]).filter(r=>r.status!=='pend'&&(isAdmin()||r.club===V.club)).slice(-30).reverse();
@@ -521,7 +535,7 @@ function secOnline(){
      <td><button class="sm pri" data-act="regok" data-id="${esc(r.sid)}">Aceitar</button><button class="sm ghost" data-act="regno" data-id="${esc(r.sid)}">Recusar</button></td></tr>`; }).join('');
   return `${head}${list.length?`<div class="scroll"><table><thead><tr><th>Recebida</th><th class="stick">Atleta</th><th>Vela</th><th>Lic. desp.</th><th>Nascimento</th><th>Género</th><th>Clube</th><th>Classe</th><th>Cat.</th><th>Notas</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="row" style="margin-top:12px"><button class="pri" data-act="regall">Aceitar todas as que estão completas</button></div>
-    <p class="note">Ao aceitar, o atleta entra na lista de inscritos da classe (categorias FEM e SUB11 calculadas pelo género e pelo ano de nascimento; as outras escolhem-se no separador Inscritos). Se a licença desportiva já estiver inscrita na classe, só atualiza a vela.</p>`
+    <p class="note">Ao aceitar, o atleta entra na lista de inscritos da classe (FEM pelo género; SUB11, SUB16 e MASTER pelo ano de nascimento, em cada etapa). Se a licença desportiva já estiver inscrita na classe, só atualiza a vela.</p>`
     :'<div class="empty">Sem inscrições por aceitar.</div>'}
    ${done.length?`<details style="margin-top:14px"><summary>Já tratadas (${done.length})</summary><ul class="log">${done.map(r=>`<li><b>${r.status==='ok'?'Aceite':'Recusada'}</b> · ${esc(r.name)} · ${esc(cls(r.cls)?.name||'')} · ${esc(r.club)}${r.note?' · '+esc(r.note):''}</li>`).join('')}</ul></details>`:''}`;
 }
@@ -728,6 +742,7 @@ document.addEventListener('change', ev=>{
 });
 function readEntryInputs(){ document.querySelectorAll('[data-ent]').forEach(i=>{ const e=S.entries[V.cls].find(x=>x.id===i.dataset.ent); if(!e) return;
   if(i.dataset.f==='cat'){ if(i.disabled) return; e.cats=(e.cats||[]).filter(k=>k!==i.dataset.cat); if(i.checked) e.cats.push(i.dataset.cat); }
+  else if(i.dataset.f==='birth'){ if(i.disabled) return; const y=birthYear(i.value); if(y&&y>1900) e.birth=y; else delete e.birth; }
   else if(!i.disabled){ e[i.dataset.f]=i.dataset.f==='name'?i.value.trim().toUpperCase():i.value.trim(); } }); }
 function renumber(clsId,stageId){ racesOf(clsId,stageId).forEach((r,i)=>r.n=i+1); }
 function askConfirm(txt,fn){ V.pendingConfirm=fn; const d=document.createElement('div'); d.className='dlg'; d.id='dlg';
