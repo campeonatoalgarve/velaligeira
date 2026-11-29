@@ -127,7 +127,7 @@ function secNotices(){ const l=sortedNotices(()=>true);
    <label class="f" style="margin-top:8px">Texto (opcional)<textarea id="nText" rows="3" style="width:100%"></textarea></label>
    <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px"><input id="nUrl" placeholder="Link de documento (opcional, https://...)" style="min-width:18em"><button class="pri" data-act="addnotice">Publicar aviso</button></div>
    ${l.length?`<div class="scroll" style="margin-top:12px"><table><thead><tr><th>Data</th><th>Etapa</th><th>Título</th><th></th></tr></thead><tbody>${l.map(n=>`<tr><td>${esc(fmtAt(n.at))}</td><td>${esc(n.stage?((stage(n.stage)||{}).name||''):'Geral')}</td><td>${esc(n.title)}</td><td><button class="sm ghost" data-act="rmnotice" data-id="${esc(n.id)}">Apagar</button></td></tr>`).join('')}</tbody></table></div>`:''}</div>`; }
-function gasFootLink(){ return CAP.gas&&V.role!=='public'?` · Sessão: ${esc(CAP.me||'')} · <button type="button" class="linkbtn" data-act="gassair">Sair</button>`:''; }
+function gasFootLink(){ return CAP.gas&&V.role!=='public'?` · Sessão: ${esc(CAP.me||'')} · <button type="button" class="linkbtn" data-act="gassair">Sair</button><span class="pdfst">${V.pdfStatus?' · '+esc(V.pdfStatus):''}</span>`:''; }
 function loginBox(){ return ''; }
 function viewLogin(){
   return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><div class="card" style="max-width:440px;margin-top:14px"><h2>Entrar</h2><p class="note">Acesso reservado à ARVS e aos clubes. Peça os dados de acesso à ARVS.</p>${V.loginMsg?`<div class="msg err">${esc(V.loginMsg)}</div>`:''}
@@ -260,6 +260,26 @@ function pdfPath(M){ const season=S.season.replace('/','-'), [t,a,b]=M.key.split
   if(t==='rkpar') return `${season}/Ranking PAR/${pdfName(M.file)}`;
   return `${a.replace('/','-')}/${pdfName(M.file)}`; }
 if(window.__CA_EXPORT) window.__caExport=async()=>{ const jsPDF=await pdfLib(); return pdfJobs().map(j=>{ const u=new Uint8Array(buildPdf(jsPDF,j.M,j.data).output('arraybuffer')); let b=''; for(let i=0;i<u.length;i+=8192) b+=String.fromCharCode(...u.subarray(i,i+8192)); return {path:pdfPath(j.M),sig:j.sig,b64:btoa(b)}; }); };
+/* PDFs no Drive: quem tem sessão gera no navegador e o Apps Script guarda na pasta pública (só os que mudaram) */
+function u8b64(u){ let b=''; for(let i=0;i<u.length;i+=8192) b+=String.fromCharCode(...u.subarray(i,i+8192)); return btoa(b); }
+let pdfTimer=null, pdfBusy=false, pdfAgain=false;
+function pdfStatus(t){ V.pdfStatus=t; document.querySelectorAll('.pdfst').forEach(el=>el.textContent=t?' · '+t:''); }
+function agendarPdfs(){ if(!CAP.gas||!CAP.code) return; clearTimeout(pdfTimer); pdfTimer=setTimeout(()=>publicarPdfsDrive(),4000); }
+async function publicarPdfsDrive(){
+  if(!CAP.gas||!CAP.code) return; if(pdfBusy){ pdfAgain=true; return; } pdfBusy=true; pdfStatus('A atualizar os PDFs no Drive…');
+  try{
+    const r=JSON.parse(await gasCall('pdfsAssinaturas',CAP.code)); if(!r.ok) throw new Error(r.code);
+    const jobs=pdfJobs().map(j=>Object.assign(j,{path:pdfPath(j.M)})).filter(j=>r.sigs[j.path]!==j.sig);
+    if(!jobs.length){ pdfStatus('Os PDFs no Drive já estão atualizados.'); return; }
+    const jsPDF=await pdfLib(); let n=0, err=[];
+    for(let i=0;i<jobs.length;i+=6){
+      const lote=jobs.slice(i,i+6).map(j=>({path:j.path,sig:j.sig,b64:u8b64(new Uint8Array(buildPdf(jsPDF,j.M,j.data).output('arraybuffer')))}));
+      const q=JSON.parse(await gasCall('publicarPdfs',lote,CAP.code)); if(!q.ok) throw new Error(q.code);
+      n+=q.feitos; err=err.concat(q.erros||[]); pdfStatus(`A atualizar os PDFs no Drive… ${n} de ${jobs.length}`); }
+    pdfStatus(err.length?`PDFs atualizados: ${n}. Falharam ${err.length}.`:`PDFs no Drive atualizados (${n}).`); if(err.length) console.log('pdfs',err);
+  }catch(e){ pdfStatus('Não foi possível atualizar os PDFs no Drive ('+String(e&&e.message||e)+').'); }
+  finally{ pdfBusy=false; if(pdfAgain){ pdfAgain=false; agendarPdfs(); } }
+}
 async function exportZip(btn){
   const st=stage($('#pdfStage').value), withRk=$('#pdfRank').checked; if(!st||!CAP.downloads) return;
   const label=btn.textContent, done=btnDone(btn,label); btn.disabled=true; btn.textContent='A gerar PDFs…';
@@ -537,7 +557,7 @@ function secAdmin(){
    <div class="card"><h2>Regras de descarte</h2><label class="f">Etapa (lista Sailwave)<input id="rEt" value="${esc(S.rules.etapa.join(','))}"></label><label class="f" style="margin-top:8px">Ranking<input id="rRk" value="${esc(S.rules.ranking.join(','))}"></label>
 </div></div>
    ${secNotices()}${secDocs()}
-   <div class="card" style="margin-top:18px"><h2>PDFs públicos</h2><p class="note">Os PDF das classificações ficam na pasta partilhada do OneDrive "Campeonato do Algarve - PDF", atualizada automaticamente. Quem não tem conta Claude vê em cada classificação um link para essa pasta.</p>
+   <div class="card" style="margin-top:18px"><h2>PDFs públicos</h2><p class="note">Os PDF das classificações ficam na pasta pública do Google Drive. Sempre que alguém com sessão grava alterações, os PDFs que mudaram são atualizados automaticamente (mantêm o mesmo link). Na página, qualquer pessoa pode também descarregar o PDF de cada classificação.</p>${CAP.gas?`<div class="row" style="margin-top:8px"><button data-act="pdfdrive">Atualizar PDFs no Drive agora</button><span class="note pdfst">${V.pdfStatus?' · '+esc(V.pdfStatus):''}</span></div>`:''}
    <label class="f" style="margin-top:8px">Link da pasta partilhada (Google Drive)<input id="pdfLink" value="${esc(S.pdfLink||'')}" placeholder="https://drive.google.com/drive/folders/..."></label>
    <div class="row" style="margin-top:8px"><button class="pri" data-act="savepdflink">Gravar link</button>${CAP.downloads?`<select id="pdfStage">${S.stages.filter(x=>S.races.some(r=>r.stage===x.id)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><label class="row" style="gap:6px"><input type="checkbox" id="pdfRank" checked> com ranking</label><button data-act="pdfzip">Descarregar .zip da etapa</button>`:''}</div></div>
    <div class="card" style="margin-top:18px"><h2>Calendário</h2><div class="scroll"><table><thead><tr><th>#</th><th>Etapa</th><th>Código</th><th>Clube organizador</th><th>Datas</th><th>PAR</th><th>Nota pública</th></tr></thead><tbody>
@@ -569,7 +589,7 @@ function gasCall(fn,...args){
 async function saveGas(){
   V.msg=['warn','A gravar…']; render();
   try{ const r=JSON.parse(await gasCall('guardarEstado', JSON.stringify(S), S.rev||0, CAP.code||''));
-    if(r.ok){ S.rev=r.rev; V.msg=['ok','Gravado. Já está visível na página pública.']; render(); return true; }
+    if(r.ok){ S.rev=r.rev; V.msg=['ok','Gravado. Já está visível na página pública.']; render(); agendarPdfs(); return true; }
     V.msg=['err', r.code==='conflict'?'Outra pessoa gravou entretanto. Recarregue a página e repita a alteração.':r.code==='denied'?'A sessão expirou ou não tem permissão. Saia e entre outra vez.':'Não foi possível gravar ('+r.code+').']; render(); return false;
   }catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; render(); return false; } }
 async function save(logTxt){
@@ -639,6 +659,7 @@ document.addEventListener('click', async ev=>{
   if(a==='adddoc'){ const u=$('#dUrl').value.trim(), ti=$('#dTitle').value.trim(); if(!ti||!okUrl(u)){ V.msg=['err','Indica o título e um link que comece por https://']; render(); return; }
     S.docs=S.docs||[]; S.docs.push({id:'d'+Date.now().toString(36),type:$('#dType').value,title:ti,stage:$('#dStage').value,url:u}); await save('Documento publicado: '+ti); return; }
   if(a==='gasentrar'){ const u=($('#gasUser')||{}).value||'', pw=($('#gasPass')||{}).value||''; if(u.trim()&&pw) await gasEntrar(u.trim(),pw); return; }
+  if(a==='pdfdrive'){ publicarPdfsDrive(); return; }
   if(a==='gassair'){ CAP.code=''; CAP.me=null; V.role='public'; try{ sessionStorage.removeItem('ca_ses'); }catch(e){} location.hash='#inicio'; render(); return; }
   if(a==='addnotice'){ const ti=$('#nTitle').value.trim(), tx=$('#nText').value.trim(), u=$('#nUrl').value.trim();
     if(!ti){ V.msg=['err','Escreva o título do aviso.']; render(); return; } if(u&&!okUrl(u)){ V.msg=['err','O link tem de começar por https://']; render(); return; }
