@@ -60,7 +60,7 @@ function etapaTable(clsId, stageId){
   const rs=racesOf(clsId,stageId); if(!rs.length) return null;
   const ids=entriesWithResult(rs); const pres=S.present[stageId]||{};
   S.entries[clsId].forEach(e=>{ if(pres[e.id]) ids.add(e.id); });
-  return {races:rs, ...scoreSeries([...ids], rs, S.rules.etapa)};
+  return {races:rs, ...scoreSeries([...ids], rs, S.rules.etapa, true)};
 }
 const parStages = () => S.stages.filter(st=>st.par).map(st=>st.id);
 const hasPar = clsId => /^o(inf|juv)$/.test(clsId);
@@ -379,7 +379,7 @@ function raceEditor(){
        <td><button class="sm ghost" data-act="up" data-k="${l.k}" aria-label="subir">↑</button><button class="sm ghost" data-act="down" data-k="${l.k}" aria-label="descer">↓</button><button class="sm ghost" data-act="rmline" data-k="${l.k}" aria-label="apagar">✕</button></td></tr>`; }).join('')}
    </tbody></table></div>
    <div class="row" style="margin-top:10px"><input class="sail" id="addSail" placeholder="vela" inputmode="numeric"><button data-act="addline">+ Acrescentar chegada</button></div>
-   ${missing.length?`<h3>Inscritos sem resultado nesta regata (contam DNC)</h3><div class="row">${missing.map(e=>`<span class="card" style="padding:6px 10px">${esc(e.sail)} ${esc(e.name)} <button class="sm" data-act="addcode" data-e="${e.id}" data-code="DNS">DNS</button><button class="sm" data-act="addcode" data-e="${e.id}" data-code="DNF">DNF</button><button class="sm" data-act="addcode" data-e="${e.id}" data-code="">chegou</button></span>`).join('')}</div>`:''}
+   ${missing.length?`<h3>Inscritos sem resultado nesta regata (contam DNF)</h3><div class="row">${missing.map(e=>`<span class="card" style="padding:6px 10px">${esc(e.sail)} ${esc(e.name)} <button class="sm" data-act="addcode" data-e="${e.id}" data-code="DNS">DNS</button><button class="sm" data-act="addcode" data-e="${e.id}" data-code="DNF">DNF</button><button class="sm" data-act="addcode" data-e="${e.id}" data-code="">chegou</button></span>`).join('')}</div>`:''}
    ${(()=>{ const others=ents.filter(e=>!used.has(e.id)&&!missing.includes(e)); return others.length?`<details style="margin-top:10px"><summary>Outros inscritos da classe (${others.length})</summary><div class="row" style="margin-top:8px">${others.map(e=>`<span class="card" style="padding:6px 10px">${esc(e.sail)} ${esc(e.name)} <button class="sm" data-act="addcode" data-e="${e.id}" data-code="">chegou</button><button class="sm" data-act="addcode" data-e="${e.id}" data-code="DNF">DNF</button></span>`).join('')}</div></details>`:''; })()}
    <div class="row" style="margin-top:18px"><button class="pri" data-act="saverace">Publicar provisória</button><span class="note">A página pública atualiza logo. Pode corrigir depois.</span></div></div>`;
 }
