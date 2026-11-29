@@ -14,23 +14,28 @@ const stage = id => S.stages.find(s=>s.id===id);
 /* ---------- motor de pontuação (Apêndice A — validado contra os ficheiros Sailwave 2025/26) ---------- */
 const PEN_RACE=new Set(['DNF','DNS','OCS','UFD','BFD','DSQ','RET','DNE','DGM']), FIN_CODES=new Set(['SCP','ZFP']), NO_DISC=new Set(['DNE','DGM']);
 function discardsFor(list,n){ if(!n||!list||!list.length) return 0; return list[Math.min(n,list.length)-1]||0; }
-function scoreSeries(entries,races,discList){
+function scoreSeries(entries,races,discList,porEtapa=false){
   const N=entries.length, ids=new Set(entries), T={}, redress=[];
   entries.forEach(e=>T[e]={id:e,pts:[],codes:[]});
+  /* Ranking (porEtapa): quem não tem nenhum resultado numa etapa leva DNC = atletas do ranking + 1;
+     quem tem pelo menos 1 resultado na etapa e falha/não termina uma regata leva DNF = atletas da etapa + 1. */
+  const naEtapa={};
+  if(porEtapa) races.forEach(r=>{ const set=naEtapa[r.stage]||(naEtapa[r.stage]=new Set()); (r.results||[]).forEach(x=>{ if(ids.has(x.e)&&x.code!=='DNC') set.add(x.e); }); });
   races.forEach((r,ri)=>{
-    const res=(r.results||[]).filter(x=>ids.has(x.e));
-    const boats=new Set(res.filter(x=>x.code!=='DNC').map(x=>x.e)).size;
+    const P=porEtapa?naEtapa[r.stage]:null;
+    const res=(r.results||[]).filter(x=>ids.has(x.e)&&(!P||P.has(x.e)));
+    const boats=P?P.size:new Set(res.filter(x=>x.code!=='DNC').map(x=>x.e)).size;
     const got={}; let place=0,i=0; const fin=res.filter(x=>!x.code||FIN_CODES.has(x.code));
     while(i<fin.length){ let j=i+1; while(j<fin.length&&fin[j].tie) j++;
       const avg=(place+1+place+(j-i))/2;
       for(let k=i;k<j;k++){ const x=fin[k]; if(got[x.e]) continue; got[x.e]={p:FIN_CODES.has(x.code)?avg+Math.round(.2*N):avg,c:x.code||''}; }
       place+=j-i; i=j; }
     for(const x of res){ if(got[x.e]) continue;
-      if(x.code==='DNC') got[x.e]={p:N+1,c:'DNC'};
+      if(x.code==='DNC') got[x.e]=P?{p:boats+1,c:'DNF'}:{p:N+1,c:'DNC'};
       else if(x.code==='RDG') got[x.e]={p:+x.pts||N+1,c:'RDG'};
       else if(x.code==='RDGa'||x.code==='RDGb'){ got[x.e]={p:null,c:x.code}; redress.push([x.e,ri,x.code]); }
       else got[x.e]={p:boats+1,c:x.code}; }
-    for(const e of entries){ const g=got[e]||{p:N+1,c:'DNC'}; T[e].pts.push(g.p); T[e].codes.push(g.c); }
+    for(const e of entries){ const g=got[e]||(P&&P.has(e)?{p:boats+1,c:'DNF'}:{p:N+1,c:'DNC'}); T[e].pts.push(g.p); T[e].codes.push(g.c); }
   });
   for(const [e,ri,c] of redress){ const t=T[e], pool=t.pts.filter((p,i)=>i!==ri&&p!=null&&(c==='RDGa'||i<ri));
     t.pts[ri]=pool.length?Math.round(10*pool.reduce((a,b)=>a+b,0)/pool.length)/10:N+1; }
@@ -63,7 +68,7 @@ function rankingTable(clsId, par=false){
   const ps=parStages(); const rs=racesOf(clsId).filter(r=>!par||ps.includes(r.stage)); if(!rs.length) return null;
   const ids=entriesWithResult(rs);
   Object.entries(S.present).forEach(([stId,p])=>{ if(par&&!ps.includes(stId)) return; S.entries[clsId].forEach(e=>{ if(p[e.id]) ids.add(e.id); }); });
-  return {races:rs, ...scoreSeries([...ids], rs, S.rules.ranking)};
+  return {races:rs, ...scoreSeries([...ids], rs, S.rules.ranking, true)};
 }
 const entryById = (clsId,id) => S.entries[clsId].find(e=>e.id===id) || {name:'?',sail:'',club:'',cats:[]};
 
