@@ -921,16 +921,19 @@ async function lerFotoServidor(file,prompt,careful){
     return await tentar(false,25000); } }
 /* distribui as linhas lidas (foto ou lista colada) pelas classes da família, pelo número de vela inscrito */
 function separarLinhas(E,lista){
-  const fam=familia(E.cls), todas=lista.map(x=>{ const sail=String(x.vela??'').trim();
+  const fam=familia(E.cls), usadas=new Set(), todas=lista.map(x=>{ const sail=String(x.vela??'').trim();
       let code=String(x.codigo||'').trim(); code=CODES.find(k=>k.toUpperCase()===code.toUpperCase())||'';
       let nota=String(x.nota||'').slice(0,140);
       /* classe de cada barco pelo número de vela inscrito; se a vela existir em mais de uma classe, usa a indicação da folha */
       const hits=fam.map(id=>({id,m:S.entries[id].filter(e=>normSail(e.sail)===normSail(sail))})).filter(h=>h.m.length);
       let h=hits.length===1?hits[0]:null;
+      /* vela inscrita em duas classes: usa a indicação da folha; senão a 1.ª vez vai para a classe aberta e uma 2.ª vez para a outra. Sem aviso. */
       if(hits.length>1){ const ind=String(x.classe||'').toLowerCase().trim(), quais=ind?hits.filter(z=>clsCorresponde(z.id,ind)):[];
-        h=quais.length===1?quais[0]:(hits.find(z=>z.id===E.cls)||hits[0]); if(quais.length!==1) nota=(nota?nota+' · ':'')+'vela inscrita em '+hits.map(z=>cls(z.id).name).join(' e ')+': confirme a classe'; }
+        const livres=hits.filter(z=>!usadas.has(z.id+'|'+normSail(sail)));
+        h=quais.length===1?quais[0]:(livres.find(z=>z.id===E.cls)||livres[0]||hits.find(z=>z.id===E.cls)||hits[0]); }
+      if(h) usadas.add(h.id+'|'+normSail(sail));
       const m=h?h.m:[];
-      return {cls:h?h.id:E.cls,k:uid(),sail,e:m.length===1?m[0].id:'',code,doubt:!!x.duvida||m.length!==1||hits.length>1,nota,tie:false}; });
+      return {cls:h?h.id:E.cls,k:uid(),sail,e:m.length===1?m[0].id:'',code,doubt:!!x.duvida||m.length!==1,nota,tie:false}; });
     E.lines=todas.filter(l=>l.cls===E.cls).map(({cls,...l})=>l);
     E.outras=fam.filter(id=>id!==E.cls).map(id=>({cls:id,lines:todas.filter(l=>l.cls===id).map(({cls,...l})=>l)})).filter(o=>o.lines.length);
   /* a folha é de outra frota? conta quantas velas lidas estão inscritas em cada classe */
