@@ -830,7 +830,7 @@ document.addEventListener('click', async ev=>{
   if(a==='usrgen'){ readUsers(); USERS[+t.dataset.i].senha=genPass(); render(); return; }
   if(a==='usrsave'){ saveUsers(); return; }
   if(a==='usrreload'){ USERS=null; V.msg=null; render(); return; }
-  if(a==='gassair'){ NASC.m=null; CAP.code=''; CAP.me=null; V.role='public'; try{ ['ca_ses','ca_draft','ca_view'].forEach(k=>sessionStorage.removeItem(k)); }catch(e){} history.replaceState(null,'',location.pathname+'#inicio'); location.reload(); return; }
+  if(a==='gassair'){ const tk=CAP.code; if(tk){ try{ await Promise.race([gasCall('sair',tk), new Promise(r=>setTimeout(r,2500))]); }catch(e){} } NASC.m=null; CAP.code=''; CAP.me=null; V.role='public'; try{ ['ca_ses','ca_draft','ca_view'].forEach(k=>sessionStorage.removeItem(k)); }catch(e){} history.replaceState(null,'',location.pathname+'#inicio'); location.reload(); return; }
   if(a==='addnotice'){ const ti=$('#nTitle').value.trim(), tx=$('#nText').value.trim(), u=$('#nUrl').value.trim();
     if(!ti){ V.msg=['err','Escreva o título do aviso.']; render(); return; } if(u&&!okUrl(u)){ V.msg=['err','O link tem de começar por https://']; render(); return; }
     S.notices=S.notices||[]; S.notices.push({id:'n'+Date.now().toString(36),at:new Date().toISOString(),stage:$('#nStage').value,title:ti,text:tx,url:u}); await save('Aviso publicado: '+ti); return; }
