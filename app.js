@@ -86,7 +86,7 @@ function header(){
   const items=[['inicio','Início'],['etapas','Etapas'],['ranking','Ranking'],['historico','Histórico'],['documentos','Documentos']];
   if(V.role!=='public'||CAP.gas) items.push(['clubes','Área de clubes']);
   return `<header class="top"><div class="wrap"><img src="${S.logo}" alt="ARVS"><div class="brand">Campeonato do Algarve ${esc(S.season)}<small>Associação Regional de Vela do Sul</small></div>
-  <nav>${items.map(([h,t])=>`<a href="#${h}" ${V.route===h?'aria-current="page"':''}>${t}</a>`).join('')}</nav></div></header>`;
+  <nav>${items.map(([h,t])=>`<a href="#${h}" ${V.route===h?'aria-current="page"':''}>${t}</a>`).join('')}</nav>${CAP.gas&&CAP.code&&V.role!=='public'?`<div class="sess"><span>${esc(CAP.me||'')}</span><button type="button" data-act="gassair">Terminar sessão</button></div>`:''}</div></header>`;
 }
 const COAST = {CVLAGOS:[.05,.40,1],CNPORTIMÃO:[.16,.50,0],ICMPORTIMÃO:[.17,.51,0],CIMAV:[.40,.62,1],GCNFARO:[.585,.72,1],GNOLHÃO:[.665,.69,0],CNTAVIRA:[.81,.56,0],ANGUADIANA:[.95,.46,1]};
 function drawCoast(){
@@ -830,7 +830,7 @@ document.addEventListener('click', async ev=>{
   if(a==='usrgen'){ readUsers(); USERS[+t.dataset.i].senha=genPass(); render(); return; }
   if(a==='usrsave'){ saveUsers(); return; }
   if(a==='usrreload'){ USERS=null; V.msg=null; render(); return; }
-  if(a==='gassair'){ NASC.m=null; CAP.code=''; CAP.me=null; V.role='public'; try{ sessionStorage.removeItem('ca_ses'); }catch(e){} location.hash='#inicio'; render(); return; }
+  if(a==='gassair'){ NASC.m=null; CAP.code=''; CAP.me=null; V.role='public'; try{ ['ca_ses','ca_draft','ca_view'].forEach(k=>sessionStorage.removeItem(k)); }catch(e){} history.replaceState(null,'',location.pathname+'#inicio'); location.reload(); return; }
   if(a==='addnotice'){ const ti=$('#nTitle').value.trim(), tx=$('#nText').value.trim(), u=$('#nUrl').value.trim();
     if(!ti){ V.msg=['err','Escreva o título do aviso.']; render(); return; } if(u&&!okUrl(u)){ V.msg=['err','O link tem de começar por https://']; render(); return; }
     S.notices=S.notices||[]; S.notices.push({id:'n'+Date.now().toString(36),at:new Date().toISOString(),stage:$('#nStage').value,title:ti,text:tx,url:u}); await save('Aviso publicado: '+ti); return; }
