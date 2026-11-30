@@ -655,6 +655,8 @@ function raceEditor(){
        <td><button class="sm ghost" data-act="up" data-k="${l.k}" aria-label="subir">↑</button><button class="sm ghost" data-act="down" data-k="${l.k}" aria-label="descer">↓</button><button class="sm ghost" data-act="rmline" data-k="${l.k}" aria-label="apagar">✕</button></td></tr>`; }).join('')}
    </tbody></table></div>
    <div class="row" style="margin-top:10px"><input class="sail" id="addSail" placeholder="vela" inputmode="numeric"><button data-act="addline">+ Acrescentar chegada</button></div>
+   ${isAdmin()?`<details style="margin-top:10px"${E.colar?' open':''}><summary>Colar lista de velas (ARVS)</summary><p class="note">Velas pela ordem de chegada, separadas por espaços, vírgulas ou linhas. Um código (DNF, OCS…) a seguir à vela aplica-se a essa vela. Velas de ${esc(familia(E.cls).map(id=>cls(id).name).join(' / '))} são separadas pela classe em que estão inscritas.</p>
+     <textarea id="listaVelas" rows="3" style="width:100%" placeholder="2805, 3120, 2977, 3301 DNF">${esc(E.colar||'')}</textarea><div class="row" style="margin-top:6px"><button data-act="colarlista">Preencher a partir da lista</button></div></details>`:''}
    ${missing.length?`<h3>Inscritos sem resultado nesta regata (contam DNF)</h3><div class="row">${missing.map(e=>`<span class="card" style="padding:6px 10px">${esc(e.sail)} ${esc(e.name)} <button class="sm" data-act="addcode" data-e="${e.id}" data-code="DNS">DNS</button><button class="sm" data-act="addcode" data-e="${e.id}" data-code="DNF">DNF</button><button class="sm" data-act="addcode" data-e="${e.id}" data-code="">chegou</button></span>`).join('')}</div>`:''}
    ${(()=>{ const others=ents.filter(e=>!used.has(e.id)&&!missing.includes(e)); return others.length?`<details style="margin-top:10px"><summary>Outros inscritos da classe (${others.length})</summary><div class="row" style="margin-top:8px">${others.map(e=>`<span class="card" style="padding:6px 10px">${esc(e.sail)} ${esc(e.name)} <button class="sm" data-act="addcode" data-e="${e.id}" data-code="">chegou</button><button class="sm" data-act="addcode" data-e="${e.id}" data-code="DNF">DNF</button></span>`).join('')}</div></details>`:''; })()}
    <div class="row" style="margin-top:18px"><button class="pri" data-act="saverace">Publicar provisória</button><span class="note">A página pública atualiza logo. Pode corrigir depois.</span></div></div>`;
@@ -916,6 +918,26 @@ async function lerFotoServidor(file,prompt,careful){
   catch(e){ if(e?.code==='denied'||e?.code==='sem_chave'||e?.code==='chave_invalida') throw e;
     if(E){ E.reading='a primeira tentativa '+(e?.code==='tempo'?'demorou demasiado':'falhou')+'; a tentar outra vez'; render(); }
     return await tentar(false,25000); } }
+/* distribui as linhas lidas (foto ou lista colada) pelas classes da família, pelo número de vela inscrito */
+function separarLinhas(E,lista){
+  const fam=familia(E.cls), todas=lista.map(x=>{ const sail=String(x.vela??'').trim();
+      let code=String(x.codigo||'').trim(); code=CODES.find(k=>k.toUpperCase()===code.toUpperCase())||'';
+      let nota=String(x.nota||'').slice(0,140);
+      /* classe de cada barco pelo número de vela inscrito; se a vela existir em mais de uma classe, usa a indicação da folha */
+      const hits=fam.map(id=>({id,m:S.entries[id].filter(e=>normSail(e.sail)===normSail(sail))})).filter(h=>h.m.length);
+      let h=hits.length===1?hits[0]:null;
+      if(hits.length>1){ const ind=String(x.classe||'').toLowerCase().trim(), quais=ind?hits.filter(z=>clsCorresponde(z.id,ind)):[];
+        h=quais.length===1?quais[0]:(hits.find(z=>z.id===E.cls)||hits[0]); if(quais.length!==1) nota=(nota?nota+' · ':'')+'vela inscrita em '+hits.map(z=>cls(z.id).name).join(' e ')+': confirme a classe'; }
+      const m=h?h.m:[];
+      return {cls:h?h.id:E.cls,k:uid(),sail,e:m.length===1?m[0].id:'',code,doubt:!!x.duvida||m.length!==1||hits.length>1,nota,tie:false}; });
+    E.lines=todas.filter(l=>l.cls===E.cls).map(({cls,...l})=>l);
+    E.outras=fam.filter(id=>id!==E.cls).map(id=>({cls:id,lines:todas.filter(l=>l.cls===id).map(({cls,...l})=>l)})).filter(o=>o.lines.length);
+  return todas; }
+function lerListaColada(txt){ const out=[];
+  String(txt||'').split(/[\s,;]+/).forEach(t0=>{ const t=t0.toUpperCase().replace(/[^A-Z0-9:\-]/g,''); if(!t||/:$/.test(t)) return; /* «ILCA 4:» e títulos são ignorados */
+    const c=CODES.find(k=>k.toUpperCase()===t); if(c){ if(out.length&&!out[out.length-1].codigo) out[out.length-1].codigo=c; return; }
+    if(/^[A-Z]{0,3}-?\d+$/.test(t)) out.push({vela:t.replace(/^POR-?/,''),codigo:''}); });
+  return out; }
 async function readPhoto(file){
   const E=V.editor; if(!E) return;
   E.reading='a enviar a fotografia'; render();
@@ -934,18 +956,7 @@ Responde só com JSON neste formato: {"linhas":[{"vela":"2805","codigo":"",${mul
   try{
     const out=CAP.sample ? await CAP.sample.json(prompt,{images:[file],modelTier:E.careful?'complex':'default'}) : await lerFotoServidor(file,prompt,E.careful);
     const lines=Array.isArray(out?.linhas)?out.linhas:[];
-    const todas=lines.map(x=>{ const sail=String(x.vela??'').trim();
-      let code=String(x.codigo||'').toUpperCase().trim(); if(code&&!CODES.includes(code)) code='';
-      let nota=String(x.nota||'').slice(0,140);
-      /* classe de cada barco pelo número de vela inscrito; se a vela existir em mais de uma classe, usa a indicação da folha */
-      const hits=fam.map(id=>({id,m:S.entries[id].filter(e=>normSail(e.sail)===normSail(sail))})).filter(h=>h.m.length);
-      let h=hits.length===1?hits[0]:null;
-      if(hits.length>1){ const ind=String(x.classe||'').toLowerCase().trim(), quais=ind?hits.filter(z=>clsCorresponde(z.id,ind)):[];
-        h=quais.length===1?quais[0]:(hits.find(z=>z.id===E.cls)||hits[0]); if(quais.length!==1) nota=(nota?nota+' · ':'')+'vela inscrita em '+hits.map(z=>cls(z.id).name).join(' e ')+': confirme a classe'; }
-      const m=h?h.m:[];
-      return {cls:h?h.id:E.cls,k:uid(),sail,e:m.length===1?m[0].id:'',code,doubt:!!x.duvida||m.length!==1||hits.length>1,nota,tie:false}; });
-    E.lines=todas.filter(l=>l.cls===E.cls).map(({cls,...l})=>l);
-    E.outras=fam.filter(id=>id!==E.cls).map(id=>({cls:id,lines:todas.filter(l=>l.cls===id).map(({cls,...l})=>l)})).filter(o=>o.lines.length);
+    const todas=separarLinhas(E,lines);
     E.notes=String(out?.notas||'').slice(0,300); E.reading=null;
     const sep=E.outras.map(o=>`${o.lines.length} de ${cls(o.cls).name}`).join(', ');
     if(!todas.length) V.msg=['warn','A leitura não encontrou velas. Escreva-as à mão ou tente outra fotografia.'];
@@ -1113,6 +1124,13 @@ document.addEventListener('click', async ev=>{
     const fins=E.lines.filter(l=>!l.code||l.code==='SCP').length; E.lines.splice(fins,0,{k:uid(),sail,e:m.length===1?m[0].id:'',code:'',tie:false,doubt:m.length!==1}); render(); return; }
   if(a==='addcode'){ const e=entryById(E.cls,t.dataset.e); const l={k:uid(),sail:e.sail,e:e.id,code:t.dataset.code,tie:false};
     if(l.code) E.lines.push(l); else { const fins=E.lines.filter(x=>!x.code||x.code==='SCP').length; E.lines.splice(fins,0,l); } render(); return; }
+  if(a==='colarlista'){ if(!isAdmin()) return; const txt=$('#listaVelas').value, l=lerListaColada(txt);
+    if(!l.length){ V.msg=['err','Não encontrei números de vela na lista.']; render(); return; }
+    const fazer=()=>{ E.colar=''; const todas=separarLinhas(E,l); E.notes='';
+      const sep=E.outras.map(o=>`${o.lines.length} de ${cls(o.cls).name}`).join(', ');
+      V.msg=['ok',`Preenchidas ${todas.length} linhas${sep?` (${E.lines.length} de ${cls(E.cls).name}, ${sep})`:''}. Confira as marcadas com ! antes de publicar.`];
+      stash({race:editorToRace(E,true)}); render(); };
+    E.colar=txt; if(E.lines.length) askConfirm(`Substituir as ${E.lines.length} linha(s) que já estão na tabela pela lista colada?`, fazer); else fazer(); return; }
   if(a==='naoseparar'){ E.outras=[]; V.msg=null; render(); return; }
   if(a==='saverace'){
     if(!E.lines.length&&E.outras?.length){ abrirOutra(E); render(); return; }
