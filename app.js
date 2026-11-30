@@ -6,7 +6,7 @@ const fmt = x => x == null ? '' : (Math.round(x*10)/10).toString().replace('.', 
 const uid = () => Math.random().toString(36).slice(2, 9);
 const nowTxt = () => new Date().toLocaleString('pt-PT', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
 const normSail = s => String(s||'').toUpperCase().replace(/POR|[\s\-–.]/g,'').replace(/^0+(?=\d)/,'');
-const CODES = ['DNF','DNS','OCS','UFD','BFD','RET','DSQ','DNE','DNC','SCP','RDGa'];
+const CODES = ['DNF','DNS','OCS','UFD','BFD','RET','DSQ','DNE','DGM','DNC','SCP','ZFP','RDG','RDGa','RDGb'];
 const clubName = c => (S.clubs.find(x=>x.code===c)||{}).name || c;
 const cls = id => S.classes.find(c=>c.id===id);
 const stage = id => S.stages.find(s=>s.id===id);
@@ -255,11 +255,28 @@ function cardPedido(p){ const ed=p.podeDecidir, v=k=>esc(pedVal(p,k)), r=JURI.ra
      <label class="fld"><span>Estado</span><select data-ped="${p.id}" data-f="estado">${Object.entries(PED_EST).map(([k,t])=>`<option value="${k}" ${pedVal(p,'estado')===k?'selected':''}>${t}</option>`).join('')}</select></label>
      <label class="fld"><span>Decisão (pública)</span><select data-ped="${p.id}" data-f="dec.curta"><option value="">—</option>${DEC_CURTA.map(k=>`<option ${pedVal(p,'dec.curta')===k?'selected':''}>${k}</option>`).join('')}</select></label>
      ${fld('dec.velas','Velas afetadas (pública)','maxlength="80"')}${fld('dec.regatas','Regatas afetadas (pública)','maxlength="60"')}${fld('dec.juri','Júri (nomes)','maxlength="200"')}</div>
+     ${aplEditor(p)}
      ${area('dec.factos','Factos apurados')}${area('dec.conclusoes','Conclusões e regras aplicáveis')}${area('dec.texto','Decisão completa')}
      <p class="note">No quadro público aparecem só a decisão, as velas e as regatas. O resto fica para as partes, o júri e a ARVS. Os rascunhos gravam-se sozinhos.</p>
      <div class="row"><button class="pri" data-act="pedsave" data-id="${p.id}">Gravar</button></div></details>`:''}</div>`; }
+const APL_COD={DSQ:'DSQ · desclassificado',DNE:'DNE · desclassificado (não descartável)',DGM:'DGM · desclassificado por má conduta',SCP:'SCP · penalização 20%',ZFP:'ZFP · penalização 20%',RDG:'RDG · reparação (pontos fixos)',RDGa:'RDGa · reparação (média de todas as regatas)',RDGb:'RDGb · reparação (média das regatas anteriores)','':'Repor (tirar código)'};
+function aplLista(p){ const v=pedVal(p,'dec.aplicar'); return Array.isArray(v)?v:[]; }
+function aplEditor(p){ const L=aplLista(p), rs=S.races.filter(r=>r.stage===p.stage&&r.cls===p.cls).sort((a,b)=>a.n-b.n), ents=(S.entries[p.cls]||[]).slice().sort(bySailClub);
+  const row=(x,i)=>`<div class="row" style="margin:4px 0">
+    <select data-apl="${p.id}" data-i="${i}" data-k="race" aria-label="Regata"><option value="">Regata</option>${rs.map(r=>`<option value="${r.id}" ${x.race===r.id?'selected':''}>R${r.n}</option>`).join('')}</select>
+    <select data-apl="${p.id}" data-i="${i}" data-k="e" aria-label="Atleta"><option value="">Atleta</option>${ents.map(e=>`<option value="${e.id}" ${x.e===e.id?'selected':''}>${esc(e.sail)} ${esc(e.name)}</option>`).join('')}</select>
+    <select data-apl="${p.id}" data-i="${i}" data-k="code" aria-label="Código">${Object.entries(APL_COD).map(([k,t])=>`<option value="${k}" ${(x.code??'DSQ')===k?'selected':''}>${t}</option>`).join('')}</select>
+    ${x.code==='RDG'?`<input class="small" data-apl="${p.id}" data-i="${i}" data-k="pts" value="${esc(x.pts||'')}" inputmode="decimal" placeholder="pontos">`:''}
+    <button class="sm ghost" data-act="apldel" data-id="${p.id}" data-i="${i}">Tirar</button></div>`;
+  const ap=(p.aplicado||[]).length;
+  return `<div class="card" style="margin:10px 0;background:var(--soft)"><h3 style="margin-top:0">Alterar as classificações</h3>
+   <p class="note">Aplica-se quando o estado é «Decidido» e carrega em «Gravar». Se mudar a decisão, a alteração anterior é desfeita. ${rs.length?'':'Ainda não há regatas desta classe nesta etapa.'}</p>
+   ${L.map(row).join('')}<button class="sm" data-act="apladd" data-id="${p.id}">+ Acrescentar linha</button>
+   ${ap?`<p class="note" style="margin-top:8px">Já aplicado às classificações: ${ap} linha(s).</p>`:''}</div>`; }
+function aplSet(id,fn){ const p=JURI.full.pedidos.find(x=>x.id===id); const L=aplLista(p).map(x=>Object.assign({},x)); fn(L); (JURI.edit[id]=JURI.edit[id]||{})['dec.aplicar']=L; rascAgendar(id); }
+document.addEventListener('change', ev=>{ const t=ev.target; if(!t.dataset||!t.dataset.apl) return; aplSet(t.dataset.apl,L=>{ const x=L[+t.dataset.i]; if(x) x[t.dataset.k]=t.value; }); if(t.dataset.k==='code') render(); });
 function pedCampos(id){ const e=Object.assign({},(JURI.use[id]&&JURI.rasc?.['ped:'+id]?.dados)||{},JURI.edit[id]||{}), p=JURI.full.pedidos.find(x=>x.id===id), g=k=>k in e?e[k]:pedVal(p,k);
-  return {aud:{dia:g('aud.dia'),hora:g('aud.hora'),local:g('aud.local')},estado:g('estado'),dec:{curta:g('dec.curta'),velas:g('dec.velas'),regatas:g('dec.regatas'),juri:g('dec.juri'),factos:g('dec.factos'),conclusoes:g('dec.conclusoes'),texto:g('dec.texto')}}; }
+  const ap=g('dec.aplicar'); return {aplicar:Array.isArray(ap)?ap:[],aud:{dia:g('aud.dia'),hora:g('aud.hora'),local:g('aud.local')},estado:g('estado'),dec:{curta:g('dec.curta'),velas:g('dec.velas'),regatas:g('dec.regatas'),juri:g('dec.juri'),factos:g('dec.factos'),conclusoes:g('dec.conclusoes'),texto:g('dec.texto')}}; }
 function rascAgendar(id){ clearTimeout(JURI.timers[id]); JURI.timers[id]=setTimeout(()=>rascGravar(id),4000); }
 async function rascGravar(id){ clearTimeout(JURI.timers[id]); delete JURI.timers[id]; const d=Object.assign({},(JURI.use[id]&&JURI.rasc?.['ped:'+id]?.dados)||{},JURI.edit[id]||{});
   if(!CAP.code||!Object.keys(d).length) return; try{ await gasCall('rascunho',CAP.code,'ped:'+id,d); JURI.rasc=JURI.rasc||{}; JURI.rasc['ped:'+id]={at:nowTxt(),dados:d}; JURI.use[id]=true; }catch(e){} }
@@ -267,9 +284,10 @@ async function rascFlushAll(){ await Promise.all(Object.keys(JURI.timers).map(id
 async function pedGravar(id){ V.msg=['warn','A gravar…']; render();
   try{ const r=JSON.parse(await gasCall('gravarPedido',CAP.code||'',id,pedCampos(id)));
     if(r.ok){ clearTimeout(JURI.timers[id]); delete JURI.timers[id]; delete JURI.edit[id]; delete JURI.use[id]; try{ await gasCall('rascunho',CAP.code,'ped:'+id,null); }catch(e){} if(JURI.rasc) delete JURI.rasc['ped:'+id];
-      const i=JURI.full.pedidos.findIndex(x=>x.id===id); JURI.full.pedidos[i]=Object.assign(r.pedido,{podeDecidir:true}); JURI.q=null; V.msg=['ok','Pedido gravado. O quadro público mostra a audiência e a decisão curta.']; }
+      const i=JURI.full.pedidos.findIndex(x=>x.id===id); JURI.full.pedidos[i]=Object.assign(r.pedido,{podeDecidir:true}); JURI.q=null; V.msg=['ok','Pedido gravado. O quadro público mostra a audiência e a decisão curta.'+(r.aplicado?' Classificações alteradas: '+r.aplicado:'')]; if(r.aplicado) await recarregarEstado(); }
     else V.msg=['err',r.code==='denied'?'Sem permissão para decidir este pedido (só PCP/MCP da etapa e ARVS).':'Não foi possível gravar ('+r.code+').']; }
   catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; } render(); }
+async function recarregarEstado(){ try{ const t=await fetch(GAS.api+'?api=estado',{credentials:'omit',cache:'no-store'}).then(r=>r.text()); const N=JSON.parse(t); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,N); }catch(e){} }
 async function prazoGravar(){ const dia=($('#przDia')||{}).value||'', hora=($('#przHora')||{}).value||'';
   try{ const r=JSON.parse(await gasCall('gravarPrazo',CAP.code||'',V.stage,dia,hora)); if(r.ok){ JURI.full.prazos=r.prazos; JURI.q=null; V.msg=['ok','Prazo gravado.']; } else V.msg=['err','Prazo não gravado ('+r.code+').']; }
   catch(e){ V.msg=['err','Prazo não gravado: '+String(e&&e.message||e)]; } render(); }
@@ -849,8 +867,8 @@ Responde só com JSON neste formato: {"linhas":[{"vela":"2805","codigo":"","duvi
   stash({race:editorToRace(E,true)}); render();
 }
 function editorToRace(E,draft){ return {id:E.id,stage:E.stage,cls:E.cls,n:E.n,photo:E.photo||null,status:'provisoria',by:CAP.me||null,at:draft?'draft':nowTxt(),
-  results:E.lines.filter(l=>l.e).map(l=>{ const o={e:l.e,sail:l.sail}; if(l.code) o.code=l.code; if(l.tie) o.tie=true; return o; })}; }
-function openEditor(r){ const lines=r.results.map(x=>({k:uid(),sail:x.sail||entryById(r.cls,x.e).sail,e:x.e,code:x.code||'',tie:!!x.tie,doubt:false}));
+  results:E.lines.filter(l=>l.e).map(l=>{ const o={e:l.e,sail:l.sail}; if(l.code) o.code=l.code; if(l.tie) o.tie=true; if(l.pts&&l.code==='RDG') o.pts=l.pts; if(l.jury) o.jury=l.jury; return o; })}; }
+function openEditor(r){ const lines=r.results.map(x=>({k:uid(),sail:x.sail||entryById(r.cls,x.e).sail,e:x.e,code:x.code||'',tie:!!x.tie,doubt:false,pts:x.pts,jury:x.jury}));
   V.editor={id:r.id,stage:r.stage,cls:r.cls,n:r.n,photo:r.photo,photoUrl:r.photo?'/_blob/'+r.photo:null,lines,careful:false}; }
 
 /* ---------- Júri, documentos privados das etapas e utilizadores (servidor Google) ---------- */
@@ -974,6 +992,8 @@ document.addEventListener('click', async ev=>{
   if(a==='pedreload'){ await rascFlushAll(); JURI.full=null; render(); return; }
   if(a==='pedsave'){ await pedGravar(t.dataset.id); return; }
   if(a==='przsave'){ await prazoGravar(); return; }
+  if(a==='apladd'){ aplSet(t.dataset.id,L=>L.push({race:'',e:'',code:'DSQ'})); render(); return; }
+  if(a==='apldel'){ aplSet(t.dataset.id,L=>L.splice(+t.dataset.i,1)); render(); return; }
   if(a==='rascusar'){ JURI.use[t.dataset.id]=true; render(); return; }
   if(a==='rascdel'){ const id=t.dataset.id; try{ await gasCall('rascunho',CAP.code,'ped:'+id,null); }catch(e){} if(JURI.rasc) delete JURI.rasc['ped:'+id]; render(); return; }
   if(a==='sairmesmo'){ closeDlg(); await terminarSessao(); return; }
@@ -1041,7 +1061,7 @@ document.addEventListener('change', ev=>{
   if(t.dataset.line&&V.editor){ const l=lineOf(t.dataset.line); if(!l) return;
     if(t.dataset.f==='sail'){ l.sail=t.value.trim(); const m=S.entries[V.editor.cls].filter(e=>normSail(e.sail)===normSail(l.sail)); l.e=m.length===1?m[0].id:''; l.doubt=m.length!==1; }
     else if(t.dataset.f==='e'){ l.e=t.value; l.doubt=false; }
-    else if(t.dataset.f==='code'){ l.code=t.value; if(l.code&&l.code!=='SCP'){ l.tie=false; V.editor.lines=V.editor.lines.filter(x=>x!==l).concat([l]); } }
+    else if(t.dataset.f==='code'){ l.code=t.value; delete l.jury; if(l.code&&l.code!=='SCP'){ l.tie=false; V.editor.lines=V.editor.lines.filter(x=>x!==l).concat([l]); } }
     else if(t.dataset.f==='tie'){ l.tie=t.checked; }
     stash({race:editorToRace(V.editor,true)}); render(); }
 });
