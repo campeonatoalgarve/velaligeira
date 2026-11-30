@@ -899,16 +899,23 @@ function abrirOutra(E){ const [o,...resto]=E.outras;
   V.cls=o.cls; V.editor={id:uid(),stage:E.stage,cls:o.cls,n:racesOf(o.cls,E.stage).length+1,lines:o.lines,careful:E.careful,photo:E.photo,photoUrl:E.photoUrl,outras:resto,mista:cls(E.cls).name};
   stash({race:editorToRace(V.editor,true)});
   V.msg=['ok',`${E.lines.length?cls(E.cls).name+' gravada. ':''}Agora ${cls(o.cls).name}: ${o.lines.length} barco(s) da mesma folha, pela ordem de chegada. Confira e publique.`]; }
-async function fotoB64(file){ /* reduz a fotografia para no máximo 2000 px (JPEG) antes de enviar */
+async function fotoB64(file){ /* reduz a fotografia para no máximo 1600 px (JPEG) antes de enviar */
   const url=URL.createObjectURL(file);
   try{ const img=await new Promise((ok,ko)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>ko(Object.assign(new Error('img'),{code:'image_rejected'})); i.src=url; });
-    const k=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight)), c=document.createElement('canvas');
+    const k=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight)), c=document.createElement('canvas');
     c.width=Math.round(img.naturalWidth*k); c.height=Math.round(img.naturalHeight*k); c.getContext('2d').drawImage(img,0,0,c.width,c.height);
     const d=c.toDataURL('image/jpeg',0.85); return {b64:d.slice(d.indexOf(',')+1),mime:'image/jpeg'};
   } finally { URL.revokeObjectURL(url); } }
+/* cada tentativa tem limite de tempo; se falhar ou demorar, tenta outra vez com o modelo normal (rápido) */
+function comLimite(p,ms){ return Promise.race([p,new Promise((_,ko)=>setTimeout(()=>ko(Object.assign(new Error('tempo'),{code:'tempo'})),ms))]); }
 async function lerFotoServidor(file,prompt,careful){
-  const f=await fotoB64(file); const r=JSON.parse(await gasCall('lerFoto',CAP.code||'',f.b64,f.mime,prompt,!!careful));
-  if(!r.ok) throw Object.assign(new Error(r.code),{code:r.code}); return r.out; }
+  const f=await fotoB64(file), E=V.editor;
+  const tentar=async(cuid,ms)=>{ const r=JSON.parse(await comLimite(gasCall('lerFoto',CAP.code||'',f.b64,f.mime,prompt,!!cuid),ms));
+    if(!r.ok) throw Object.assign(new Error(r.code),{code:r.code}); return r.out; };
+  try{ return await tentar(careful,careful?50000:35000); }
+  catch(e){ if(e?.code==='denied'||e?.code==='sem_chave'||e?.code==='chave_invalida') throw e;
+    if(E){ E.reading='a primeira tentativa '+(e?.code==='tempo'?'demorou demasiado':'falhou')+'; a tentar outra vez'; render(); }
+    return await tentar(false,25000); } }
 async function readPhoto(file){
   const E=V.editor; if(!E) return;
   E.reading='a enviar a fotografia'; render();
@@ -944,7 +951,7 @@ Responde só com JSON neste formato: {"linhas":[{"vela":"2805","codigo":"",${mul
     if(!todas.length) V.msg=['warn','A leitura não encontrou velas. Escreva-as à mão ou tente outra fotografia.'];
     else V.msg=['ok',`Lidas ${todas.length} linhas${sep?` (${E.lines.length} de ${c.name}, ${sep})`:''}. Confira as marcadas com ? ou ! antes de publicar.`];
   }catch(e){ E.reading=null;
-    const t={not_granted:'A leitura com o Claude não foi autorizada nesta conta.',rate_limited:'Limite de utilização do Claude atingido. Escreva as velas à mão ou tente mais tarde.',image_rejected:'A fotografia não foi aceite. Tente outra (JPEG ou PNG).',invalid_json:'A leitura falhou. Tente outra vez ou use a leitura cuidadosa.',sem_chave:'A leitura automática ainda não está configurada no servidor. Escreva as velas à mão.',chave_invalida:'O servidor não conseguiu usar o serviço de leitura (chave recusada). Escreva as velas à mão.',denied:'A sessão expirou. Saia e entre outra vez.',ocupado:'O serviço de leitura está sobrecarregado neste momento. Tente daqui a um minuto ou escreva as velas à mão.'};
+    const t={not_granted:'A leitura com o Claude não foi autorizada nesta conta.',rate_limited:'Limite de utilização do Claude atingido. Escreva as velas à mão ou tente mais tarde.',image_rejected:'A fotografia não foi aceite. Tente outra (JPEG ou PNG).',invalid_json:'A leitura falhou. Tente outra vez ou use a leitura cuidadosa.',sem_chave:'A leitura automática ainda não está configurada no servidor. Escreva as velas à mão.',chave_invalida:'O servidor não conseguiu usar o serviço de leitura (chave recusada). Escreva as velas à mão.',denied:'A sessão expirou. Saia e entre outra vez.',ocupado:'O serviço de leitura está sobrecarregado neste momento. Tente daqui a um minuto ou escreva as velas à mão.',tempo:'A leitura demorou mais de um minuto e foi cancelada. Tente outra vez ou escreva as velas à mão.'};
     V.msg=['err',t[e?.code]||'A leitura falhou ('+(e?.code||'erro')+'). Tente outra vez.']; }
   stash({race:editorToRace(E,true)}); render();
 }
