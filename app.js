@@ -934,6 +934,9 @@ function separarLinhas(E,lista){
       if(h) usadas.add(h.id+'|'+normSail(sail));
       const m=h?h.m:[];
       return {cls:h?h.id:E.cls,k:uid(),sail,e:m.length===1?m[0].id:'',code,doubt:!!x.duvida||m.length!==1,nota,tie:false}; });
+    /* o mesmo número duas vezes na folha: marca as duas com ? para conferir */
+    const vezes={}; todas.forEach(l=>{ const n=normSail(l.sail); if(n) vezes[n]=(vezes[n]||0)+1; });
+    todas.forEach(l=>{ if(vezes[normSail(l.sail)]>1){ l.doubt=true; l.nota=(l.nota?l.nota+' · ':'')+'vela repetida na folha'; } });
     E.lines=todas.filter(l=>l.cls===E.cls).map(({cls,...l})=>l);
     E.outras=fam.filter(id=>id!==E.cls).map(id=>({cls:id,lines:todas.filter(l=>l.cls===id).map(({cls,...l})=>l)})).filter(o=>o.lines.length);
   /* a folha é de outra frota? conta quantas velas lidas estão inscritas em cada classe */
