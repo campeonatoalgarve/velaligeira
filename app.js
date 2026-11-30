@@ -21,6 +21,9 @@ const stage = id => S.stages.find(s=>s.id===id);
 /* ---------- motor de pontuação (Apêndice A — validado contra os ficheiros Sailwave 2025/26) ---------- */
 const PEN_RACE=new Set(['DNF','DNS','OCS','UFD','BFD','DSQ','RET','DNE','DGM']), FIN_CODES=new Set(['SCP','ZFP']), NO_DISC=new Set(['DNE','DGM']);
 function discardsFor(list,n){ if(!n||!list||!list.length) return 0; return list[Math.min(n,list.length)-1]||0; }
+/* SCP/ZFP (regra 44.3): soma ao lugar a % indicada (por defeito 20%) dos barcos inscritos, arredondada (0,5 para cima); nunca pior que DNF */
+const scpPct = x => { const v=parseFloat(String(x?.pct??'').replace(',','.')); return x?.code==='SCP'&&v>0&&v<=100?v:20; };
+const penPlaces = (x,n) => Math.floor(scpPct(x)/100*n+0.5);
 function scoreSeries(entries,races,discList,porEtapa=false){
   const N=entries.length, ids=new Set(entries), T={}, redress=[];
   entries.forEach(e=>T[e]={id:e,pts:[],codes:[]});
@@ -35,7 +38,7 @@ function scoreSeries(entries,races,discList,porEtapa=false){
     const got={}; let place=0,i=0; const fin=res.filter(x=>!x.code||FIN_CODES.has(x.code));
     while(i<fin.length){ let j=i+1; while(j<fin.length&&fin[j].tie) j++;
       const avg=(place+1+place+(j-i))/2;
-      for(let k=i;k<j;k++){ const x=fin[k]; if(got[x.e]) continue; got[x.e]={p:FIN_CODES.has(x.code)?avg+Math.round(.2*N):avg,c:x.code||''}; }
+      for(let k=i;k<j;k++){ const x=fin[k]; if(got[x.e]) continue; got[x.e]={p:FIN_CODES.has(x.code)?Math.min(avg+penPlaces(x,P?boats:N),boats+1):avg,c:x.code||''}; }
       place+=j-i; i=j; }
     for(const x of res){ if(got[x.e]) continue;
       if(x.code==='DNC') got[x.e]=P?{p:boats+1,c:'DNF'}:{p:N+1,c:'DNC'};
@@ -298,7 +301,7 @@ function cardPedido(p){ const ed=p.podeDecidir, v=k=>esc(pedVal(p,k)), r=JURI.ra
      ${area('dec.factos','Factos apurados')}${area('dec.conclusoes','Conclusões e regras aplicáveis')}${area('dec.texto','Decisão completa')}
      <p class="note">No quadro público aparecem só a decisão, as velas e as regatas. O resto fica para as partes, o júri e a ARVS. Os rascunhos gravam-se sozinhos.</p>
      <div class="row"><button class="pri" data-act="pedsave" data-id="${p.id}">Gravar</button></div></details>`:''}</div>`; }
-const APL_COD={DSQ:'DSQ · desclassificado',DNE:'DNE · desclassificado (não descartável)',DGM:'DGM · desclassificado por má conduta',SCP:'SCP · penalização 20%',ZFP:'ZFP · penalização 20%',RDG:'RDG · reparação (pontos fixos)',RDGa:'RDGa · reparação (média de todas as regatas)',RDGb:'RDGb · reparação (média das regatas anteriores)','':'Repor (tirar código)'};
+const APL_COD={DSQ:'DSQ · desclassificado',DNE:'DNE · desclassificado (não descartável)',DGM:'DGM · desclassificado por má conduta',SCP:'SCP · penalização em % (por defeito 20%)',ZFP:'ZFP · penalização 20%',RDG:'RDG · reparação (pontos fixos)',RDGa:'RDGa · reparação (média de todas as regatas)',RDGb:'RDGb · reparação (média das regatas anteriores)','':'Repor (tirar código)'};
 function aplLista(p){ const v=pedVal(p,'dec.aplicar'); return Array.isArray(v)?v:[]; }
 function aplEditor(p){ const L=aplLista(p), rs=S.races.filter(r=>r.stage===p.stage&&r.cls===p.cls).sort((a,b)=>a.n-b.n), ents=(S.entries[p.cls]||[]).slice().sort(bySailClub);
   const row=(x,i)=>`<div class="row" style="margin:4px 0">
@@ -306,6 +309,7 @@ function aplEditor(p){ const L=aplLista(p), rs=S.races.filter(r=>r.stage===p.sta
     <select data-apl="${p.id}" data-i="${i}" data-k="e" aria-label="Atleta"><option value="">Atleta</option>${ents.map(e=>`<option value="${e.id}" ${x.e===e.id?'selected':''}>${esc(e.sail)} ${esc(e.name)}</option>`).join('')}</select>
     <select data-apl="${p.id}" data-i="${i}" data-k="code" aria-label="Código">${Object.entries(APL_COD).map(([k,t])=>`<option value="${k}" ${(x.code??'DSQ')===k?'selected':''}>${t}</option>`).join('')}</select>
     ${x.code==='RDG'?`<input class="small" data-apl="${p.id}" data-i="${i}" data-k="pts" value="${esc(x.pts||'')}" inputmode="decimal" placeholder="pontos">`:''}
+    ${x.code==='SCP'?`<input class="small" style="width:4.5em" data-apl="${p.id}" data-i="${i}" data-k="pct" value="${esc(x.pct||20)}" inputmode="decimal" aria-label="Penalização em %"> %`:''}
     <button class="sm ghost" data-act="apldel" data-id="${p.id}" data-i="${i}">Tirar</button></div>`;
   const ap=(p.aplicado||[]).length;
   return `<div class="card" style="margin:10px 0;background:var(--soft)"><h3 style="margin-top:0">Alterar as classificações</h3>
@@ -651,7 +655,7 @@ function raceEditor(){
    ${E.lines.map((l,i)=>{ const fin=!l.code||l.code==='SCP'; if(fin&&!l.tie) pos++; const ok=!!l.e;
      return `<tr><td class="n">${fin?pos:'—'}</td><td><input class="sail" data-line="${l.k}" data-f="sail" value="${esc(l.sail)}" inputmode="numeric" aria-label="Vela">${l.doubt?' <span class="bad" title="leitura duvidosa">?</span>':''}</td>
        <td>${opt(l)}${!ok?' <span class="bad">!</span>':''}${l.nota?`<div class="note">${esc(l.nota)}</div>`:''}</td>
-       <td><select data-line="${l.k}" data-f="code" aria-label="Código"><option value="">chegou</option>${CODES.map(k=>`<option ${l.code===k?'selected':''}>${k}</option>`).join('')}</select></td>
+       <td><select data-line="${l.k}" data-f="code" aria-label="Código"><option value="">chegou</option>${CODES.map(k=>`<option ${l.code===k?'selected':''}>${k}</option>`).join('')}</select>${l.code==='SCP'?` <input class="small" style="width:4.5em" data-line="${l.k}" data-f="pct" value="${esc(l.pct||20)}" inputmode="decimal" aria-label="Penalização em %" title="Penalização em % dos barcos inscritos (regra 44.3), decidida pelo júri"> %`:''}</td>
        ${isAdmin()?`<td><input type="checkbox" data-line="${l.k}" data-f="tie" ${l.tie?'checked':''} ${i&&fin?'':'disabled'} aria-label="empatado com o anterior" title="Empate na linha de chegada (regra A7)"></td>`:''}
        <td><button class="sm ghost" data-act="up" data-k="${l.k}" aria-label="subir">↑</button><button class="sm ghost" data-act="down" data-k="${l.k}" aria-label="descer">↓</button><button class="sm ghost" data-act="rmline" data-k="${l.k}" aria-label="apagar">✕</button></td></tr>`; }).join('')}
    </tbody></table></div>
@@ -979,8 +983,8 @@ Responde só com JSON neste formato: {"linhas":[{"vela":"2805","codigo":"",${mul
   stash({race:editorToRace(E,true)}); render();
 }
 function editorToRace(E,draft){ return {id:E.id,stage:E.stage,cls:E.cls,n:E.n,photo:E.photo||null,status:'provisoria',by:CAP.me||null,at:draft?'draft':nowTxt(),
-  results:E.lines.filter(l=>l.e).map(l=>{ const o={e:l.e,sail:l.sail}; if(l.code) o.code=l.code; if(l.tie) o.tie=true; if(l.pts&&l.code==='RDG') o.pts=l.pts; if(l.jury) o.jury=l.jury; return o; })}; }
-function openEditor(r){ const lines=r.results.map(x=>({k:uid(),sail:x.sail||entryById(r.cls,x.e).sail,e:x.e,code:x.code||'',tie:!!x.tie,doubt:false,pts:x.pts,jury:x.jury}));
+  results:E.lines.filter(l=>l.e).map(l=>{ const o={e:l.e,sail:l.sail}; if(l.code) o.code=l.code; if(l.tie) o.tie=true; if(l.pts&&l.code==='RDG') o.pts=l.pts; if(l.code==='SCP'&&l.pct&&+l.pct!==20) o.pct=+l.pct; if(l.jury) o.jury=l.jury; return o; })}; }
+function openEditor(r){ const lines=r.results.map(x=>({k:uid(),sail:x.sail||entryById(r.cls,x.e).sail,e:x.e,code:x.code||'',tie:!!x.tie,doubt:false,pts:x.pts,pct:x.pct,jury:x.jury}));
   V.editor={id:r.id,stage:r.stage,cls:r.cls,n:r.n,photo:r.photo,photoUrl:r.photo?'/_blob/'+r.photo:null,lines,careful:false}; }
 
 /* ---------- Júri, documentos privados das etapas e utilizadores (servidor Google) ---------- */
@@ -1192,6 +1196,7 @@ document.addEventListener('change', ev=>{
     else if(t.dataset.f==='e'){ l.e=t.value; l.doubt=false; }
     else if(t.dataset.f==='code'){ l.code=t.value; delete l.jury; if(l.code&&l.code!=='SCP'){ l.tie=false; V.editor.lines=V.editor.lines.filter(x=>x!==l).concat([l]); } }
     else if(t.dataset.f==='tie'){ l.tie=t.checked; }
+    else if(t.dataset.f==='pct'){ const v=parseFloat(t.value.replace(',','.')); l.pct=v>0&&v<=100?v:20; }
     stash({race:editorToRace(V.editor,true)}); render(); }
 });
 function readEntryInputs(){ document.querySelectorAll('[data-ent]').forEach(i=>{ const e=S.entries[V.cls].find(x=>x.id===i.dataset.ent); if(!e) return;
