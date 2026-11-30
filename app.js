@@ -336,7 +336,8 @@ function nextStage(){ const i=S.stages.findIndex(st=>!stageStarted(st)); if(i<0)
 const isOut = (stId,eid) => !!((S.out||{})[stId]||{})[eid];
 const stageList = (stId,clsId) => S.entries[clsId].filter(e=>!isOut(stId,e.id));
 const sailAt = (e,stId) => (stId&&e.sailHist&&e.sailHist[stId])||e.sail;
-const bySailClub = (a,b) => String(a.club).localeCompare(String(b.club))||String(a.name).localeCompare(String(b.name));
+const sailNum = x => { const m=String(x||'').match(/\d+/); return m?+m[0]:Infinity; };
+const bySailClub = (a,b) => String(a.club).localeCompare(String(b.club))||(sailNum(a.sail)-sailNum(b.sail))||String(a.sail).localeCompare(String(b.sail))||String(a.name).localeCompare(String(b.name));
 function listaInscritos(st,clsId){
   const nx=nextStage(); if(!nx||nx.id!==st.id){ const i=S.stages.indexOf(st), p=S.stages[i-1];
     return `<div class="empty">${p&&!stageStarted(p)?'A lista de inscritos desta etapa abre quando terminar a etapa anterior.':'A lista de inscritos abre quando a etapa anterior estiver confirmada.'}</div>`; }
@@ -462,7 +463,7 @@ function raceEditor(){
 }
 function secPresencas(){
   const st=stage(V.stage); const pres=S.present[st.id]||{};
-  const ents=S.entries[V.cls].filter(e=>!isOut(st.id,e.id)||pres[e.id]);
+  const ents=S.entries[V.cls].filter(e=>!isOut(st.id,e.id)||pres[e.id]).sort(bySailClub);
   const can=e=>canStage(st)||canEntry(e);
   return `${stageSelect(()=>true)}${clsTabs(V.cls)}<p class="note">Marque quem está inscrito nesta etapa. Quem não estiver marcado e não tiver resultados não conta na classificação da etapa.</p>
    ${canStage(st)?`<div class="row" style="margin-bottom:8px"><button class="sm" data-act="presall">Marcar todos</button><button class="sm ghost" data-act="presnone">Desmarcar todos</button></div>`:''}
@@ -471,7 +472,7 @@ function secPresencas(){
    <div class="row" style="margin-top:12px"><button class="pri" data-act="savepres">Gravar presenças</button></div>`;
 }
 function secInscritos(){
-  const c=cls(V.cls), ents=S.entries[V.cls], ry=refYear();
+  const c=cls(V.cls), ents=S.entries[V.cls].slice().sort(bySailClub), ry=refYear();
   return `${clsTabs(V.cls)}<p class="note">${ents.length} inscritos. ${isAdmin()?'Pode alterar todos.':'Pode alterar os atletas do seu clube.'} Com o ano de nascimento preenchido, as categorias por idade (${Object.keys(AGE_CATS).join(', ')}) são calculadas sozinhas em cada etapa, pelos anos que o atleta faz no ano da etapa (marcadas com *; aqui mostradas para ${ry}).</p>
    <div class="scroll"><table><thead><tr><th>Vela</th><th class="stick">Atleta</th><th>Lic. desp.</th><th>Ano nasc.</th><th>Clube</th><th>Categorias</th><th></th></tr></thead><tbody>
    ${ents.map(e=>{ const ed=canEntry(e); return `<tr><td>${ed?`<input class="sail" data-ent="${e.id}" data-f="sail" value="${esc(e.sail)}">`:esc(e.sail)}</td>
