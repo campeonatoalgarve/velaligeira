@@ -133,14 +133,29 @@ a.btnlink:hover{filter:brightness(1.08)}
 window.GAS = { modo: 'publico', api: 'https://script.google.com/macros/s/AKfycbzvX3U4sCaQrNhnQx5_oWqD-aSc7asEa3oZ8SXG_VVMo3feyjeriha7wPIUAaNEcgS_wg/exec' };
 (function () {
   function erro(msg) { document.getElementById('root').innerHTML = '<div class="loading">' + msg + '</div>'; }
-  fetch(GAS.api + '?api=estado', { credentials: 'omit', cache: 'no-store' })
-    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
-    .then(function (t) {
-      JSON.parse(t);
-      var s = document.createElement('script'); s.type = 'application/json'; s.id = 'state'; s.textContent = t; document.body.appendChild(s);
-      var a = document.createElement('script'); a.id = 'app'; a.src = 'app.js?v=' + Math.floor(Date.now() / 60000).toString(36); document.body.appendChild(a);
-    })
-    .catch(function (e) { erro('Não foi possível carregar os dados. Recarregue a página dentro de momentos.'); });
+  /* app.js começa a descarregar já, em paralelo com os dados */
+  var appUrl = 'app.js?v=' + Math.floor(Date.now() / 60000).toString(36);
+  var pl = document.createElement('link'); pl.rel = 'preload'; pl.as = 'script'; pl.href = appUrl; document.head.appendChild(pl);
+  /* se o servidor não responder a tempo, cancela e tenta de novo (8 s, 15 s, 30 s) */
+  var prazos = [8000, 15000, 30000];
+  function tentar(n) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var tm = setTimeout(function () { if (ctl) ctl.abort(); }, prazos[n]);
+    fetch(GAS.api + '?api=estado', { credentials: 'omit', cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(function (t) {
+        clearTimeout(tm);
+        JSON.parse(t);
+        var s = document.createElement('script'); s.type = 'application/json'; s.id = 'state'; s.textContent = t; document.body.appendChild(s);
+        var a = document.createElement('script'); a.id = 'app'; a.src = appUrl; document.body.appendChild(a);
+      })
+      .catch(function (e) {
+        clearTimeout(tm);
+        if (n + 1 < prazos.length) { erro('O servidor está a demorar a responder. A tentar de novo…'); setTimeout(function () { tentar(n + 1); }, 500); }
+        else erro('Não foi possível carregar os dados. Recarregue a página dentro de momentos.');
+      });
+  }
+  tentar(0);
 })();
 </script>
 </body>
