@@ -137,11 +137,11 @@ function viewLogin(){
 async function gasEntrar(user, pass){
   V.loginMsg=''; 
   try{ const r=JSON.parse(await gasCall('entrar', user, pass));
-    if(r.ok){ gasSessao(r); try{ sessionStorage.setItem('ca_ses',JSON.stringify(r)); }catch(e){} V.sec=r.tipo==='juiz'?'juri':r.clube==='ARVS'?'admin':'chegadas'; render(); return true; }
+    if(r.ok){ r.user=String(user||'').trim().toLowerCase(); gasSessao(r); try{ sessionStorage.setItem('ca_ses',JSON.stringify(r)); }catch(e){} trazerRascunho(); V.sec=r.tipo==='juiz'?'juri':r.clube==='ARVS'?'admin':'chegadas'; render(); return true; }
     V.loginMsg='Utilizador ou palavra-passe errados.'; render();
   }catch(e){ V.loginMsg='Não foi possível entrar: '+String(e&&e.message||e); render(); }
   return false; }
-function gasSessao(r){ NASC.m=null; setTimeout(loadNasc,0); CAP.code=r.token; CAP.me=r.nome; CAP.nom=r.nomeacoes||{}; if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
+function gasSessao(r){ NASC.m=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.nom=r.nomeacoes||{}; if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
 /* Datas de nascimento completas: só com sessão iniciada (nascimentos.json na pasta privada do Drive).
    O estado público (estado.json) só tem o ano. Chave: licença desportiva; sem licença, 'id:'+id do inscrito. */
 const NASC={m:null,busy:false};
@@ -650,6 +650,26 @@ function secAdmin(){
 function stash(obj){ try{ sessionStorage.setItem('ca_draft', JSON.stringify(obj)); }catch(e){} }
 function readDraft(){ try{ return JSON.parse(sessionStorage.getItem('ca_draft')||'null'); }catch(e){ return null; } }
 function clearDraft(){ try{ sessionStorage.removeItem('ca_draft'); }catch(e){} }
+/* Trabalho por gravar ao terminar a sessão.
+   - Regata a meio (rascunho): pode ficar guardada neste dispositivo, só para o mesmo utilizador; volta quando ele entrar outra vez.
+   - Alterações em tabelas (inscritos, presenças, utilizadores…): avisa para gravar antes de sair. */
+let DIRTY=false, LEAVING=false;
+document.addEventListener('input', ev=>{ const t=ev.target; if(CAP.code&&t.closest&&t.closest('#root')&&(t.dataset.ent||t.dataset.pres||t.dataset.reg||t.dataset.usr)) DIRTY=true; });
+window.addEventListener('beforeunload', ev=>{ if(!LEAVING&&CAP.code&&(DIRTY||V.editor?.lines?.length)){ ev.preventDefault(); ev.returnValue=''; } });
+function draftPendente(){ const d=readDraft(); if(!d||!d.race) return null; const r=S.races.find(x=>x.id===d.race.id); return r&&r.at===d.race.at?null:d; }
+const rascKey = () => CAP.user?'ca_rasc_'+CAP.user:'';
+function guardarRascunho(){ const d=draftPendente(), k=rascKey(); if(!d||!k) return; try{ d.savedAt=nowTxt(); localStorage.setItem(k,JSON.stringify(d)); }catch(e){} }
+function trazerRascunho(){ const k=rascKey(); if(!k) return; try{ const t=localStorage.getItem(k); if(t){ sessionStorage.setItem('ca_draft',t); localStorage.removeItem(k); } }catch(e){} }
+async function terminarSessao(){ const tk=CAP.code; if(tk){ try{ await Promise.race([gasCall('sair',tk), new Promise(r=>setTimeout(r,2500))]); }catch(e){} }
+  NASC.m=null; CAP.code=''; CAP.me=null; CAP.user=''; V.role='public'; LEAVING=true;
+  try{ ['ca_ses','ca_draft','ca_view'].forEach(k=>sessionStorage.removeItem(k)); }catch(e){}
+  history.replaceState(null,'',location.pathname+'#inicio'); location.reload(); }
+function avisoSair(){ const d=draftPendente(); if(V.editor) stash({race:editorToRace(V.editor,true)}); const dd=draftPendente();
+  const txt=dd?`Há uma regata por gravar (${esc(cls(dd.race.cls)?.name||'')} R${esc(dd.race.n)}). Pode guardá-la como rascunho neste dispositivo: volta a aparecer quando ${esc(CAP.me||'este utilizador')} entrar outra vez. Mais ninguém a vê.`
+    :'Tem alterações nesta página que ainda não foram gravadas. Volte e carregue em «Gravar», ou saia sem gravar.';
+  const b=dd?'<button class="pri" data-act="sairrasc">Sair e guardar rascunho</button><button data-act="sairmesmo">Sair sem guardar</button>':'<button data-act="sairmesmo">Sair sem gravar</button>';
+  const el=document.createElement('div'); el.className='dlg'; el.id='dlg';
+  el.innerHTML=`<div class="card" role="dialog" aria-modal="true"><p>${txt}</p><div class="row">${b}<button class="${dd?'':'pri'}" data-act="dlgno">Voltar</button></div></div>`; document.body.append(el); }
 function draftBanner(){ if(V.editor) return ''; const d=readDraft(); if(!d||!d.race) return '';
   const r=S.races.find(x=>x.id===d.race.id); if(r&&r.at===d.race.at){ clearDraft(); return ''; }
   return `<div class="msg warn">Há uma regata que não ficou gravada (${esc(cls(d.race.cls)?.name)} R${d.race.n}). <button class="sm" data-act="restore">Recuperar</button> <button class="sm ghost" data-act="dropdraft">Descartar</button></div>`; }
@@ -667,7 +687,7 @@ function gasCall(fn,...args){
 async function saveGas(){
   V.msg=['warn','A gravar…']; render();
   try{ const r=JSON.parse(await gasCall('guardarEstado', JSON.stringify(S,(k,v)=>k==='_nasc'||k==='nasc'?undefined:v), S.rev||0, CAP.code||''));
-    if(r.ok){ S.rev=r.rev; V.msg=['ok','Gravado. Já está visível na página pública.']; render(); agendarPdfs(); return true; }
+    if(r.ok){ S.rev=r.rev; DIRTY=false; V.msg=['ok','Gravado. Já está visível na página pública.']; render(); agendarPdfs(); return true; }
     V.msg=['err', r.code==='conflict'?'Outra pessoa gravou entretanto. Recarregue a página e repita a alteração.':r.code==='denied'?'A sessão expirou ou não tem permissão. Saia e entre outra vez.':'Não foi possível gravar ('+r.code+').']; render(); return false;
   }catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; render(); return false; } }
 async function save(logTxt){
@@ -830,7 +850,9 @@ document.addEventListener('click', async ev=>{
   if(a==='usrgen'){ readUsers(); USERS[+t.dataset.i].senha=genPass(); render(); return; }
   if(a==='usrsave'){ saveUsers(); return; }
   if(a==='usrreload'){ USERS=null; V.msg=null; render(); return; }
-  if(a==='gassair'){ const tk=CAP.code; if(tk){ try{ await Promise.race([gasCall('sair',tk), new Promise(r=>setTimeout(r,2500))]); }catch(e){} } NASC.m=null; CAP.code=''; CAP.me=null; V.role='public'; try{ ['ca_ses','ca_draft','ca_view'].forEach(k=>sessionStorage.removeItem(k)); }catch(e){} history.replaceState(null,'',location.pathname+'#inicio'); location.reload(); return; }
+  if(a==='gassair'){ if(V.editor?.lines?.length||draftPendente()||DIRTY){ avisoSair(); return; } await terminarSessao(); return; }
+  if(a==='sairrasc'){ closeDlg(); guardarRascunho(); await terminarSessao(); return; }
+  if(a==='sairmesmo'){ closeDlg(); await terminarSessao(); return; }
   if(a==='addnotice'){ const ti=$('#nTitle').value.trim(), tx=$('#nText').value.trim(), u=$('#nUrl').value.trim();
     if(!ti){ V.msg=['err','Escreva o título do aviso.']; render(); return; } if(u&&!okUrl(u)){ V.msg=['err','O link tem de começar por https://']; render(); return; }
     S.notices=S.notices||[]; S.notices.push({id:'n'+Date.now().toString(36),at:new Date().toISOString(),stage:$('#nStage').value,title:ti,text:tx,url:u}); await save('Aviso publicado: '+ti); return; }
