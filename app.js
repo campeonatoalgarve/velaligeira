@@ -644,6 +644,8 @@ function raceEditor(){
    ${E.photoUrl?`<p><img class="photo" src="${esc(E.photoUrl)}" alt="Folha de chegadas"></p>`:''}
    ${E.reading?`<div class="msg warn pulse">A ler a folha… ${esc(E.reading)}</div>`:''}
    ${E.notes?`<div class="msg warn">Notas da leitura: ${esc(E.notes)}</div>`:''}
+   ${E.mista?`<div class="msg ok">Folha mista: estes barcos vieram da mesma folha de ${esc(E.mista)}. Os lugares abaixo já são só desta classe.</div>`:''}
+   ${E.outras?.length?`<div class="msg warn">Esta folha tem também ${E.outras.map(o=>`<b>${o.lines.length} barco(s) de ${esc(cls(o.cls).name)}</b> (velas ${o.lines.map(l=>esc(l.sail)+(l.code?' '+l.code:'')).join(', ')})`).join(' e ')}. Foram separados desta lista; ${E.lines.length?'depois de publicar esta regata abre-se':'ao carregar em «Publicar provisória» abre-se'} a regata ${E.outras.map(o=>esc(cls(o.cls).name)+' R'+(racesOf(o.cls,E.stage).length+1)).join(' e ')} com esses barcos, pela mesma ordem, para conferir e publicar. <button class="sm ghost" data-act="naoseparar">Não criar (ignorar esses barcos)</button></div>`:''}
    <div class="scroll"><table><thead><tr><th class="n">Lugar</th><th>Vela</th><th>Atleta</th><th>Código</th><th>Empate</th><th></th></tr></thead><tbody>
    ${E.lines.map((l,i)=>{ const fin=!l.code||l.code==='SCP'; if(fin&&!l.tie) pos++; const ok=!!l.e;
      return `<tr><td class="n">${fin?pos:'—'}</td><td><input class="sail" data-line="${l.k}" data-f="sail" value="${esc(l.sail)}" inputmode="numeric" aria-label="Vela">${l.doubt?' <span class="bad" title="leitura duvidosa">?</span>':''}</td>
@@ -885,6 +887,18 @@ async function save(logTxt){
 /* ---------- leitura da fotografia ---------- */
 /* Claude (vista artifact) ou, na página do GitHub, o servidor Apps Script (Gemini) com a sessão iniciada. */
 const fotoOn=()=>!!(CAP.sample||(CAP.gas&&window.GAS&&GAS.api&&CAP.code));
+/* classes que costumam partir juntas e vir misturadas na mesma folha de chegadas */
+const FAMILIAS=[['oinf','ojuv'],['ilca4','ilca6']];
+const familia=id=>[id,...(FAMILIAS.find(f=>f.includes(id))||[]).filter(x=>x!==id&&cls(x)&&S.entries[x])];
+function clsCorresponde(id,ind){ const n=cls(id).name.toLowerCase();
+  if(/inf/.test(ind)) return /inf/.test(n); if(/juv/.test(ind)) return /juv/.test(n);
+  const d=ind.match(/\d+/); if(d) return new RegExp('(^|\\D)'+d[0]+'(\\D|$)').test(n);
+  return n.includes(ind); }
+/* depois de publicar uma regata de folha mista, abre a da classe seguinte com os barcos dela */
+function abrirOutra(E){ const [o,...resto]=E.outras;
+  V.cls=o.cls; V.editor={id:uid(),stage:E.stage,cls:o.cls,n:racesOf(o.cls,E.stage).length+1,lines:o.lines,careful:E.careful,photo:E.photo,photoUrl:E.photoUrl,outras:resto,mista:cls(E.cls).name};
+  stash({race:editorToRace(V.editor,true)});
+  V.msg=['ok',`${E.lines.length?cls(E.cls).name+' gravada. ':''}Agora ${cls(o.cls).name}: ${o.lines.length} barco(s) da mesma folha, pela ordem de chegada. Confira e publique.`]; }
 async function fotoB64(file){ /* reduz a fotografia para no máximo 2000 px (JPEG) antes de enviar */
   const url=URL.createObjectURL(file);
   try{ const img=await new Promise((ok,ko)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>ko(Object.assign(new Error('img'),{code:'image_rejected'})); i.src=url; });
@@ -900,22 +914,35 @@ async function readPhoto(file){
   E.reading='a enviar a fotografia'; render();
   try{ if(CAP.assets){ const a=await CAP.assets.upload(file); E.photo=a.id; E.photoUrl=a.url; } else { E.photoUrl=URL.createObjectURL(file); } }catch(e){ E.photoUrl=URL.createObjectURL(file); }
   E.reading='a ler as velas na fotografia (pode levar até um minuto)'; render();
-  const c=cls(E.cls), list=S.entries[E.cls].map(e=>e.sail+' '+e.name).join('\n');
-  const prompt=`Estás a ajudar o secretariado de uma regata de vela ligeira (Campeonato do Algarve). A imagem é uma folha de chegadas escrita à mão pela Comissão de Regata. Classe: ${c.name}. Regata: ${E.n} da etapa de ${stage(E.stage).name}.
+  const c=cls(E.cls), fam=familia(E.cls), multi=fam.length>1, nomes=fam.map(id=>cls(id).name).join(' e ');
+  const list=fam.map(id=>(multi?`[${cls(id).name}]\n`:'')+S.entries[id].map(e=>e.sail+' '+e.name).join('\n')).join('\n');
+  const prompt=`Estás a ajudar o secretariado de uma regata de vela ligeira (Campeonato do Algarve). A imagem é uma folha de chegadas escrita à mão pela Comissão de Regata. Classe: ${multi?nomes+' (podem vir misturadas na mesma folha)':c.name}. Regata: ${E.n} da etapa de ${stage(E.stage).name}.
 Lê os números de vela pela ordem de chegada (de cima para baixo, e coluna a coluna se houver várias). Ao lado de alguns números pode haver códigos: DNF, DNS, OCS, UFD, BFD, RET, DSQ, DNC. Barcos com código podem estar no fim da lista.
-Se a folha tiver várias classes ou regatas, lê só a da classe e regata indicadas, se as conseguires distinguir; caso contrário lê tudo e explica em "notas".
-Números de vela inscritos nesta classe (usa-os só para desfazer dúvidas de leitura, nunca para acrescentar barcos que não estão na folha):
+${multi?`Estas classes partem muitas vezes juntas e a folha pode ter barcos de ${nomes} misturados, mesmo que o cabeçalho só diga uma delas. Lê TODOS os barcos da folha, pela ordem em que estão, seja qual for a classe: a separação por classe é feita depois pelos números de vela. Se a folha indicar a classe de algum barco (coluna, cabeçalho, sigla como INF/JUV ou 4/6), escreve-a em "classe"; senão deixa "classe" vazio.
+Se a folha tiver várias regatas, lê só a regata indicada, se a conseguires distinguir; caso contrário lê tudo e explica em "notas".`:`Se a folha tiver várias classes ou regatas, lê só a da classe e regata indicadas, se as conseguires distinguir; caso contrário lê tudo e explica em "notas".`}
+Números de vela inscritos (usa-os só para desfazer dúvidas de leitura, nunca para acrescentar barcos que não estão na folha):
 ${list}
 Se um número não estiver na lista, ou se a leitura for incerta, escreve-o como o lês e marca "duvida": true. Não inventes linhas.
-Responde só com JSON neste formato: {"linhas":[{"vela":"2805","codigo":"","duvida":false,"nota":""}],"notas":""}`;
+Responde só com JSON neste formato: {"linhas":[{"vela":"2805","codigo":"",${multi?'"classe":"",':''}"duvida":false,"nota":""}],"notas":""}`;
   try{
     const out=CAP.sample ? await CAP.sample.json(prompt,{images:[file],modelTier:E.careful?'complex':'default'}) : await lerFotoServidor(file,prompt,E.careful);
     const lines=Array.isArray(out?.linhas)?out.linhas:[];
-    E.lines=lines.map(x=>{ const sail=String(x.vela??'').trim(); const m=S.entries[E.cls].filter(e=>normSail(e.sail)===normSail(sail));
+    const todas=lines.map(x=>{ const sail=String(x.vela??'').trim();
       let code=String(x.codigo||'').toUpperCase().trim(); if(code&&!CODES.includes(code)) code='';
-      return {k:uid(),sail,e:m.length===1?m[0].id:'',code,doubt:!!x.duvida||m.length!==1,nota:String(x.nota||'').slice(0,140),tie:false}; });
+      let nota=String(x.nota||'').slice(0,140);
+      /* classe de cada barco pelo número de vela inscrito; se a vela existir em mais de uma classe, usa a indicação da folha */
+      const hits=fam.map(id=>({id,m:S.entries[id].filter(e=>normSail(e.sail)===normSail(sail))})).filter(h=>h.m.length);
+      let h=hits.length===1?hits[0]:null;
+      if(hits.length>1){ const ind=String(x.classe||'').toLowerCase().trim(), quais=ind?hits.filter(z=>clsCorresponde(z.id,ind)):[];
+        h=quais.length===1?quais[0]:(hits.find(z=>z.id===E.cls)||hits[0]); if(quais.length!==1) nota=(nota?nota+' · ':'')+'vela inscrita em '+hits.map(z=>cls(z.id).name).join(' e ')+': confirme a classe'; }
+      const m=h?h.m:[];
+      return {cls:h?h.id:E.cls,k:uid(),sail,e:m.length===1?m[0].id:'',code,doubt:!!x.duvida||m.length!==1||hits.length>1,nota,tie:false}; });
+    E.lines=todas.filter(l=>l.cls===E.cls).map(({cls,...l})=>l);
+    E.outras=fam.filter(id=>id!==E.cls).map(id=>({cls:id,lines:todas.filter(l=>l.cls===id).map(({cls,...l})=>l)})).filter(o=>o.lines.length);
     E.notes=String(out?.notas||'').slice(0,300); E.reading=null;
-    if(!E.lines.length) V.msg=['warn','A leitura não encontrou velas. Escreva-as à mão ou tente outra fotografia.']; else V.msg=['ok',`Lidas ${E.lines.length} linhas. Confira as marcadas com ? ou ! antes de publicar.`];
+    const sep=E.outras.map(o=>`${o.lines.length} de ${cls(o.cls).name}`).join(', ');
+    if(!todas.length) V.msg=['warn','A leitura não encontrou velas. Escreva-as à mão ou tente outra fotografia.'];
+    else V.msg=['ok',`Lidas ${todas.length} linhas${sep?` (${E.lines.length} de ${c.name}, ${sep})`:''}. Confira as marcadas com ? ou ! antes de publicar.`];
   }catch(e){ E.reading=null;
     const t={not_granted:'A leitura com o Claude não foi autorizada nesta conta.',rate_limited:'Limite de utilização do Claude atingido. Escreva as velas à mão ou tente mais tarde.',image_rejected:'A fotografia não foi aceite. Tente outra (JPEG ou PNG).',invalid_json:'A leitura falhou. Tente outra vez ou use a leitura cuidadosa.',sem_chave:'A leitura automática ainda não está configurada no servidor. Escreva as velas à mão.',chave_invalida:'O servidor não conseguiu usar o serviço de leitura (chave recusada). Escreva as velas à mão.',denied:'A sessão expirou. Saia e entre outra vez.',ocupado:'O serviço de leitura está sobrecarregado neste momento. Tente daqui a um minuto ou escreva as velas à mão.'};
     V.msg=['err',t[e?.code]||'A leitura falhou ('+(e?.code||'erro')+'). Tente outra vez.']; }
@@ -1079,12 +1106,15 @@ document.addEventListener('click', async ev=>{
     const fins=E.lines.filter(l=>!l.code||l.code==='SCP').length; E.lines.splice(fins,0,{k:uid(),sail,e:m.length===1?m[0].id:'',code:'',tie:false,doubt:m.length!==1}); render(); return; }
   if(a==='addcode'){ const e=entryById(E.cls,t.dataset.e); const l={k:uid(),sail:e.sail,e:e.id,code:t.dataset.code,tie:false};
     if(l.code) E.lines.push(l); else { const fins=E.lines.filter(x=>!x.code||x.code==='SCP').length; E.lines.splice(fins,0,l); } render(); return; }
+  if(a==='naoseparar'){ E.outras=[]; V.msg=null; render(); return; }
   if(a==='saverace'){
+    if(!E.lines.length&&E.outras?.length){ abrirOutra(E); render(); return; }
     const bad=E.lines.filter(l=>!l.e); const dup=E.lines.map(l=>l.e).filter((x,i,arr)=>x&&arr.indexOf(x)!==i);
     if(dup.length){ V.msg=['err','Há um atleta repetido na lista. Corrija antes de publicar.']; render(); return; }
     const go=async()=>{ const r=editorToRace(E,false); const i=S.races.findIndex(x=>x.id===r.id);
       if(i>=0){ r.status=S.races[i].status==='confirmada'?'provisoria':r.status; S.races[i]=r; } else S.races.push(r);
-      stash({race:r}); V.editor=null; await save(`${cls(r.cls).name} · ${stage(r.stage).name} · regata R${r.n} publicada (provisória)`); };
+      stash({race:r}); V.editor=null; const ok=await save(`${cls(r.cls).name} · ${stage(r.stage).name} · regata R${r.n} publicada (provisória)`);
+      if(ok&&E.outras?.length){ abrirOutra(E); render(); } };
     const duv=E.lines.filter(l=>l.e&&l.doubt).length;
     const go2=()=> duv ? askConfirm(`${duv} linha(s) com leitura duvidosa (marcadas com ?). Já as conferiu com a folha? Publicar?`, go) : go();
     if(bad.length) askConfirm(`${bad.length} linha(s) sem atleta (vela não inscrita) não vão contar. Publicar assim?`, go2); else await go2(); return; }
