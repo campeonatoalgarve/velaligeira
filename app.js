@@ -644,6 +644,7 @@ function raceEditor(){
    ${E.photoUrl?`<p><img class="photo" src="${esc(E.photoUrl)}" alt="Folha de chegadas"></p>`:''}
    ${E.reading?`<div class="msg warn pulse">A ler a folha… ${esc(E.reading)}</div>`:''}
    ${E.notes?`<div class="msg warn">Notas da leitura: ${esc(E.notes)}</div>`:''}
+   ${E.sugestao?(()=>{ const g=E.sugestao, nm=esc(cls(g.cls).name); return `<div class="msg warn">Esta folha parece ser de <b>${nm}</b>: ${g.n} das ${g.total} velas lidas estão inscritas nessa classe, e não em ${esc(c.name)}. ${g.publicada?`Esta regata já está publicada em ${esc(c.name)}: feche sem gravar e abra uma regata nova de ${nm}.`:`<button class="pri sm" data-act="mudarfrota">Mudar para ${nm} R${racesOf(g.cls,E.stage).length+1}</button> <button class="sm ghost" data-act="ignorarfrota">Manter em ${esc(c.name)}</button>`}</div>`; })():''}
    ${E.mista?`<div class="msg ok">Folha mista: estes barcos vieram da mesma folha de ${esc(E.mista)}. Os lugares abaixo já são só desta classe.</div>`:''}
    ${E.outras?.length?`<div class="msg warn">Esta folha tem também ${E.outras.map(o=>`<b>${o.lines.length} barco(s) de ${esc(cls(o.cls).name)}</b> (velas ${o.lines.map(l=>esc(l.sail)+(l.code?' '+l.code:'')).join(', ')})`).join(' e ')}. Foram separados desta lista; ${E.lines.length?'depois de publicar esta regata abre-se':'ao carregar em «Publicar provisória» abre-se'} a regata ${E.outras.map(o=>esc(cls(o.cls).name)+' R'+(racesOf(o.cls,E.stage).length+1)).join(' e ')} com esses barcos, pela mesma ordem, para conferir e publicar. <button class="sm ghost" data-act="naoseparar">Não criar (ignorar esses barcos)</button></div>`:''}
    <div class="scroll"><table><thead><tr><th class="n">Lugar</th><th>Vela</th><th>Atleta</th><th>Código</th><th>Empate</th><th></th></tr></thead><tbody>
@@ -932,6 +933,11 @@ function separarLinhas(E,lista){
       return {cls:h?h.id:E.cls,k:uid(),sail,e:m.length===1?m[0].id:'',code,doubt:!!x.duvida||m.length!==1||hits.length>1,nota,tie:false}; });
     E.lines=todas.filter(l=>l.cls===E.cls).map(({cls,...l})=>l);
     E.outras=fam.filter(id=>id!==E.cls).map(id=>({cls:id,lines:todas.filter(l=>l.cls===id).map(({cls,...l})=>l)})).filter(o=>o.lines.length);
+  /* a folha é de outra frota? conta quantas velas lidas estão inscritas em cada classe */
+  E.bruto=lista; E.sugestao=null;
+  const conta=id=>lista.filter(x=>(S.entries[id]||[]).some(e=>normSail(e.sail)===normSail(String(x.vela??'')))).length;
+  const naFam=todas.filter(l=>l.e).length, melhor=S.classes.filter(c=>!fam.includes(c.id)).map(c=>({cls:c.id,n:conta(c.id)})).sort((a,b)=>b.n-a.n)[0];
+  if(melhor&&melhor.n>naFam&&melhor.n>=Math.max(2,Math.ceil(lista.length*0.4))) E.sugestao={...melhor,total:lista.length,publicada:S.races.some(r=>r.id===E.id)};
   return todas; }
 function lerListaColada(txt){ const out=[];
   String(txt||'').split(/[\s,;]+/).forEach(t0=>{ const t=t0.toUpperCase().replace(/[^A-Z0-9:\-]/g,''); if(!t||/:$/.test(t)) return; /* «ILCA 4:» e títulos são ignorados */
@@ -1131,6 +1137,10 @@ document.addEventListener('click', async ev=>{
       V.msg=['ok',`Preenchidas ${todas.length} linhas${sep?` (${E.lines.length} de ${cls(E.cls).name}, ${sep})`:''}. Confira as marcadas com ! antes de publicar.`];
       stash({race:editorToRace(E,true)}); render(); };
     E.colar=txt; if(E.lines.length) askConfirm(`Substituir as ${E.lines.length} linha(s) que já estão na tabela pela lista colada?`, fazer); else fazer(); return; }
+  if(a==='mudarfrota'&&E?.sugestao&&!E.sugestao.publicada){ const novo=E.sugestao.cls; E.cls=novo; V.cls=novo; E.n=racesOf(novo,E.stage).length+1; E.notes='';
+    const todas=separarLinhas(E,E.bruto||[]); V.msg=['ok',`Mudado para ${cls(novo).name} R${E.n}: ${todas.length} linhas. Confira as marcadas com ? ou ! antes de publicar.`];
+    stash({race:editorToRace(E,true)}); render(); return; }
+  if(a==='ignorarfrota'){ E.sugestao=null; render(); return; }
   if(a==='naoseparar'){ E.outras=[]; V.msg=null; render(); return; }
   if(a==='saverace'){
     if(!E.lines.length&&E.outras?.length){ abrirOutra(E); render(); return; }
