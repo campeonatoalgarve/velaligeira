@@ -162,6 +162,120 @@ function nascCell(e,ed){ const d=nascOf(e), y=birthYear(e.birth)||'';
   return d?esc(fmtData(d)):esc(y); }
 function tabAtletasLeitura(clsId){ const ents=(S.entries[clsId]||[]).slice().sort(bySailClub); if(!ents.length) return '<div class="empty">Sem inscritos.</div>';
   return `<div class="scroll"><table><thead><tr><th>Vela</th><th class="stick">Atleta</th><th>Lic. desp.</th><th>Nascimento</th><th>Clube</th></tr></thead><tbody>${ents.map(e=>`<tr><td>${esc(e.sail)}</td><td class="stick">${esc(e.name)}</td><td>${esc(e.ld||'')}</td><td>${nascCell(e,false)}</td><td>${esc(e.club)}</td></tr>`).join('')}</tbody></table></div>`; }
+/* ---------- Pedidos ao júri ----------
+   Público: formulário de entrega (sem login) e quadro (audiências e decisão curta, só números de vela).
+   Com sessão: júri nomeado (PCP/MCP) e ARVS gerem audiência e decisão; clubes veem os pedidos dos seus atletas.
+   Rascunhos das decisões gravam-se sozinhos no servidor (recuperam-se noutro dispositivo). */
+const PED_TIPO={protesto:'Protesto',reparacao:'Pedido de reparação',reabertura:'Pedido de reabertura de audiência',outro:'Outro pedido'};
+const PED_EST={recebido:'Recebido',agendado:'Audiência marcada',decidido:'Decidido',retirado:'Retirado',invalido:'Inválido'};
+const DEC_CURTA=['Improcedente','DSQ','DNE','Penalização em pontos','Reparação concedida','Reparação recusada','Advertência','Outra'];
+const JURI={q:null,busy:false,full:null,fbusy:false,form:{},sent:null,sending:false,edit:{},rasc:null,use:{},timers:{}};
+const juriStage = id => S.stages.find(s=>s.id===id)||{};
+async function loadQuadro(force){ if(JURI.busy||(JURI.q&&!force)) return; JURI.busy=true;
+  try{ const r=JSON.parse(await gasCall('quadroJuri')); JURI.q=r.ok?r:{pedidos:[],prazos:{}}; }catch(e){ JURI.q={pedidos:[],prazos:{},err:1}; } finally{ JURI.busy=false; render(); } }
+async function loadPedidos(force){ if(JURI.fbusy||(JURI.full&&!force)||!CAP.code) return; JURI.fbusy=true;
+  try{ const [r,d]=await Promise.all([gasCall('pedidosJuri',CAP.code).then(JSON.parse), gasCall('rascunho',CAP.code,'*').then(JSON.parse).catch(()=>({}))]);
+    JURI.full=r.ok?r:{pedidos:[],prazos:{},err:r.code}; JURI.rasc=(d&&d.ok&&d.r)||{}; }
+  catch(e){ JURI.full={pedidos:[],prazos:{},err:String(e&&e.message||e)}; } finally{ JURI.fbusy=false; render(); } }
+const fmtDia = d => /^\d{4}-\d{2}-\d{2}/.test(d||'') ? d.slice(8,10)+'/'+d.slice(5,7) : (d||'');
+const hojeISO = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+function prazosTxt(prz,stId){ const p=(prz||{})[stId]||{}, ks=Object.keys(p).sort(); if(!ks.length) return '';
+  const h=p[hojeISO()]; return `<p class="note"><b>Prazo para pedidos ao júri:</b> ${h?`hoje até às ${esc(h)}`:''}${h&&ks.length>1?' · ':''}${ks.filter(k=>k!==hojeISO()).map(k=>`${esc(fmtDia(k))} até às ${esc(p[k])}`).join(' · ')}.</p>`; }
+function audTxt(a){ return a&&(a.hora||a.dia)?`${esc(fmtDia(a.dia))} ${esc(a.hora||'')}${a.local?' · '+esc(a.local):''}`:'a marcar'; }
+
+/* Quadro público (separador Etapas) */
+function cardJuriPublico(st){
+  if(!CAP.gas) return '';
+  if(!JURI.q){ loadQuadro(); return `<div class="card"><h2>Júri · ${esc(st.name)}</h2><p class="mute">A carregar…</p></div>`; }
+  const list=(JURI.q.pedidos||[]).filter(p=>p.stage===st.id).sort((a,b)=>a.n-b.n);
+  const rows=list.map(p=>`<tr><td>${p.n}</td><td>${esc(PED_TIPO[p.tipo]||p.tipo)}${p.fora?' <span class="badge">fora de prazo</span>':''}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de)}${p.contra.length?' × '+esc(p.contra.join(', ')):''}</td><td>${audTxt(p.aud)}</td><td>${p.dec?`<b>${esc(p.dec)}</b>`:esc(PED_EST[p.estado]||p.estado)}</td></tr>`).join('');
+  return `<div class="card"><h2>Júri · ${esc(st.name)}</h2>${prazosTxt(JURI.q.prazos,st.id)}
+   ${list.length?`<div class="scroll"><table><thead><tr><th>N.º</th><th>Pedido</th><th>Classe · regata</th><th>Velas</th><th>Audiência</th><th>Decisão</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="mute">Ainda não há pedidos ao júri nesta etapa.</p>'}
+   <div class="row" style="margin-top:12px"><button class="${V.pedForm?'ghost':'pri'}" data-act="pedform">${V.pedForm?'Fechar formulário':'Entregar pedido ao júri'}</button><button class="ghost sm" data-act="quadroreload">Atualizar</button></div>
+   ${V.pedForm?formPedido(st):''}${JURI.sent?`<div class="msg ok" style="margin-top:12px">${esc(JURI.sent)}</div>`:''}</div>`;
+}
+function formPedido(st){ const f=JURI.form, v=k=>esc(f[k]||''), C=S.classes;
+  const inp=(k,lab,extra='')=>`<label class="fld"><span>${lab}</span><input data-pf="${k}" value="${v(k)}" ${extra}></label>`;
+  const area=(k,lab,rows=3,extra='')=>`<label class="fld"><span>${lab}</span><textarea data-pf="${k}" rows="${rows}" ${extra}>${v(k)}</textarea></label>`;
+  return `<div class="pedform" style="margin-top:14px"><h3>Pedido ao júri · ${esc(st.name)}</h3>
+   <p class="note">Preencha e carregue em «Entregar». Recebe um número de pedido. O júri marca a audiência; a hora aparece neste quadro. Os nomes e contactos não ficam públicos.</p>
+   <div class="grid2">
+    <label class="fld"><span>Tipo de pedido *</span><select data-pf="tipo"><option value="">—</option>${Object.entries(PED_TIPO).map(([k,t])=>`<option value="${k}" ${f.tipo===k?'selected':''}>${t}</option>`).join('')}</select></label>
+    <label class="fld"><span>Classe *</span><select data-pf="cls"><option value="">—</option>${C.map(c=>`<option value="${c.id}" ${f.cls===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
+    ${inp('race','Regata (ex.: R3)','maxlength="20"')}${inp('sail','A sua vela *','maxlength="12" inputmode="numeric"')}
+    ${inp('ld','A sua licença desportiva','maxlength="12" inputmode="numeric"')}${inp('nome','O seu nome *','maxlength="80"')}
+    ${inp('resp','Treinador ou encarregado de educação *','maxlength="80"')}${inp('tel','Telefone do responsável','maxlength="30" inputmode="tel"')}
+    ${inp('email','Email do responsável','maxlength="80" type="email"')}${inp('contra','Velas protestadas / envolvidas','maxlength="80" placeholder="ex.: 2805, 2731"')}
+    ${inp('quando','Quando (hora, perna, marca)','maxlength="200"')}${inp('onde','Onde (local no campo)','maxlength="200"')}
+    ${inp('regras','Regras que acha que foram infringidas','maxlength="300" placeholder="ex.: 10, 31"')}${inp('avisou','Como avisou o protestado (grito «Protesto», bandeira…)','maxlength="200"')}
+   </div>
+   ${area('desc','Descrição do incidente *',6,'maxlength="4000"')}${inp('testemunhas','Testemunhas (velas ou nomes)','maxlength="300"')}
+   <input data-pf="site" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
+   <p class="note">* obrigatório. Indique telefone ou email do responsável.</p>
+   ${JURI.ferr?`<div class="msg err">${esc(JURI.ferr)}</div>`:''}<div class="row"><button class="pri" data-act="pedenviar" ${JURI.sending?'disabled':''}>${JURI.sending?'A entregar…':'Entregar'}</button></div></div>`; }
+const PED_ERR={etapa:'Etapa inválida.',classe:'Escolha a classe.',tipo:'Escolha o tipo de pedido.',vela:'A vela não está inscrita nessa classe. Confirme a vela e a classe.',licenca:'A licença não corresponde a essa vela.',campos:'Faltam campos obrigatórios (nome, responsável, telefone ou email, e a descrição com pelo menos 10 caracteres).',limite:'Limite de pedidos do dia atingido. Fale com o júri no secretariado.'};
+async function enviarPedido(){ const f=Object.assign({},JURI.form,{stage:V.stage}); JURI.sending=true; JURI.sent=null; JURI.ferr=null; V.msg=null; render();
+  try{ const r=JSON.parse(await gasCall('entregarPedido',f));
+    if(r.ok){ JURI.form={}; V.pedForm=false; JURI.sent=`Pedido entregue: n.º ${r.n}${r.fora?' (fora do prazo; o júri decide se o aceita)':''}. Guarde este número. A audiência aparece neste quadro.`; JURI.q=null; JURI.full=null; }
+    else JURI.ferr=PED_ERR[r.code]||('Não foi possível entregar ('+r.code+').'); }
+  catch(e){ JURI.ferr='Não foi possível entregar: '+String(e&&e.message||e); }
+  finally{ JURI.sending=false; render(); } }
+
+/* Gestão (com sessão) */
+function pedVal(p,path){ const e=JURI.edit[p.id], dr=JURI.use[p.id]&&JURI.rasc?.['ped:'+p.id]?.dados;
+  if(e&&path in e) return e[path]; if(dr&&path in dr) return dr[path];
+  return path.split('.').reduce((o,k)=>o?.[k],p)??''; }
+function secJuriGest(stFilt){
+  if(!JURI.full){ loadPedidos(); return '<p class="mute">A carregar os pedidos…</p>'; }
+  if(JURI.full.err) return `<div class="msg err">Não foi possível ler os pedidos (${esc(JURI.full.err)}).</div>`;
+  const sts=S.stages.filter(stFilt); if(!sts.length) return '<div class="empty">Não tem etapas atribuídas.</div>';
+  if(!sts.some(s=>s.id===V.stage)) V.stage=sts[0].id;
+  const st=juriStage(V.stage), list=JURI.full.pedidos.filter(p=>p.stage===st.id).sort((a,b)=>a.n-b.n);
+  const pp=(JURI.full.prazos||{})[st.id]||{}, podePrazo=isAdmin()||isJuizDe(st)||(V.role==='club'&&st.club===V.club);
+  return `<div class="tabs" role="group" aria-label="Etapa">${sts.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===st.id}">${esc(s.name)}</button>`).join('')}</div>
+   <div class="card"><h2>Prazo para pedidos · ${esc(st.name)}</h2>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem prazo marcado.</p>'}
+    ${podePrazo?`<div class="row"><input type="date" id="przDia" value="${hojeISO()}"><input type="time" id="przHora"><button class="sm" data-act="przsave">Gravar prazo</button><span class="mute">Hora vazia apaga o prazo desse dia.</span></div>`:''}</div>
+   ${list.length?list.map(p=>cardPedido(p)).join(''):'<div class="empty">Sem pedidos nesta etapa.</div>'}
+   <div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>`; }
+function cardPedido(p){ const ed=p.podeDecidir, v=k=>esc(pedVal(p,k)), r=JURI.rasc?.['ped:'+p.id];
+  const fld=(k,lab,extra='')=>`<label class="fld"><span>${lab}</span><input data-ped="${p.id}" data-f="${k}" value="${v(k)}" ${extra}></label>`;
+  const area=(k,lab)=>`<label class="fld"><span>${lab}</span><textarea data-ped="${p.id}" data-f="${k}" rows="4" maxlength="4000">${v(k)}</textarea></label>`;
+  const c=p.contacto;
+  return `<div class="card pedcard"><h3>N.º ${p.n} · ${esc(PED_TIPO[p.tipo]||p.tipo)} · ${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''} ${p.fora?'<span class="badge">fora de prazo</span>':''}</h3>
+   <p class="note">${esc(p.de.sail)} ${esc(p.de.name)} (${esc(p.de.club)})${p.contra.length?' × '+p.contra.map(x=>esc(x.sail)+(x.club?' ('+esc(x.club)+')':'')).join(', '):''} · entregue ${esc(fmtDia(p.at))} ${esc(String(p.at).slice(11,16))} · <b>${esc(PED_EST[p.estado]||p.estado)}</b>${p.aud?.hora?' · audiência '+audTxt(p.aud):''}</p>
+   <details><summary>Pedido</summary><p style="white-space:pre-wrap">${esc(p.desc)}</p>
+    <p class="note">Quando: ${esc(p.quando||'—')} · Onde: ${esc(p.onde||'—')} · Regras: ${esc(p.regras||'—')} · Aviso: ${esc(p.avisou||'—')} · Testemunhas: ${esc(p.testemunhas||'—')}</p>
+    ${c?`<p class="note">Responsável: ${esc(c.resp)} · ${esc(c.tel||'')} ${esc(c.email||'')} · Atleta: ${esc(c.nome)}</p>`:''}</details>
+   ${!ed&&p.dec&&p.estado==='decidido'?`<details><summary>Decisão</summary><p><b>${esc(p.dec.curta)}</b> ${esc(p.dec.velas||'')} ${esc(p.dec.regatas||'')}</p><p style="white-space:pre-wrap">${esc(p.dec.factos||'')}\n\n${esc(p.dec.conclusoes||'')}\n\n${esc(p.dec.texto||'')}</p></details>`:''}
+   ${ed?`${r&&!JURI.use[p.id]&&!JURI.edit[p.id]?`<div class="msg warn">Tem um rascunho de ${esc(r.at)}. <button class="sm" data-act="rascusar" data-id="${p.id}">Recuperar</button> <button class="sm ghost" data-act="rascdel" data-id="${p.id}">Descartar</button></div>`:''}
+    <details ${JURI.edit[p.id]||JURI.use[p.id]?'open':''}><summary>Audiência e decisão</summary><div class="grid2">
+     <label class="fld"><span>Dia</span><input type="date" data-ped="${p.id}" data-f="aud.dia" value="${v('aud.dia')}"></label>
+     <label class="fld"><span>Hora</span><input type="time" data-ped="${p.id}" data-f="aud.hora" value="${v('aud.hora')}"></label>
+     ${fld('aud.local','Local','maxlength="80"')}
+     <label class="fld"><span>Estado</span><select data-ped="${p.id}" data-f="estado">${Object.entries(PED_EST).map(([k,t])=>`<option value="${k}" ${pedVal(p,'estado')===k?'selected':''}>${t}</option>`).join('')}</select></label>
+     <label class="fld"><span>Decisão (pública)</span><select data-ped="${p.id}" data-f="dec.curta"><option value="">—</option>${DEC_CURTA.map(k=>`<option ${pedVal(p,'dec.curta')===k?'selected':''}>${k}</option>`).join('')}</select></label>
+     ${fld('dec.velas','Velas afetadas (pública)','maxlength="80"')}${fld('dec.regatas','Regatas afetadas (pública)','maxlength="60"')}${fld('dec.juri','Júri (nomes)','maxlength="200"')}</div>
+     ${area('dec.factos','Factos apurados')}${area('dec.conclusoes','Conclusões e regras aplicáveis')}${area('dec.texto','Decisão completa')}
+     <p class="note">No quadro público aparecem só a decisão, as velas e as regatas. O resto fica para as partes, o júri e a ARVS. Os rascunhos gravam-se sozinhos.</p>
+     <div class="row"><button class="pri" data-act="pedsave" data-id="${p.id}">Gravar</button></div></details>`:''}</div>`; }
+function pedCampos(id){ const e=Object.assign({},(JURI.use[id]&&JURI.rasc?.['ped:'+id]?.dados)||{},JURI.edit[id]||{}), p=JURI.full.pedidos.find(x=>x.id===id), g=k=>k in e?e[k]:pedVal(p,k);
+  return {aud:{dia:g('aud.dia'),hora:g('aud.hora'),local:g('aud.local')},estado:g('estado'),dec:{curta:g('dec.curta'),velas:g('dec.velas'),regatas:g('dec.regatas'),juri:g('dec.juri'),factos:g('dec.factos'),conclusoes:g('dec.conclusoes'),texto:g('dec.texto')}}; }
+function rascAgendar(id){ clearTimeout(JURI.timers[id]); JURI.timers[id]=setTimeout(()=>rascGravar(id),4000); }
+async function rascGravar(id){ clearTimeout(JURI.timers[id]); delete JURI.timers[id]; const d=Object.assign({},(JURI.use[id]&&JURI.rasc?.['ped:'+id]?.dados)||{},JURI.edit[id]||{});
+  if(!CAP.code||!Object.keys(d).length) return; try{ await gasCall('rascunho',CAP.code,'ped:'+id,d); JURI.rasc=JURI.rasc||{}; JURI.rasc['ped:'+id]={at:nowTxt(),dados:d}; JURI.use[id]=true; }catch(e){} }
+async function rascFlushAll(){ await Promise.all(Object.keys(JURI.timers).map(id=>rascGravar(id))); }
+async function pedGravar(id){ V.msg=['warn','A gravar…']; render();
+  try{ const r=JSON.parse(await gasCall('gravarPedido',CAP.code||'',id,pedCampos(id)));
+    if(r.ok){ clearTimeout(JURI.timers[id]); delete JURI.timers[id]; delete JURI.edit[id]; delete JURI.use[id]; try{ await gasCall('rascunho',CAP.code,'ped:'+id,null); }catch(e){} if(JURI.rasc) delete JURI.rasc['ped:'+id];
+      const i=JURI.full.pedidos.findIndex(x=>x.id===id); JURI.full.pedidos[i]=Object.assign(r.pedido,{podeDecidir:true}); JURI.q=null; V.msg=['ok','Pedido gravado. O quadro público mostra a audiência e a decisão curta.']; }
+    else V.msg=['err',r.code==='denied'?'Sem permissão para decidir este pedido (só PCP/MCP da etapa e ARVS).':'Não foi possível gravar ('+r.code+').']; }
+  catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; } render(); }
+async function prazoGravar(){ const dia=($('#przDia')||{}).value||'', hora=($('#przHora')||{}).value||'';
+  try{ const r=JSON.parse(await gasCall('gravarPrazo',CAP.code||'',V.stage,dia,hora)); if(r.ok){ JURI.full.prazos=r.prazos; JURI.q=null; V.msg=['ok','Prazo gravado.']; } else V.msg=['err','Prazo não gravado ('+r.code+').']; }
+  catch(e){ V.msg=['err','Prazo não gravado: '+String(e&&e.message||e)]; } render(); }
+document.addEventListener('input', ev=>{ const t=ev.target;
+  if(t.dataset&&t.dataset.pf){ JURI.form[t.dataset.pf]=t.value; return; }
+  if(t.dataset&&t.dataset.ped){ const id=t.dataset.ped; (JURI.edit[id]=JURI.edit[id]||{})[t.dataset.f]=t.value; rascAgendar(id); } });
 function viewInicio(){
   const last=(S.log||[]).slice(-6).reverse();
   return `<section class="hero band"><div class="wrap"><h1>Campeonato do Algarve de Vela Ligeira ${esc(S.season)}</h1>
@@ -398,6 +512,7 @@ function viewEtapas(){
    ${clsTabs(V.cls)}${catChips(V.cls)}
    <p class="note">${esc(clubName(st.club))} · ${esc(st.dates||'datas a definir')} ${st.par?'· conta como PAR':''} · <span class="badge ${stageStatus(st)}">${esc(stageStatusTxt(st))}</span></p></div>${logoBox}</div>
    <div class="card noticecard"><h2>Quadro de avisos · ${esc(st.name)}</h2>${noticeList(sortedNotices(n=>n.stage===st.id||!n.stage),false)}</div>
+   ${cardJuriPublico(st)}
    ${T?`<div class="notebar"><p class="note">${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).</p>${pdfBtn({title:`Etapa ${si} · ${st.name} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)`,file:`Etapa ${si} ${st.name} ${c.name} ${V.cat}`,key:`et:${st.id}:${c.id}:${V.cat}`})}</div>${resultTable(V.cls,T,r=>'R'+r.n)}`:!stageStarted(st)?listaInscritos(st,V.cls):`<div class="empty">${esc(st.note||'Sem resultados desta classe nesta etapa.')}</div>`}</div></section>`;
 }
 function viewHistorico(){
@@ -426,12 +541,12 @@ function viewClubes(){
   if(V.role==='juiz') return viewJuri();
   const nreg=regsVisible().length;
   const tabs=[['chegadas','Chegadas'],['presencas','Presenças'],['slist','Inscritos na etapa'],['inscritos','Inscritos'],['online','Inscrições online'+(nreg?` (${nreg})`:'')]];
-  if(CAP.gas) tabs.push(['docsp','Documentos das etapas']);
+  if(CAP.gas) tabs.push(['docsp','Documentos das etapas'],['juri','Júri']);
   if(isAdmin()){ tabs.push(['admin','Administração']); if(CAP.gas) tabs.push(['users','Utilizadores']); }
   const myStages=S.stages.filter(canStage);
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
   let body='';
-  if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsPriv(canStage); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin();
+  if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsPriv(canStage); else if(V.sec==='juri') body=secJuriGest(()=>true); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin();
   return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${CAP.sample?'':' · leitura de fotografias indisponível nesta vista'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
    <div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${body}</div></section>`;
@@ -660,7 +775,7 @@ function draftPendente(){ const d=readDraft(); if(!d||!d.race) return null; cons
 const rascKey = () => CAP.user?'ca_rasc_'+CAP.user:'';
 function guardarRascunho(){ const d=draftPendente(), k=rascKey(); if(!d||!k) return; try{ d.savedAt=nowTxt(); localStorage.setItem(k,JSON.stringify(d)); }catch(e){} }
 function trazerRascunho(){ const k=rascKey(); if(!k) return; try{ const t=localStorage.getItem(k); if(t){ sessionStorage.setItem('ca_draft',t); localStorage.removeItem(k); } }catch(e){} }
-async function terminarSessao(){ const tk=CAP.code; if(tk){ try{ await Promise.race([gasCall('sair',tk), new Promise(r=>setTimeout(r,2500))]); }catch(e){} }
+async function terminarSessao(){ try{ await rascFlushAll(); }catch(e){} const tk=CAP.code; if(tk){ try{ await Promise.race([gasCall('sair',tk), new Promise(r=>setTimeout(r,2500))]); }catch(e){} }
   NASC.m=null; CAP.code=''; CAP.me=null; CAP.user=''; V.role='public'; LEAVING=true;
   try{ ['ca_ses','ca_draft','ca_view'].forEach(k=>sessionStorage.removeItem(k)); }catch(e){}
   history.replaceState(null,'',location.pathname+'#inicio'); location.reload(); }
@@ -748,6 +863,7 @@ function viewJuri(){
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
    <div class="card"><h2>As minhas nomeações ${esc(S.season)}</h2>${mine.length?`<div class="scroll"><table><thead><tr><th>Etapa</th><th>Datas</th><th>Clube organizador</th><th>Cargo</th></tr></thead><tbody>${mine.map(st=>`<tr><td><b>${esc(st.name)}</b></td><td>${esc(st.dates||'a definir')}</td><td>${esc(clubName(st.club)||'a definir')}</td><td>${esc(CARGOS[nom[st.id]]||nom[st.id])}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Não tem nomeações nesta época.</p>'}</div>
    ${mine.length?`<div style="margin-top:18px">${secDocsPriv(isJuizDe)}</div>`:''}
+   <div style="margin-top:18px"><h2>Pedidos ao júri</h2>${secJuriGest(isJuizDe)}</div>
    <div class="card" style="margin-top:18px"><h2>Atletas inscritos</h2><p class="note">Só para consulta. A data de nascimento completa só se vê com sessão iniciada.</p>${clsTabs(V.cls)}${tabAtletasLeitura(V.cls)}</div></div></section>`;
 }
 const DOCS_P={}; let docsLoading={};
@@ -852,6 +968,14 @@ document.addEventListener('click', async ev=>{
   if(a==='usrreload'){ USERS=null; V.msg=null; render(); return; }
   if(a==='gassair'){ if(V.editor?.lines?.length||draftPendente()||DIRTY){ avisoSair(); return; } await terminarSessao(); return; }
   if(a==='sairrasc'){ closeDlg(); guardarRascunho(); await terminarSessao(); return; }
+  if(a==='pedform'){ V.pedForm=!V.pedForm; JURI.sent=null; JURI.ferr=null; render(); return; }
+  if(a==='quadroreload'){ JURI.q=null; render(); return; }
+  if(a==='pedenviar'){ await enviarPedido(); return; }
+  if(a==='pedreload'){ await rascFlushAll(); JURI.full=null; render(); return; }
+  if(a==='pedsave'){ await pedGravar(t.dataset.id); return; }
+  if(a==='przsave'){ await prazoGravar(); return; }
+  if(a==='rascusar'){ JURI.use[t.dataset.id]=true; render(); return; }
+  if(a==='rascdel'){ const id=t.dataset.id; try{ await gasCall('rascunho',CAP.code,'ped:'+id,null); }catch(e){} if(JURI.rasc) delete JURI.rasc['ped:'+id]; render(); return; }
   if(a==='sairmesmo'){ closeDlg(); await terminarSessao(); return; }
   if(a==='addnotice'){ const ti=$('#nTitle').value.trim(), tx=$('#nText').value.trim(), u=$('#nUrl').value.trim();
     if(!ti){ V.msg=['err','Escreva o título do aviso.']; render(); return; } if(u&&!okUrl(u)){ V.msg=['err','O link tem de começar por https://']; render(); return; }
