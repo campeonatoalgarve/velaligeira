@@ -141,7 +141,27 @@ async function gasEntrar(user, pass){
     V.loginMsg='Utilizador ou palavra-passe errados.'; render();
   }catch(e){ V.loginMsg='Não foi possível entrar: '+String(e&&e.message||e); render(); }
   return false; }
-function gasSessao(r){ CAP.code=r.token; CAP.me=r.nome; CAP.nom=r.nomeacoes||{}; if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
+function gasSessao(r){ NASC.m=null; setTimeout(loadNasc,0); CAP.code=r.token; CAP.me=r.nome; CAP.nom=r.nomeacoes||{}; if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
+/* Datas de nascimento completas: só com sessão iniciada (nascimentos.json na pasta privada do Drive).
+   O estado público (estado.json) só tem o ano. Chave: licença desportiva; sem licença, 'id:'+id do inscrito. */
+const NASC={m:null,busy:false};
+const nascKey = e => String(e.ld||'').trim() || 'id:'+e.id;
+const nascOf = e => NASC.m ? (NASC.m[String(e.ld||'').trim()] || NASC.m['id:'+e.id] || '') : '';
+const fmtData = d => /^\d{4}-\d{2}-\d{2}$/.test(d||'') ? d.slice(8)+'/'+d.slice(5,7)+'/'+d.slice(0,4) : '';
+async function loadNasc(){ if(NASC.busy||!CAP.code) return; NASC.busy=true;
+  try{ const r=JSON.parse(await gasCall('nascimentos',CAP.code)); NASC.m=r.ok?(r.nasc||{}):{}; }catch(e){ NASC.m={}; } finally{ NASC.busy=false; render(); } }
+async function saveNasc(list){
+  try{ const r=JSON.parse(await gasCall('gravarNascimentos',CAP.code||'',list));
+    if(r.ok){ const no=r.recusados||[]; NASC.m=NASC.m||{}; list.forEach(x=>{ if(no.includes(x.k)) return; if(x.d) NASC.m[x.k]=x.d; else delete NASC.m[x.k]; });
+      V.msg=no.length?['warn','Gravado, mas '+no.length+' data(s) de nascimento não foram aceites (atletas de outro clube).']:['ok','Gravado. A data de nascimento completa só se vê com sessão iniciada; na página pública aparece só o ano.']; }
+    else V.msg=['err','As datas de nascimento não foram gravadas ('+r.code+').']; }
+  catch(e){ V.msg=['err','As datas de nascimento não foram gravadas: '+String(e&&e.message||e)]; }
+  render(); }
+function nascCell(e,ed){ const d=nascOf(e), y=birthYear(e.birth)||'';
+  if(ed) return `<input class="small" type="date" data-ent="${e.id}" data-f="nasc" data-orig="${esc(d)}" value="${esc(d)}" style="width:9.5em"${NASC.m?'':' disabled title="A carregar…"'}>${!d&&y?`<div class="mute">ano ${y}</div>`:''}`;
+  return d?esc(fmtData(d)):esc(y); }
+function tabAtletasLeitura(clsId){ const ents=(S.entries[clsId]||[]).slice().sort(bySailClub); if(!ents.length) return '<div class="empty">Sem inscritos.</div>';
+  return `<div class="scroll"><table><thead><tr><th>Vela</th><th class="stick">Atleta</th><th>Lic. desp.</th><th>Nascimento</th><th>Clube</th></tr></thead><tbody>${ents.map(e=>`<tr><td>${esc(e.sail)}</td><td class="stick">${esc(e.name)}</td><td>${esc(e.ld||'')}</td><td>${nascCell(e,false)}</td><td>${esc(e.club)}</td></tr>`).join('')}</tbody></table></div>`; }
 function viewInicio(){
   const last=(S.log||[]).slice(-6).reverse();
   return `<section class="hero band"><div class="wrap"><h1>Campeonato do Algarve de Vela Ligeira ${esc(S.season)}</h1>
@@ -473,12 +493,12 @@ function secPresencas(){
 }
 function secInscritos(){
   const c=cls(V.cls), ents=S.entries[V.cls].slice().sort(bySailClub), ry=refYear();
-  return `${clsTabs(V.cls)}<p class="note">${ents.length} inscritos. ${isAdmin()?'Pode alterar todos.':'Pode alterar os atletas do seu clube.'} Com o ano de nascimento preenchido, as categorias por idade (${Object.keys(AGE_CATS).join(', ')}) são calculadas sozinhas em cada etapa, pelos anos que o atleta faz no ano da etapa (marcadas com *; aqui mostradas para ${ry}).</p>
-   <div class="scroll"><table><thead><tr><th>Vela</th><th class="stick">Atleta</th><th>Lic. desp.</th><th>Ano nasc.</th><th>Clube</th><th>Categorias</th><th></th></tr></thead><tbody>
+  return `${clsTabs(V.cls)}<p class="note">${ents.length} inscritos. ${isAdmin()?'Pode alterar todos.':'Pode alterar os atletas do seu clube.'} Com o ano de nascimento preenchido, as categorias por idade (${Object.keys(AGE_CATS).join(', ')}) são calculadas sozinhas em cada etapa, pelos anos que o atleta faz no ano da etapa (marcadas com *; aqui mostradas para ${ry}). A data de nascimento completa só se vê com sessão iniciada; na página pública aparece só o ano.</p>
+   <div class="scroll"><table><thead><tr><th>Vela</th><th class="stick">Atleta</th><th>Lic. desp.</th><th>Nascimento</th><th>Clube</th><th>Categorias</th><th></th></tr></thead><tbody>
    ${ents.map(e=>{ const ed=canEntry(e); return `<tr><td>${ed?`<input class="sail" data-ent="${e.id}" data-f="sail" value="${esc(e.sail)}">`:esc(e.sail)}</td>
      <td class="stick">${ed?`<input data-ent="${e.id}" data-f="name" value="${esc(e.name)}" style="width:16em">`:esc(e.name)}</td>
      <td>${ed?`<input class="small" data-ent="${e.id}" data-f="ld" value="${esc(e.ld)}">`:esc(e.ld)}</td>
-     <td>${ed?`<input class="small" data-ent="${e.id}" data-f="birth" value="${esc(birthYear(e.birth)||'')}" inputmode="numeric" maxlength="4" style="width:4.5em">`:esc(birthYear(e.birth)||'')}</td>
+     <td>${nascCell(e,ed)}</td>
      <td>${isAdmin()?`<select data-ent="${e.id}" data-f="club">${S.clubs.map(k=>`<option value="${k.code}" ${k.code===e.club?'selected':''}>${esc(k.code)}</option>`).join('')}</select>`:esc(e.club)}</td>
      <td>${(()=>{ const auto=!!birthYear(e.birth), now=entCats(V.cls,e,ry); return c.cats.map(k=>{ const byAge=auto&&AGE_CATS[k]; return `<label class="row" style="gap:4px;display:inline-flex;margin-right:8px"${byAge?` title="Calculada pelo ano de nascimento em cada etapa"`:''}><input type="checkbox" data-ent="${e.id}" data-f="cat" data-cat="${k}" ${(byAge?now:(e.cats||[])).includes(k)?'checked':''} ${ed&&!byAge?'':'disabled'}>${k}${byAge?'*':''}</label>`; }).join(''); })()}</td>
      <td>${ed?`<button class="sm ghost" data-act="delent" data-id="${e.id}">Retirar</button>`:''}</td></tr>`; }).join('')}
@@ -646,7 +666,7 @@ function gasCall(fn,...args){
   return new Promise((res,rej)=>{ google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args); }); }
 async function saveGas(){
   V.msg=['warn','A gravar…']; render();
-  try{ const r=JSON.parse(await gasCall('guardarEstado', JSON.stringify(S), S.rev||0, CAP.code||''));
+  try{ const r=JSON.parse(await gasCall('guardarEstado', JSON.stringify(S,(k,v)=>k==='_nasc'||k==='nasc'?undefined:v), S.rev||0, CAP.code||''));
     if(r.ok){ S.rev=r.rev; V.msg=['ok','Gravado. Já está visível na página pública.']; render(); agendarPdfs(); return true; }
     V.msg=['err', r.code==='conflict'?'Outra pessoa gravou entretanto. Recarregue a página e repita a alteração.':r.code==='denied'?'A sessão expirou ou não tem permissão. Saia e entre outra vez.':'Não foi possível gravar ('+r.code+').']; render(); return false;
   }catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; render(); return false; } }
@@ -707,7 +727,8 @@ function viewJuri(){
   return `<section class="band"><div class="wrap"><h1>Júri</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
    <div class="card"><h2>As minhas nomeações ${esc(S.season)}</h2>${mine.length?`<div class="scroll"><table><thead><tr><th>Etapa</th><th>Datas</th><th>Clube organizador</th><th>Cargo</th></tr></thead><tbody>${mine.map(st=>`<tr><td><b>${esc(st.name)}</b></td><td>${esc(st.dates||'a definir')}</td><td>${esc(clubName(st.club)||'a definir')}</td><td>${esc(CARGOS[nom[st.id]]||nom[st.id])}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Não tem nomeações nesta época.</p>'}</div>
-   ${mine.length?`<div style="margin-top:18px">${secDocsPriv(isJuizDe)}</div>`:''}</div></section>`;
+   ${mine.length?`<div style="margin-top:18px">${secDocsPriv(isJuizDe)}</div>`:''}
+   <div class="card" style="margin-top:18px"><h2>Atletas inscritos</h2><p class="note">Só para consulta. A data de nascimento completa só se vê com sessão iniciada.</p>${clsTabs(V.cls)}${tabAtletasLeitura(V.cls)}</div></div></section>`;
 }
 const DOCS_P={}; let docsLoading={};
 async function loadDocs(stId){ if(docsLoading[stId]) return; docsLoading[stId]=true;
@@ -809,7 +830,7 @@ document.addEventListener('click', async ev=>{
   if(a==='usrgen'){ readUsers(); USERS[+t.dataset.i].senha=genPass(); render(); return; }
   if(a==='usrsave'){ saveUsers(); return; }
   if(a==='usrreload'){ USERS=null; V.msg=null; render(); return; }
-  if(a==='gassair'){ CAP.code=''; CAP.me=null; V.role='public'; try{ sessionStorage.removeItem('ca_ses'); }catch(e){} location.hash='#inicio'; render(); return; }
+  if(a==='gassair'){ NASC.m=null; CAP.code=''; CAP.me=null; V.role='public'; try{ sessionStorage.removeItem('ca_ses'); }catch(e){} location.hash='#inicio'; render(); return; }
   if(a==='addnotice'){ const ti=$('#nTitle').value.trim(), tx=$('#nText').value.trim(), u=$('#nUrl').value.trim();
     if(!ti){ V.msg=['err','Escreva o título do aviso.']; render(); return; } if(u&&!okUrl(u)){ V.msg=['err','O link tem de começar por https://']; render(); return; }
     S.notices=S.notices||[]; S.notices.push({id:'n'+Date.now().toString(36),at:new Date().toISOString(),stage:$('#nStage').value,title:ti,text:tx,url:u}); await save('Aviso publicado: '+ti); return; }
@@ -852,7 +873,8 @@ document.addEventListener('click', async ev=>{
   if(a==='delent'){ const e=entryById(V.cls,t.dataset.id); const used=S.races.some(r=>r.results.some(x=>x.e===e.id));
     if(used){ V.msg=['err',`${e.name} já tem resultados e não pode ser retirado. Fale com a ARVS.`]; render(); return; }
     askConfirm(`Retirar ${e.name} dos inscritos?`, async()=>{ S.entries[V.cls]=S.entries[V.cls].filter(x=>x!==e); await save(`${cls(V.cls).name}: inscrito retirado`); }); return; }
-  if(a==='saveents'){ readEntryInputs(); await save(`${cls(V.cls).name}: inscritos atualizados`); return; }
+  if(a==='saveents'){ readEntryInputs(); const ch=[]; S.entries[V.cls].forEach(e=>{ if('_nasc' in e){ ch.push({k:nascKey(e),d:e._nasc}); delete e._nasc; } });
+    const ok=await save(`${cls(V.cls).name}: inscritos atualizados`); if(ok&&ch.length) await saveNasc(ch); return; }
   if(a==='approve'){ const p=S.pending[t.dataset.id]; S.users=S.users||{}; S.users[t.dataset.id]={club:p.club}; delete S.pending[t.dataset.id]; await save(); return; }
   if(a==='reject'){ delete S.pending[t.dataset.id]; await save(); return; }
   if(a==='rmuser'){ delete S.users[t.dataset.id]; await save(); return; }
@@ -880,6 +902,7 @@ document.addEventListener('change', ev=>{
 function readEntryInputs(){ document.querySelectorAll('[data-ent]').forEach(i=>{ const e=S.entries[V.cls].find(x=>x.id===i.dataset.ent); if(!e) return;
   if(i.dataset.f==='cat'){ if(i.disabled) return; e.cats=(e.cats||[]).filter(k=>k!==i.dataset.cat); if(i.checked) e.cats.push(i.dataset.cat); }
   else if(i.dataset.f==='birth'){ if(i.disabled) return; const y=birthYear(i.value); if(y&&y>1900) e.birth=y; else delete e.birth; }
+  else if(i.dataset.f==='nasc'){ if(i.disabled||i.value===(i.dataset.orig||'')) return; const d=i.value, y=birthYear(d); if(d&&y>1900) e.birth=y; else if(!d) delete e.birth; e._nasc=d; }
   else if(!i.disabled){ e[i.dataset.f]=i.dataset.f==='name'?i.value.trim().toUpperCase():i.value.trim(); } }); }
 function renumber(clsId,stageId){ racesOf(clsId,stageId).forEach((r,i)=>r.n=i+1); }
 function askConfirm(txt,fn){ V.pendingConfirm=fn; const d=document.createElement('div'); d.className='dlg'; d.id='dlg';
