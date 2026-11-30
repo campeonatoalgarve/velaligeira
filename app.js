@@ -608,7 +608,7 @@ function viewClubes(){
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
   let body='';
   if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsPriv(canStage); else if(V.sec==='juri') body=secJuriGest(()=>true); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin();
-  return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${CAP.sample?'':' · leitura de fotografias indisponível nesta vista'}</p>
+  return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${fotoOn()?'':' · leitura de fotografias indisponível nesta vista'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
    <div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${body}</div></section>`;
 }
@@ -639,7 +639,7 @@ function raceEditor(){
   const opt=(l)=>{ const m=ents.filter(e=>normSail(e.sail)===normSail(l.sail)); const list=m.length?m:ents;
     return `<select data-line="${l.k}" data-f="e" aria-label="Atleta"><option value="">${m.length?'— escolher —':'Vela não inscrita — escolher atleta'}</option>${list.map(e=>`<option value="${e.id}" ${e.id===l.e?'selected':''}>${esc(e.sail)} · ${esc(e.name)} (${esc(e.club)})</option>`).join('')}</select>`; };
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(c.name)} · ${esc(stage(E.stage).name)} · R${E.n}</h2><button class="ghost" data-act="closeeditor">Fechar sem gravar</button></div>
-   ${CAP.sample?`<div class="row" style="margin:14px 0"><label class="btn" for="photoIn">Tirar ou escolher fotografia da folha</label><input id="photoIn" type="file" accept="image/*" capture="environment" style="display:none">
+   ${fotoOn()?`<div class="row" style="margin:14px 0"><label class="btn" for="photoIn">Tirar ou escolher fotografia da folha</label><input id="photoIn" type="file" accept="image/*" capture="environment" style="display:none">
      <label class="row mute" style="gap:6px"><input type="checkbox" id="careful" ${E.careful?'checked':''}> leitura cuidadosa (mais lenta)</label></div>`:'<p class="mute">A leitura automática de fotografias não está disponível aqui; escreva as velas à mão.</p>'}
    ${E.photoUrl?`<p><img class="photo" src="${esc(E.photoUrl)}" alt="Folha de chegadas"></p>`:''}
    ${E.reading?`<div class="msg warn pulse">A ler a folha… ${esc(E.reading)}</div>`:''}
@@ -883,11 +883,23 @@ async function save(logTxt){
 }
 
 /* ---------- leitura da fotografia ---------- */
+/* Claude (vista artifact) ou, na página do GitHub, o servidor Apps Script (Gemini) com a sessão iniciada. */
+const fotoOn=()=>!!(CAP.sample||(CAP.gas&&window.GAS&&GAS.api&&CAP.code));
+async function fotoB64(file){ /* reduz a fotografia para no máximo 2000 px (JPEG) antes de enviar */
+  const url=URL.createObjectURL(file);
+  try{ const img=await new Promise((ok,ko)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>ko(Object.assign(new Error('img'),{code:'image_rejected'})); i.src=url; });
+    const k=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight)), c=document.createElement('canvas');
+    c.width=Math.round(img.naturalWidth*k); c.height=Math.round(img.naturalHeight*k); c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    const d=c.toDataURL('image/jpeg',0.85); return {b64:d.slice(d.indexOf(',')+1),mime:'image/jpeg'};
+  } finally { URL.revokeObjectURL(url); } }
+async function lerFotoServidor(file,prompt,careful){
+  const f=await fotoB64(file); const r=JSON.parse(await gasCall('lerFoto',CAP.code||'',f.b64,f.mime,prompt,!!careful));
+  if(!r.ok) throw Object.assign(new Error(r.code),{code:r.code}); return r.out; }
 async function readPhoto(file){
   const E=V.editor; if(!E) return;
   E.reading='a enviar a fotografia'; render();
   try{ if(CAP.assets){ const a=await CAP.assets.upload(file); E.photo=a.id; E.photoUrl=a.url; } else { E.photoUrl=URL.createObjectURL(file); } }catch(e){ E.photoUrl=URL.createObjectURL(file); }
-  E.reading='o Claude está a ler as velas (pode levar até um minuto)'; render();
+  E.reading='a ler as velas na fotografia (pode levar até um minuto)'; render();
   const c=cls(E.cls), list=S.entries[E.cls].map(e=>e.sail+' '+e.name).join('\n');
   const prompt=`Estás a ajudar o secretariado de uma regata de vela ligeira (Campeonato do Algarve). A imagem é uma folha de chegadas escrita à mão pela Comissão de Regata. Classe: ${c.name}. Regata: ${E.n} da etapa de ${stage(E.stage).name}.
 Lê os números de vela pela ordem de chegada (de cima para baixo, e coluna a coluna se houver várias). Ao lado de alguns números pode haver códigos: DNF, DNS, OCS, UFD, BFD, RET, DSQ, DNC. Barcos com código podem estar no fim da lista.
@@ -897,7 +909,7 @@ ${list}
 Se um número não estiver na lista, ou se a leitura for incerta, escreve-o como o lês e marca "duvida": true. Não inventes linhas.
 Responde só com JSON neste formato: {"linhas":[{"vela":"2805","codigo":"","duvida":false,"nota":""}],"notas":""}`;
   try{
-    const out=await CAP.sample.json(prompt,{images:[file],modelTier:E.careful?'complex':'default'});
+    const out=CAP.sample ? await CAP.sample.json(prompt,{images:[file],modelTier:E.careful?'complex':'default'}) : await lerFotoServidor(file,prompt,E.careful);
     const lines=Array.isArray(out?.linhas)?out.linhas:[];
     E.lines=lines.map(x=>{ const sail=String(x.vela??'').trim(); const m=S.entries[E.cls].filter(e=>normSail(e.sail)===normSail(sail));
       let code=String(x.codigo||'').toUpperCase().trim(); if(code&&!CODES.includes(code)) code='';
@@ -905,7 +917,7 @@ Responde só com JSON neste formato: {"linhas":[{"vela":"2805","codigo":"","duvi
     E.notes=String(out?.notas||'').slice(0,300); E.reading=null;
     if(!E.lines.length) V.msg=['warn','A leitura não encontrou velas. Escreva-as à mão ou tente outra fotografia.']; else V.msg=['ok',`Lidas ${E.lines.length} linhas. Confira as marcadas com ? ou ! antes de publicar.`];
   }catch(e){ E.reading=null;
-    const t={not_granted:'A leitura com o Claude não foi autorizada nesta conta.',rate_limited:'Limite de utilização do Claude atingido. Escreva as velas à mão ou tente mais tarde.',image_rejected:'A fotografia não foi aceite. Tente outra (JPEG ou PNG).',invalid_json:'A leitura falhou. Tente outra vez ou use a leitura cuidadosa.'};
+    const t={not_granted:'A leitura com o Claude não foi autorizada nesta conta.',rate_limited:'Limite de utilização do Claude atingido. Escreva as velas à mão ou tente mais tarde.',image_rejected:'A fotografia não foi aceite. Tente outra (JPEG ou PNG).',invalid_json:'A leitura falhou. Tente outra vez ou use a leitura cuidadosa.',sem_chave:'A leitura automática ainda não está configurada no servidor. Escreva as velas à mão.',chave_invalida:'O servidor não conseguiu usar o serviço de leitura (chave recusada). Escreva as velas à mão.',denied:'A sessão expirou. Saia e entre outra vez.',ocupado:'O serviço de leitura está sobrecarregado neste momento. Tente daqui a um minuto ou escreva as velas à mão.'};
     V.msg=['err',t[e?.code]||'A leitura falhou ('+(e?.code||'erro')+'). Tente outra vez.']; }
   stash({race:editorToRace(E,true)}); render();
 }
@@ -1073,7 +1085,9 @@ document.addEventListener('click', async ev=>{
     const go=async()=>{ const r=editorToRace(E,false); const i=S.races.findIndex(x=>x.id===r.id);
       if(i>=0){ r.status=S.races[i].status==='confirmada'?'provisoria':r.status; S.races[i]=r; } else S.races.push(r);
       stash({race:r}); V.editor=null; await save(`${cls(r.cls).name} · ${stage(r.stage).name} · regata R${r.n} publicada (provisória)`); };
-    if(bad.length) askConfirm(`${bad.length} linha(s) sem atleta (vela não inscrita) não vão contar. Publicar assim?`, go); else await go(); return; }
+    const duv=E.lines.filter(l=>l.e&&l.doubt).length;
+    const go2=()=> duv ? askConfirm(`${duv} linha(s) com leitura duvidosa (marcadas com ?). Já as conferiu com a folha? Publicar?`, go) : go();
+    if(bad.length) askConfirm(`${bad.length} linha(s) sem atleta (vela não inscrita) não vão contar. Publicar assim?`, go2); else await go2(); return; }
   if(a==='confirm'||a==='unconfirm'){ const st=stage(V.stage); S.races.forEach(r=>{ if(r.stage===st.id) r.status=a==='confirm'?'confirmada':'provisoria'; });
     await save(`${st.name}: classificações ${a==='confirm'?'confirmadas':'reabertas'}`); return; }
   if(a==='presall'||a==='presnone'){ document.querySelectorAll('[data-pres]').forEach(i=>{ if(!i.disabled) i.checked=a==='presall'; }); return; }
