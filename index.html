@@ -136,26 +136,36 @@ window.GAS = { modo: 'publico', api: 'https://script.google.com/macros/s/AKfycbz
   /* app.js começa a descarregar já, em paralelo com os dados */
   var appUrl = 'app.js?v=' + Math.floor(Date.now() / 60000).toString(36);
   var pl = document.createElement('link'); pl.rel = 'preload'; pl.as = 'script'; pl.href = appUrl; document.head.appendChild(pl);
-  /* se o servidor não responder a tempo, cancela e tenta de novo (8 s, 15 s, 30 s) */
-  var prazos = [8000, 15000, 30000];
-  function tentar(n) {
-    var ctl = window.AbortController ? new AbortController() : null;
-    var tm = setTimeout(function () { if (ctl) ctl.abort(); }, prazos[n]);
-    fetch(GAS.api + '?api=estado', { credentials: 'omit', cache: 'no-store', signal: ctl ? ctl.signal : undefined })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
-      .then(function (t) {
-        clearTimeout(tm);
-        JSON.parse(t);
-        var s = document.createElement('script'); s.type = 'application/json'; s.id = 'state'; s.textContent = t; document.body.appendChild(s);
-        var a = document.createElement('script'); a.id = 'app'; a.src = appUrl; document.body.appendChild(a);
-      })
-      .catch(function (e) {
-        clearTimeout(tm);
-        if (n + 1 < prazos.length) { erro('O servidor está a demorar a responder. A tentar de novo…'); setTimeout(function () { tentar(n + 1); }, 500); }
-        else erro('Não foi possível carregar os dados. Recarregue a página dentro de momentos.');
-      });
-  }
-  tentar(0);
+  /* Pedido ao servidor do Google com "pedidos de reserva": alguns pedidos ficam pendurados do lado
+     do Google sem nunca chegarem ao script. Se não houver resposta em 4 s, lança outro pedido em
+     paralelo (sem cancelar o primeiro) e usa o que chegar primeiro. Até 4 pedidos (0, 4, 9 e 16 s). */
+  window.pedirGAS = function (api, prazoTotal) {
+    return new Promise(function (ok, falha) {
+      var feito = false, lancados = 0, falhas = 0, ctls = [], ESPERA = [0, 4000, 9000, 16000];
+      function fim() { feito = true; ctls.forEach(function (c) { if (c) try { c.abort(); } catch (e) {} }); }
+      function pedir() {
+        if (feito || lancados >= ESPERA.length) return;
+        lancados++;
+        var ctl = window.AbortController ? new AbortController() : null; ctls.push(ctl);
+        fetch(GAS.api + '?api=' + api, { credentials: 'omit', cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+          .then(function (t) { JSON.parse(t); if (feito) return; fim(); ok(t); })
+          .catch(function (e) { if (feito) return; falhas++; if (lancados < ESPERA.length) pedir(); else if (falhas >= lancados) { fim(); falha(e); } });
+      }
+      ESPERA.forEach(function (ms, i) { setTimeout(function () { if (!feito && lancados <= i) pedir(); }, ms); });
+      setTimeout(function () { if (!feito) { fim(); falha(new Error('sem resposta')); } }, prazoTotal || 45000);
+    });
+  };
+  /* dados públicos SEM o histórico (o histórico vem à parte, só quando se abre «Histórico») */
+  var aviso = setTimeout(function () { erro('O servidor está a demorar a responder. A tentar de novo…'); }, 5000);
+  pedirGAS('publico').then(function (t) {
+    clearTimeout(aviso);
+    var s = document.createElement('script'); s.type = 'application/json'; s.id = 'state'; s.textContent = t; document.body.appendChild(s);
+    var a = document.createElement('script'); a.id = 'app'; a.src = appUrl; document.body.appendChild(a);
+  }).catch(function () {
+    clearTimeout(aviso);
+    erro('Não foi possível carregar os dados. Recarregue a página dentro de momentos.');
+  });
 })();
 </script>
 </body>

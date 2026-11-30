@@ -1,5 +1,12 @@
 {
 const S = JSON.parse(document.getElementById('state').textContent);
+/* Histórico das épocas anteriores: vem num pedido à parte (?api=historico), só quando é preciso. */
+const HIST={p:null, err:false};
+function pedirAPI(api){ return window.pedirGAS ? pedirGAS(api) : fetch(GAS.api+'?api='+api,{credentials:'omit',cache:'no-store'}).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); }); }
+function loadHistorico(){
+  if(S.history||!window.GAS||!GAS.api) return Promise.resolve();
+  if(!HIST.p) HIST.p=pedirAPI('historico').then(t=>{ S.history=JSON.parse(t); HIST.err=false; }).catch(e=>{ HIST.p=null; HIST.err=true; throw e; });
+  return HIST.p; }
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = x => x == null ? '' : (Math.round(x*10)/10).toString().replace('.', ',');
@@ -319,7 +326,7 @@ async function pedGravar(id){ V.msg=['warn','A gravar…']; render();
       const i=JURI.full.pedidos.findIndex(x=>x.id===id); JURI.full.pedidos[i]=Object.assign(r.pedido,{podeDecidir:true}); JURI.q=null; V.msg=['ok','Pedido gravado. O quadro público mostra a audiência e a decisão curta.'+(r.aplicado?' Classificações alteradas: '+r.aplicado:'')]; if(r.aplicado) await recarregarEstado(); }
     else V.msg=['err',r.code==='denied'?'Sem permissão para decidir este pedido (só PCP/MCP da etapa e ARVS).':'Não foi possível gravar ('+r.code+').']; }
   catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; } render(); }
-async function recarregarEstado(){ try{ const t=await fetch(GAS.api+'?api=estado',{credentials:'omit',cache:'no-store'}).then(r=>r.text()); const N=JSON.parse(t); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,N); }catch(e){} }
+async function recarregarEstado(){ try{ const t=await pedirAPI('publico'); const N=JSON.parse(t), H=S.history; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,N); if(H&&!N.history) S.history=H; }catch(e){} }
 async function prazoGravar(){ const dia=($('#przDia')||{}).value||'', hora=($('#przHora')||{}).value||'';
   try{ const r=JSON.parse(await gasCall('gravarPrazo',CAP.code||'',V.stage,dia,hora)); if(r.ok){ JURI.full.prazos=r.prazos; JURI.q=null; V.msg=['ok','Prazo gravado.']; } else V.msg=['err','Prazo não gravado ('+r.code+').']; }
   catch(e){ V.msg=['err','Prazo não gravado: '+String(e&&e.message||e)]; } render(); }
@@ -447,7 +454,7 @@ function pdfJobs(){
       for(const st of S.stages) if(S.races.some(r=>r.stage===st.id&&r.cls===c.id)){ V.stage=st.id; grab(viewEtapas); }
       if(S.races.some(r=>r.cls===c.id)){ V.rk='ca'; grab(viewRanking); if(hasPar(c.id)&&S.races.some(r=>r.cls===c.id&&parStages().includes(r.stage))){ V.rk='par'; grab(viewRanking); } V.rk='ca'; } }
     V.cat='';
-    S.history.forEach((H,hi)=>{ V.hseason=hi; [...H.classes,...(H.orc||[])].forEach(x=>{ V.hcls=x.id; grab(viewHistorico); }); });
+    (S.history||[]).forEach((H,hi)=>{ V.hseason=hi; [...H.classes,...(H.orc||[])].forEach(x=>{ V.hcls=x.id; grab(viewHistorico); }); });
   } finally { CAP.downloads=keep.dl; Object.assign(V,{route:keep.route,rk:keep.rk,stage:keep.stage,cls:keep.cls,cat:keep.cat,hseason:keep.hseason,hcls:keep.hcls,pdf:keep.pdf}); }
   jobs.forEach(j=>j.sig=fnv(JSON.stringify([j.M.title,j.M.sub,j.data.head,j.data.body])));
   return jobs;
@@ -457,7 +464,7 @@ function pdfPath(M){ const season=S.season.replace('/','-'), [t,a,b]=M.key.split
   if(t==='rk') return `${season}/Ranking/${pdfName(M.file)}`;
   if(t==='rkpar') return `${season}/Ranking PAR/${pdfName(M.file)}`;
   return `${a.replace('/','-')}/${pdfName(M.file)}`; }
-if(window.__CA_EXPORT) window.__caExport=async()=>{ const jsPDF=await pdfLib(); return pdfJobs().map(j=>{ const u=new Uint8Array(buildPdf(jsPDF,j.M,j.data).output('arraybuffer')); let b=''; for(let i=0;i<u.length;i+=8192) b+=String.fromCharCode(...u.subarray(i,i+8192)); return {path:pdfPath(j.M),sig:j.sig,b64:btoa(b)}; }); };
+if(window.__CA_EXPORT) window.__caExport=async()=>{ await loadHistorico(); const jsPDF=await pdfLib(); return pdfJobs().map(j=>{ const u=new Uint8Array(buildPdf(jsPDF,j.M,j.data).output('arraybuffer')); let b=''; for(let i=0;i<u.length;i+=8192) b+=String.fromCharCode(...u.subarray(i,i+8192)); return {path:pdfPath(j.M),sig:j.sig,b64:btoa(b)}; }); };
 /* PDFs no Drive: quem tem sessão gera no navegador e o Apps Script guarda na pasta pública (só os que mudaram) */
 function u8b64(u){ let b=''; for(let i=0;i<u.length;i+=8192) b+=String.fromCharCode(...u.subarray(i,i+8192)); return btoa(b); }
 let pdfTimer=null, pdfBusy=false, pdfAgain=false;
@@ -466,6 +473,7 @@ function agendarPdfs(){ if(!CAP.gas||!CAP.code) return; clearTimeout(pdfTimer); 
 async function publicarPdfsDrive(){
   if(!CAP.gas||!CAP.code) return; if(pdfBusy){ pdfAgain=true; return; } pdfBusy=true; pdfStatus('A atualizar os PDFs no Drive…');
   try{
+    try{ await loadHistorico(); }catch(e){}
     const r=JSON.parse(await gasCall('pdfsAssinaturas',CAP.code)); if(!r.ok) throw new Error(r.code);
     const jobs=pdfJobs().map(j=>Object.assign(j,{path:pdfPath(j.M)})).filter(j=>r.sigs[j.path]!==j.sig);
     if(!jobs.length){ pdfStatus('Os PDFs no Drive já estão atualizados.'); return; }
@@ -566,6 +574,9 @@ function viewEtapas(){
    ${T?`<div class="notebar"><p class="note">${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).</p>${pdfBtn({title:`Etapa ${si} · ${st.name} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)`,file:`Etapa ${si} ${st.name} ${c.name} ${V.cat}`,key:`et:${st.id}:${c.id}:${V.cat}`})}</div>${resultTable(V.cls,T,r=>'R'+r.n)}`:!stageStarted(st)?listaInscritos(st,V.cls):`<div class="empty">${esc(st.note||'Sem resultados desta classe nesta etapa.')}</div>`}</div></section>`;
 }
 function viewHistorico(){
+  if(!S.history){
+    if(!HIST.err) loadHistorico().then(()=>{ if(V.route==='historico') render(); },()=>{ if(V.route==='historico') render(); });
+    return `<section class="band"><div class="wrap"><h1>Histórico</h1><div class="empty">${HIST.err?'Não foi possível carregar o histórico. <button type="button" class="linkbtn" data-act="histretry">Tentar de novo</button>':'A carregar o histórico…'}</div></div></section>`; }
   const H=S.history[V.hseason]; if(!H) return '<section class="band"><div class="wrap"><div class="empty">Sem histórico.</div></div></section>';
   const tabs=[...H.classes.map(c=>({id:c.id,name:c.name})),...(H.orc||[]).map(o=>({id:o.id,name:o.name}))];
   if(!V.hcls||!tabs.some(t=>t.id===V.hcls)) V.hcls=tabs[0].id;
@@ -851,7 +862,7 @@ function gasCall(fn,...args){
   return new Promise((res,rej)=>{ google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args); }); }
 async function saveGas(){
   V.msg=['warn','A gravar…']; render();
-  try{ const r=JSON.parse(await gasCall('guardarEstado', JSON.stringify(S,(k,v)=>k==='_nasc'||k==='nasc'?undefined:v), S.rev||0, CAP.code||''));
+  try{ const r=JSON.parse(await gasCall('guardarEstado', JSON.stringify(S,function(k,v){ return k==='_nasc'||k==='nasc'||(k==='history'&&this===S)?undefined:v; }), S.rev||0, CAP.code||''));
     if(r.ok){ S.rev=r.rev; DIRTY=false; V.msg=['ok','Gravado. Já está visível na página pública.']; render(); agendarPdfs(); return true; }
     V.msg=['err', r.code==='conflict'?'Outra pessoa gravou entretanto. Recarregue a página e repita a alteração.':r.code==='denied'?'A sessão expirou ou não tem permissão. Saia e entre outra vez.':'Não foi possível gravar ('+r.code+').']; render(); return false;
   }catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; render(); return false; } }
@@ -1002,6 +1013,7 @@ document.addEventListener('click', async ev=>{
   if(t.dataset.hcls){ V.hcls=t.dataset.hcls; render(); return; }
   if(t.dataset.sec){ V.sec=t.dataset.sec; V.msg=null; V.editor=null; render(); return; }
   const a=t.dataset.act; if(!a) return; const E=V.editor;
+  if(a==='histretry'){ HIST.err=false; render(); return; }
   if(a==='pdf'){ makePdf(t); return; }
   if(a==='pdfzip'){ exportZip(t); return; }
   if(a==='adddoc'){ const u=$('#dUrl').value.trim(), ti=$('#dTitle').value.trim(); if(!ti||!okUrl(u)){ V.msg=['err','Indica o título e um link que comece por https://']; render(); return; }
