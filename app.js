@@ -639,7 +639,7 @@ function raceEditor(){
   const opt=(l)=>{ const m=ents.filter(e=>normSail(e.sail)===normSail(l.sail)); const list=m.length?m:ents;
     return `<select data-line="${l.k}" data-f="e" aria-label="Atleta"><option value="">${m.length?'— escolher —':'Vela não inscrita — escolher atleta'}</option>${list.map(e=>`<option value="${e.id}" ${e.id===l.e?'selected':''}>${esc(e.sail)} · ${esc(e.name)} (${esc(e.club)})</option>`).join('')}</select>`; };
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(c.name)} · ${esc(stage(E.stage).name)} · R${E.n}</h2><button class="ghost" data-act="closeeditor">Fechar sem gravar</button></div>
-   ${fotoOn()?`<div class="row" style="margin:14px 0"><label class="btn" for="photoIn">Tirar ou escolher fotografia da folha</label><input id="photoIn" type="file" accept="image/*" capture="environment" style="display:none">
+   ${fotoOn()?`<div class="row" style="margin:14px 0"><label class="btn" for="photoCam">Tirar fotografia</label><input id="photoCam" type="file" accept="image/*" capture="environment" style="display:none"><label class="btn" for="photoIn">Escolher da galeria</label><input id="photoIn" type="file" accept="image/*" style="display:none">
      <label class="row mute" style="gap:6px"><input type="checkbox" id="careful" ${E.careful?'checked':''}> leitura cuidadosa (mais lenta)</label></div>`:'<p class="mute">A leitura automática de fotografias não está disponível aqui; escreva as velas à mão.</p>'}
    ${E.photoUrl?`<p><img class="photo" src="${esc(E.photoUrl)}" alt="Folha de chegadas"></p>`:''}
    ${E.reading?`<div class="msg warn pulse">A ler a folha… ${esc(E.reading)}</div>`:''}
@@ -1142,7 +1142,7 @@ document.addEventListener('click', async ev=>{
 });
 document.addEventListener('change', ev=>{
   const t=ev.target;
-  if(t.id==='photoIn'&&t.files?.[0]){ readPhoto(t.files[0]); return; }
+  if((t.id==='photoIn'||t.id==='photoCam')&&t.files?.[0]){ readPhoto(t.files[0]); return; }
   if(t.id==='docUp'&&t.files?.[0]){ docUpload(t.files[0]); return; }
   if(t.dataset.usr&&t.dataset.f==='tipo'){ readUsers(); render(); return; }
   if(t.id==='careful'&&V.editor){ V.editor.careful=t.checked; return; }
