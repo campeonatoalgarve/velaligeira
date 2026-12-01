@@ -130,7 +130,8 @@ a.btnlink:hover{filter:brightness(1.08)}
 <body>
 <div id="root"><div class="loading">A carregar o Campeonato do Algarve…</div></div>
 <script>
-window.GAS = { modo: 'publico', api: 'https://script.google.com/macros/s/AKfycbzvX3U4sCaQrNhnQx5_oWqD-aSc7asEa3oZ8SXG_VVMo3feyjeriha7wPIUAaNEcgS_wg/exec' };
+window.GAS = { modo: 'publico', api: 'https://script.google.com/macros/s/AKfycbzvX3U4sCaQrNhnQx5_oWqD-aSc7asEa3oZ8SXG_VVMo3feyjeriha7wPIUAaNEcgS_wg/exec',
+  cdn: '' /* endereço do Worker do Cloudflare (leituras públicas rápidas); vazio = lê direto do Google */ };
 (function () {
   function erro(msg) { document.getElementById('root').innerHTML = '<div class="loading">' + msg + '</div>'; }
   /* app.js começa a descarregar já, em paralelo com os dados */
@@ -139,7 +140,8 @@ window.GAS = { modo: 'publico', api: 'https://script.google.com/macros/s/AKfycbz
   /* Pedido ao servidor do Google com "pedidos de reserva": alguns pedidos ficam pendurados do lado
      do Google sem nunca chegarem ao script. Se não houver resposta em 4 s, lança outro pedido em
      paralelo (sem cancelar o primeiro) e usa o que chegar primeiro. Até 4 pedidos (0, 4, 9 e 16 s). */
-  window.pedirGAS = function (api, prazoTotal) {
+  /* fresco=true: lê direto do Google (dados acabados de gravar); senão a 1.ª tentativa vai ao Cloudflare e as reservas ao Google */
+  window.pedirGAS = function (api, prazoTotal, fresco) {
     return new Promise(function (ok, falha) {
       var feito = false, lancados = 0, falhas = 0, ctls = [], ESPERA = [0, 4000, 9000, 16000];
       function fim() { feito = true; ctls.forEach(function (c) { if (c) try { c.abort(); } catch (e) {} }); }
@@ -147,7 +149,8 @@ window.GAS = { modo: 'publico', api: 'https://script.google.com/macros/s/AKfycbz
         if (feito || lancados >= ESPERA.length) return;
         lancados++;
         var ctl = window.AbortController ? new AbortController() : null; ctls.push(ctl);
-        fetch(GAS.api + '?api=' + api, { credentials: 'omit', cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+        var base = (!fresco && GAS.cdn && lancados === 1) ? GAS.cdn : GAS.api;
+        fetch(base + '?api=' + api, { credentials: 'omit', cache: 'no-store', signal: ctl ? ctl.signal : undefined })
           .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
           .then(function (t) { JSON.parse(t); if (feito) return; fim(); ok(t); })
           .catch(function (e) { if (feito) return; falhas++; if (lancados < ESPERA.length) pedir(); else if (falhas >= lancados) { fim(); falha(e); } });
