@@ -572,6 +572,50 @@ function resultTable(clsId, T, labelFn){
    </tbody></table></div>`;
 }
 
+
+/* ---------- Exportar para o Sailwave (.blw) — só com sessão ----------
+   O cabeçalho (configuração do Sailwave, códigos, colunas) vem de sailwave-modelo.blw, copiado dos ficheiros 2025/26.
+   Atletas, regatas e resultados saem da página, já pontuados; o Sailwave recalcula ao abrir e deve dar o mesmo. */
+let SW_MODELO=null;
+function swModelo(){ if(!SW_MODELO) SW_MODELO=fetch('sailwave-modelo.blw',{cache:'no-store'}).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); }).catch(e=>{ SW_MODELO=null; throw e; }); return SW_MODELO; }
+const swq=v=>'"'+String(v==null?'':v).replace(/"/g,"'").replace(/[\r\n]+/g,' ')+'"', swl=(k,v,c='',r='')=>[k,v,c,r].map(swq).join(',');
+const swn=x=>x==null?'0':String(Math.round(x*10)/10);
+function blwBtn(o){ if(!CAP.code) return ''; return `<button class="sm ghost" data-act="blw" data-cls="${esc(o.cls)}" data-stage="${esc(o.stage||'')}" data-par="${o.par?1:''}" type="button" title="Ficheiro para abrir no Sailwave">Sailwave (.blw)</button>`; }
+async function blwTexto(clsId,stId,par){
+  const T=stId?etapaTable(clsId,stId):rankingTable(clsId,par); if(!T) return null;
+  const c=cls(clsId), st=stId?stage(stId):null, si=st?S.stages.indexOf(st)+1:0, yr=tableYear(T), prov=T.races.some(r=>r.status!=='confirmada');
+  const ent=id=>entryById(clsId,id), lbl=r=>stId?'R'+r.n:raceLabel(r);
+  const ev=stId?`CAMPEONATO DO ALGARVE ${S.season} · ETAPA ${si} · ${st.name.toUpperCase()}`:`${par?'RANKING PAR':'RANKING'} CAMPEONATO DO ALGARVE ${S.season}`;
+  const tit=(prov?'CLASSIFICAÇÕES PROVISÓRIAS':'CLASSIFICAÇÕES')+(stId?'':` APÓS ${new Set(T.races.map(r=>r.stage)).size} ETAPAS`);
+  // lugares de chegada (como o motor: por ordem, empates com a mesma posição; SCP/ZFP contam o lugar)
+  const ids=new Set(T.rows.map(r=>r.id)), chegada=T.races.map(r=>{ const m={}; let place=0; const fin=(r.results||[]).filter(x=>ids.has(x.e)&&(!x.code||x.code==='SCP'||x.code==='ZFP'));
+    fin.forEach((x,i)=>{ if(!(x.tie&&i)) place=i+1; if(!(x.e in m)) m[x.e]=place; }); return m; });
+  const scp=T.races.map(r=>{ const m={}; (r.results||[]).forEach(x=>{ if(x.code==='SCP') m[x.e]=scpPct(x); }); return m; });
+  const pcts=new Set();
+  const comps=[], res=[];
+  T.rows.forEach((t,i)=>{ const e=ent(t.id), cid=String(i+1), cats=entCats(clsId,e,yr);
+    comps.push(swl('comptotal',swn(t.total),cid), swl('compnett',swn(t.nett),cid), swl('comprank',t.rank,cid), swl('compsailno',sailAt(e,stId),cid));
+    if(String(e.ld||'').trim()) comps.push(swl('compaltsailno',String(e.ld).trim(),cid));
+    comps.push(swl('compclub',e.club,cid)); if(cats.length) comps.push(swl('compdivision',cats.join(' / '),cid));
+    comps.push(swl('compexclude','0',cid), swl('compalias','0',cid), swl('compmedicalflag','0',cid), swl('comphelmname',e.name,cid), swl('comphigh','0',cid));
+    T.races.forEach((r,k)=>{ const rid=String(k+1), p=t.pts[k], cd=t.codes[k]||'', rp=T.rows.filter(o=>o.pts[k]<p-1e-9).length+1, ch=chegada[k][t.id];
+      let code=cd; if(cd==='SCP'){ const pc=scp[k][t.id]; if(pc&&pc!==20){ code='SCP'+pc; pcts.add(pc); } }
+      if(code) res.push(swl('rcod',code,cid,rid));
+      res.push(swl('rpts',swn(p),cid,rid), swl('rpos',rp,cid,rid), swl('rdisc',t.disc[k]?'1':'0',cid,rid));
+      if(ch&&(!cd||cd==='SCP'||cd==='ZFP')) res.push(swl('rrecpos',ch,cid,rid));
+      res.push(swl('rrestyp',cd?'3':'1',cid,rid), swl('srat','0',cid,rid), swl('rrset','0',cid,rid)); }); });
+  const races=[]; T.races.forEach((r,k)=>{ const rid=String(k+1); races.push(swl('racerank',k+1,'',rid), swl('racesailed','1','',rid), swl('racename',lbl(r),'',rid), swl('racestart','||Place|Start 1|||0||0|0||||1','',rid)); });
+  const subs={serevent:ev, servenue:c.name, sertitle:tit, scrdiscardlist:(stId?S.rules.etapa:S.rules.ranking).join(',')};
+  const head=[]; (await swModelo()).split(/\r?\n/).forEach(l=>{ if(!l.trim()) return; const m=l.match(/^"([^"]*)","([^"]*)","([^"]*)","([^"]*)"$/);
+    if(m&&m[1] in subs) head.push(swl(m[1],subs[m[1]],m[3],m[4])); else head.push(l);
+    if(m&&m[1]==='scrcode'&&/^SCP\|/.test(m[2])) [...pcts].sort((a,b)=>a-b).forEach(pc=>head.push(swl('scrcode',m[2].replace(/^SCP\|[^|]*\|[^|]*\|/,`SCP${pc}|Percentage penalty|${pc}|`).replace(/\|[^|]*$/,`|Scoring penalty ${pc}% under rule 44.3`),m[3],m[4]))); });
+  const nome=(stId?`Etapa ${si} ${st.name} ${c.name}`:`${par?'Ranking PAR':'Ranking'} ${S.season} ${c.name}`).replace(/[\\/:*?"<>|]+/g,'-')+'.blw';
+  return {nome, txt:[...head,...comps,...races,...res].join('\r\n')+'\r\n'}; }
+async function exportBlw(clsId,stId,par){
+  const f=await blwTexto(clsId,stId,par); if(!f) return; const txt=f.txt, nome=f.nome, b=new Uint8Array(txt.length);
+  for(let i=0;i<txt.length;i++){ const ch=txt.charCodeAt(i); b[i]=ch<256?ch:63; }   // o Sailwave lê ISO-8859-1
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([b],{type:'application/octet-stream'})); a.download=nome; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000); }
+
 /* ---------- PDF ---------- */
 function pdfBtn(meta){ V.pdf=meta; if(CAP.downloads) return `<button class="sm pdfbtn" data-act="pdf" type="button">Descarregar PDF</button>`;
   const id=(S.pdfFiles||{})[pdfName(meta.file)];
@@ -716,7 +760,7 @@ function viewRanking(){
   const rkTabs=hasPar(V.cls)?`<div class="tabs" role="group" aria-label="Tipo de ranking"><button class="chip" data-rk="ca" aria-pressed="${!par}">Campeonato do Algarve</button><button class="chip" data-rk="par" aria-pressed="${par}">Ranking PAR (Provas de Apuramento Regional)</button></div>`:'';
   const parNote=par?`<p class="note">Conta só as etapas que são PAR Optimist: ${pn.length?esc(pn.join(', ')):'ainda nenhuma definida'}.</p>`:'';
   return `<section class="band"><div class="wrap"><h1>${lbl} ${esc(S.season)}</h1>${clsTabs(V.cls)}${rkTabs}${parNote}${catChips(V.cls)}
-   ${T?`<div class="notebar"><p class="note">${esc(c.name)} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).${prov?' * Regata provisória, sujeita a protestos.':''}</p>${pdfBtn({title:`${lbl} ${S.season} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)${prov?' · * regata provisória, sujeita a protestos':''}`,file:`${lbl} ${S.season} ${c.name} ${V.cat}`,key:`${par?'rkpar':'rk'}:${c.id}:${V.cat}`})}</div>${resultTable(V.cls,T,raceLabel)}`:`<div class="empty">${par?'Ainda não há regatas em etapas PAR nesta época.':'Ainda não há regatas desta classe nesta época.'}</div>`}</div></section>`;
+   ${T?`<div class="notebar"><p class="note">${esc(c.name)} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).${prov?' * Regata provisória, sujeita a protestos.':''}</p>${pdfBtn({title:`${lbl} ${S.season} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)${prov?' · * regata provisória, sujeita a protestos':''}`,file:`${lbl} ${S.season} ${c.name} ${V.cat}`,key:`${par?'rkpar':'rk'}:${c.id}:${V.cat}`})}${blwBtn({cls:V.cls,par})}</div>${resultTable(V.cls,T,raceLabel)}`:`<div class="empty">${par?'Ainda não há regatas em etapas PAR nesta época.':'Ainda não há regatas desta classe nesta época.'}</div>`}</div></section>`;
 }
 /* ---------- Inscritos por etapa: todos os inscritos da época (e os novos), menos os retirados pelos treinadores ---------- */
 const stageStarted = st => S.races.some(r=>r.stage===st.id);
@@ -769,7 +813,7 @@ function viewEtapas(){
    <p class="note">${esc(clubName(st.club))} · ${esc(st.dates||'datas a definir')} ${st.par?'· conta como PAR':''} · <span class="badge ${stageStatus(st)}">${esc(stageStatusTxt(st))}</span></p></div>${logoBox}</div>
    <div class="card noticecard"><h2>Quadro de avisos · ${esc(st.name)}</h2>${noticeList(sortedNotices(n=>n.stage===st.id||!n.stage),false)}</div>
    ${cardJuriPublico(st)}
-   ${T?`<div class="notebar"><p class="note">${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).</p>${pdfBtn({title:`Etapa ${si} · ${st.name} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)`,file:`Etapa ${si} ${st.name} ${c.name} ${V.cat}`,key:`et:${st.id}:${c.id}:${V.cat}`})}</div>${resultTable(V.cls,T,r=>'R'+r.n)}`:!stageStarted(st)?listaInscritos(st,V.cls):`<div class="empty">${esc(st.note||'Sem resultados desta classe nesta etapa.')}</div>`}</div></section>`;
+   ${T?`<div class="notebar"><p class="note">${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).</p>${pdfBtn({title:`Etapa ${si} · ${st.name} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)`,file:`Etapa ${si} ${st.name} ${c.name} ${V.cat}`,key:`et:${st.id}:${c.id}:${V.cat}`})}${blwBtn({cls:V.cls,stage:st.id})}</div>${resultTable(V.cls,T,r=>'R'+r.n)}`:!stageStarted(st)?listaInscritos(st,V.cls):`<div class="empty">${esc(st.note||'Sem resultados desta classe nesta etapa.')}</div>`}</div></section>`;
 }
 function viewHistorico(){
   if(!S.history){
@@ -1371,6 +1415,7 @@ document.addEventListener('click', async ev=>{
   if(a==='apladd'){ aplSet(t.dataset.id,(L,p)=>L.push(aplNova(p))); render(); return; }
   if(a==='apldel'){ aplSet(t.dataset.id,L=>L.splice(+t.dataset.i,1)); render(); return; }
   if(a==='rascusar'){ JURI.use[t.dataset.id]=true; render(); return; }
+  if(a==='blw'){ try{ await exportBlw(t.dataset.cls,t.dataset.stage||null,!!t.dataset.par); }catch(e){ V.msg=['err','Não foi possível criar o ficheiro Sailwave: '+String(e&&e.message||e)]; render(); } return; }
   if(a==='alertaok'){ const id=t.dataset.id; try{ const r=JSON.parse(await gasCall('arquivarAlerta',CAP.code||'',id)); if(r.ok){ if(JURI.full) JURI.full.alertas=(JURI.full.alertas||[]).filter(x=>x.id!==id); } else V.msg=['err','Não foi possível arquivar o alerta ('+r.code+').']; }catch(e){ V.msg=['err','Não foi possível arquivar o alerta: '+String(e&&e.message||e)]; } render(); return; }
   if(a==='rascdel'){ const id=t.dataset.id; try{ await gasCall('rascunho',CAP.code,'ped:'+id,null); }catch(e){} if(JURI.rasc) delete JURI.rasc['ped:'+id]; render(); return; }
   if(a==='sairmesmo'){ closeDlg(); await terminarSessao(); return; }
