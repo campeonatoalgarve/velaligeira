@@ -531,6 +531,38 @@ async function otwGravar(){ const f=Object.assign({dia:hojeISO(),regra:'42'},JUR
     else JURI.otwerr=r.code==='vela'?'Essa vela não está inscrita em nenhuma classe.':r.code==='denied'?'Só os juízes nomeados para esta etapa (ou a ARVS) podem registar.':'Não gravado ('+r.code+').'; }
   catch(e){ JURI.otwerr='Não gravado: '+String(e&&e.message||e); } render(); }
 
+
+/* ---------- Documentos oficiais da etapa (IR, aditamentos, AR) ----------
+   PDF carregado na página; o servidor guarda-o no Drive do campeonato com ligação pública e regista-o em S.docs.
+   Ficam afixados no topo do Quadro de avisos da etapa (e no separador Documentos). Publicam: clube organizador, juízes nomeados e ARVS. */
+const DOC_OF=['Anúncio de Regata','Instruções de Regata','Aditamento','Outro'];
+const podeDocEtapa=st=>!!CAP.code&&(isAdmin()||(V.role==='club'&&st.club===V.club)||isJuizDe(st));
+function docsEtapa(st){ return (S.docs||[]).filter(d=>d.stage===st.id&&okUrl(d.url)&&(d.fileId||DOC_OF.includes(d.type)))
+  .sort((a,b)=>DOC_OF.indexOf(a.type)-DOC_OF.indexOf(b.type)||(a.n||0)-(b.n||0)||String(a.at||'').localeCompare(String(b.at||''))); }
+function quandoTxt(iso){ if(!iso) return ''; const d=new Date(iso); return isNaN(d)?'':d.toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
+function cardDocsEtapa(st){ const L=docsEtapa(st), pode=podeDocEtapa(st), f=JURI.docf||{};
+  if(!L.length&&!pode) return '';
+  const novo=d=>d.at&&(Date.now()-new Date(d.at).getTime())<864e5;
+  const temIR=L.some(d=>d.type==='Instruções de Regata');
+  return `<div class="docsof"><h3 style="margin:0 0 6px">📌 Documentos oficiais da etapa</h3>
+   ${L.length?`<ul class="docs">${L.map(d=>`<li class="doc"><a href="${esc(d.url)}" target="_blank" rel="noopener"><span class="dt">${esc(d.type)}${d.n?' n.º '+d.n:''}</span><b>${esc(d.title)}</b><span class="note" style="margin:0">${d.at?'publicado '+esc(quandoTxt(d.at)):''}${d.v>1?' · versão '+d.v:''}</span>${novo(d)?'<span class="badge b-prov">novo</span>':''}<span class="go">Abrir PDF ↗</span></a>
+     ${pode&&d.fileId?`<div class="row" style="gap:6px;margin:4px 0 8px"><label class="btn sm ghost" style="cursor:pointer">Substituir PDF<input type="file" accept="application/pdf" data-docrep="${esc(d.id)}" style="display:none"></label><button class="sm ghost" data-act="docofdel" data-id="${esc(d.id)}">Apagar</button></div>`:''}</li>`).join('')}</ul>`:'<p class="mute" style="margin:0">Ainda não foram publicadas as Instruções de Regata.</p>'}
+   ${pode?`<details style="margin-top:8px"${JURI.docbusy?' open':''}><summary>Publicar documento (PDF)</summary>
+     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><select data-docf="type">${DOC_OF.map(t=>`<option ${((f.type||(temIR?'Aditamento':'Instruções de Regata'))===t)?'selected':''}>${t}</option>`).join('')}</select>
+      <input data-docf="title" value="${esc(f.title||'')}" placeholder="Título (opcional)" style="min-width:14em">
+      <label class="btn pri" style="cursor:pointer">${JURI.docbusy?'A carregar…':'Escolher PDF e publicar'}<input type="file" accept="application/pdf" data-docnew="1" style="display:none" ${JURI.docbusy?'disabled':''}></label></div>
+     <p class="note">Até 15 MB. Fica público logo que é carregado, com a data e a hora. Os aditamentos são numerados sozinhos. ${temIR?'Para corrigir as IR use «Substituir PDF».':''}</p></details>`:''}</div>`; }
+async function docOfEnviar(st,file,meta){
+  if(!file) return; if(!/pdf$/i.test(file.type)&&!/\.pdf$/i.test(file.name)){ V.msg=['err','Escolha um ficheiro PDF.']; render(); return; }
+  if(file.size>15*1048576){ V.msg=['err','O PDF tem mais de 15 MB.']; render(); return; }
+  JURI.docbusy=true; V.msg=['warn','A carregar '+file.name+'…']; render();
+  try{ const b64=u8b64(new Uint8Array(await file.arrayBuffer()));
+    const r=JSON.parse(await gasCall('publicarDocEtapa',CAP.code||'',st.id,meta,b64));
+    if(r.ok){ JURI.docf={}; await recarregarEstado(); V.msg=['ok',`Publicado: ${r.doc.type}${r.doc.n?' n.º '+r.doc.n:''} · ${r.doc.title}.`]; }
+    else V.msg=['err',r.code==='denied'?'Só o clube organizador, os juízes nomeados para esta etapa e a ARVS podem publicar.':'Não publicado ('+r.code+').']; }
+  catch(e){ V.msg=['err','Não publicado: '+String(e&&e.message||e)]; }
+  JURI.docbusy=false; render(); }
+
 /* ---------- Ecrã para a TV do secretariado (#tv-<etapa>) ---------- */
 // Passa sozinho: audiências, decisões, penalizações declaradas e avisos da etapa. Atualiza os dados de minuto a minuto.
 const TV={i:0,tick:null,dados:null,at:null};
@@ -575,6 +607,7 @@ async function prazoGravar(){ const dia=($('#przDia')||{}).value||'', hora=($('#
 document.addEventListener('input', ev=>{ const t=ev.target;
   if(t.dataset&&t.dataset.pf){ JURI.form[t.dataset.pf]=t.value; if(t.dataset.pf==='tipo'||t.dataset.pf==='cls') render(); return; }
   if(t.dataset&&t.dataset.ed&&V.editor){ V.editor[t.dataset.ed]=t.value; return; }
+  if(t.dataset&&t.dataset.docf){ JURI.docf=JURI.docf||{}; JURI.docf[t.dataset.docf]=t.value; return; }
   if(t.dataset&&t.dataset.otw){ JURI.otwf=JURI.otwf||{}; JURI.otwf[t.dataset.otw]=t.value; return; }
   if(t.dataset&&t.dataset.po){ JURI.of=JURI.of||{}; JURI.of[t.dataset.po]=t.value; return; }
   if(t.dataset&&(t.dataset.cf==='velas'||t.dataset.cf==='texto')){ JURI.cf[t.dataset.cf]=t.value; return; }
@@ -893,7 +926,7 @@ function viewEtapas(){
    <div class="tabs" role="group" aria-label="Etapa">${S.stages.map((s,i)=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${i+1}. ${esc(s.name)}</button>`).join('')}</div>
    ${clsTabs(V.cls)}${catChips(V.cls)}
    <p class="note">${esc(clubName(st.club))} · ${esc(st.dates||'datas a definir')} ${st.par?'· conta como PAR':''} · <span class="badge ${stageStatus(st)}">${esc(stageStatusTxt(st))}</span></p></div>${logoBox}</div>
-   <div class="card noticecard"><h2>Quadro de avisos · ${esc(st.name)}</h2>${noticeList(sortedNotices(n=>n.stage===st.id||!n.stage),false)}</div>
+   <div class="card noticecard"><h2>Quadro de avisos · ${esc(st.name)}</h2>${cardDocsEtapa(st)}${noticeList(sortedNotices(n=>n.stage===st.id||!n.stage),false)}</div>
    ${cardJuriPublico(st)}
    ${T?`<div class="notebar"><p class="note">${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).</p>${pdfBtn({title:`Etapa ${si} · ${st.name} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)`,file:`Etapa ${si} ${st.name} ${c.name} ${V.cat}`,key:`et:${st.id}:${c.id}:${V.cat}`})}${blwBtn({cls:V.cls,stage:st.id})}</div>${resultTable(V.cls,T,r=>'R'+r.n)}`:!stageStarted(st)?listaInscritos(st,V.cls):`<div class="empty">${esc(st.note||'Sem resultados desta classe nesta etapa.')}</div>`}</div></section>`;
 }
@@ -1504,6 +1537,7 @@ document.addEventListener('click', async ev=>{
   if(a==='rascusar'){ JURI.use[t.dataset.id]=true; render(); return; }
   if(a==='blwh'){ try{ blwDescarregar(await blwHistTexto(+t.dataset.bh,t.dataset.bhc)); }catch(e){ V.msg=['err','Não foi possível criar o ficheiro Sailwave: '+String(e&&e.message||e)]; render(); } return; }
   if(a==='blw'){ if(!podeBlw({stage:t.dataset.bstage||null})) return; try{ await exportBlw(t.dataset.bcls,t.dataset.bstage||null,!!t.dataset.bpar); }catch(e){ V.msg=['err','Não foi possível criar o ficheiro Sailwave: '+String(e&&e.message||e)]; render(); } return; }
+  if(a==='docofdel'){ const id=t.dataset.id; askConfirm('Apagar este documento? Deixa de aparecer na página (o ficheiro vai para o lixo do Drive).',async()=>{ try{ const r=JSON.parse(await gasCall('apagarDocEtapa',CAP.code||'',id)); if(r.ok){ await recarregarEstado(); V.msg=['ok','Documento apagado.']; } else V.msg=['err','Não apagado ('+r.code+').']; }catch(e){ V.msg=['err','Não apagado: '+String(e&&e.message||e)]; } render(); }); return; }
   if(a==='otwadd'){ await otwGravar(); return; }
   if(a==='otwdel'){ const id=t.dataset.id; askConfirm('Apagar esta penalização na água?',async()=>{ try{ const r=JSON.parse(await gasCall('apagarOTW',CAP.code||'',id)); if(r.ok){ JURI.full.otw=r.otw; JURI.q=null; V.msg=['ok','Penalização apagada.']; } else V.msg=['err','Não apagada ('+r.code+').']; }catch(e){ V.msg=['err','Não apagada: '+String(e&&e.message||e)]; } render(); }); return; }
   if(a==='alertaok'){ const id=t.dataset.id; try{ const r=JSON.parse(await gasCall('arquivarAlerta',CAP.code||'',id)); if(r.ok){ if(JURI.full) JURI.full.alertas=(JURI.full.alertas||[]).filter(x=>x.id!==id); } else V.msg=['err','Não foi possível arquivar o alerta ('+r.code+').']; }catch(e){ V.msg=['err','Não foi possível arquivar o alerta: '+String(e&&e.message||e)]; } render(); return; }
@@ -1584,6 +1618,8 @@ document.addEventListener('change', ev=>{
   const t=ev.target;
   if((t.id==='photoIn'||t.id==='photoCam')&&t.files?.[0]){ readPhoto(t.files[0]); return; }
   if(t.id==='docUp'&&t.files?.[0]){ docUpload(t.files[0]); return; }
+  if(t.dataset&&t.dataset.docnew&&t.files?.[0]){ const st=stage(V.stage); const f=JURI.docf||{}; docOfEnviar(st,t.files[0],{type:f.type||(docsEtapa(st).some(d=>d.type==='Instruções de Regata')?'Aditamento':'Instruções de Regata'),title:f.title||''}); return; }
+  if(t.dataset&&t.dataset.docrep&&t.files?.[0]){ docOfEnviar(stage(V.stage),t.files[0],{replaceId:t.dataset.docrep}); return; }
   if(t.dataset.usr&&t.dataset.f==='tipo'){ readUsers(); render(); return; }
   if(t.id==='careful'&&V.editor){ V.editor.careful=t.checked; return; }
   if(t.dataset.line&&V.editor){ const l=lineOf(t.dataset.line); if(!l) return;
