@@ -254,8 +254,7 @@ function audTxt(a){ return a&&(a.hora||a.dia)?`${esc(fmtDia(a.dia))} ${esc(a.hor
 function cardPedidosEtapa(st){
   if(!CAP.gas) return '<div class="empty">Os pedidos ao júri e à organização estão disponíveis na página publicada.</div>';
   if(!JURI.q){ loadQuadro(); }
-  return `<div class="card"><h2>Pedidos aos oficiais · ${esc(st.name)}</h2>${JURI.q?prazosTxt(JURI.q.prazos,st.id):''}
-   <p class="note">Protestos, pedidos de reparação ou de reabertura, revisão da classificação, declaração de penalização e perguntas ao júri, à comissão de regatas, à comissão técnica ou à organização. O estado de cada pedido aparece no separador «Quadro oficial».</p>
+  return `<div class="card">${JURI.q?prazosTxt(JURI.q.prazos,st.id):''}<p class="note">O estado de cada pedido (audiência, decisão, resposta) aparece no separador «Quadro oficial».</p>
    ${JURI.sent?`<div class="msg ok" style="margin-top:12px">${esc(JURI.sent)}</div>`:''}${formPedido(st)}</div>`; }
 /* Quadro público (separador Etapas) */
 function cardJuriPublico(st,modo){
