@@ -341,8 +341,9 @@ function cardPedidoCR(p){ const ed=p.podeDecidir, g=pedGrupo(p.tipo), c=p.contac
    ${ed?`<div class="grid2"><label class="fld"><span>Estado</span><select data-ped="${p.id}" data-f="estado">${PED_EST_GRUPO[g].map(k=>`<option value="${k}" ${pedVal(p,'estado')===k?'selected':''}>${PED_EST[k]}</option>`).join('')}</select></label>
      ${g!=='p'?`<label class="fld"><span>${g==='q'?'Publicar a pergunta e a resposta no quadro':'Mostrar a resposta no quadro'}</span>${sim('publicar')}</label>`:''}</div>
      <label class="fld"><span>Resposta</span><textarea data-ped="${p.id}" data-f="resposta" rows="3" maxlength="4000">${v('resposta')}</textarea></label>
-     ${g==='p'&&p.pen==='ret'?'<p class="note">Desistência: marque RET na regata (Chegadas → etapa → classe → «Editar»).</p>':''}
-     ${g==='r'?'<p class="note">Para corrigir: Chegadas → etapa → classe → «Editar» na regata. Depois marque aqui «Classificação corrigida» (ou «Sem alteração») e escreva a resposta.</p>':''}
+     ${g==='p'||g==='r'?aplEditor(p):''}
+     ${g==='p'?'<p class="note">Aceite a declaração: acrescente a linha (já vem com a regata, o atleta e RET ou SCP), marque «Registada» e grave. A classificação muda sozinha.</p>':''}
+     ${g==='r'?'<p class="note">Erro de código (DNF, OCS, RET…): acrescente a linha, marque «Classificação corrigida» e grave. Erro de ordem de chegada: Chegadas → etapa → classe → «Editar» na regata, e depois marque aqui «Classificação corrigida» (ou «Sem alteração») e escreva a resposta.</p>':''}
      <div class="row"><button class="pri" data-act="pedsave" data-id="${p.id}">Gravar</button></div>`:''}</div>`; }
 function cardPedido(p){ if(pedGrupo(p.tipo)!=='a') return cardPedidoCR(p); const ed=p.podeDecidir, v=k=>esc(pedVal(p,k)), r=JURI.rasc?.['ped:'+p.id];
   const meu=!!JURI.mine[p.id], bq=p.bloq&&p.bloq.user!==CAP.user?p.bloq:null, cf=conflitosPed(p);
@@ -375,7 +376,16 @@ function cardPedido(p){ if(pedGrupo(p.tipo)!=='a') return cardPedidoCR(p); const
      <p class="note">${pedVal(p,'pub')==='completa'?'Com «Decisão completa», o quadro público mostra também os factos, as conclusões e a decisão (sem nomes nem contactos) depois de o pedido estar «Decidido».':'No quadro público aparecem só a decisão, as velas e as regatas. O resto fica para as partes, o júri e a ARVS.'} Os rascunhos gravam-se sozinhos.</p>
      <div class="row"><button class="pri" data-act="pedsave" data-id="${p.id}">Gravar</button></div></fieldset></details>`:''}</div>`; }
 const APL_COD={DSQ:'DSQ · desclassificado',DNE:'DNE · desclassificado (não descartável)',DGM:'DGM · desclassificado por má conduta',SCP:'SCP · penalização em % (por defeito 20%)',ZFP:'ZFP · penalização 20%',RDG:'RDG · reparação (pontos fixos)',RDGa:'RDGa · reparação (média de todas as regatas)',RDGb:'RDGb · reparação (média das regatas anteriores)','':'Repor (tirar código)'};
-function aplLista(p){ const v=pedVal(p,'dec.aplicar'); return Array.isArray(v)?v:[]; }
+const APL_COD_P={RET:'RET · retirou-se (desistência)',SCP:'SCP · penalização em % (por defeito 20%)','':'Repor (tirar código)'};
+const APL_COD_R={DNF:'DNF · não terminou',DNS:'DNS · não largou',OCS:'OCS · largada antecipada',UFD:'UFD · bandeira U',BFD:'BFD · bandeira preta',RET:'RET · retirou-se',DNC:'DNC · não compareceu',SCP:'SCP · penalização em %','':'Repor (tirar código)'};
+const aplCodigos=p=>({p:APL_COD_P,r:APL_COD_R}[pedGrupo(p.tipo)]||APL_COD);
+const aplChave=p=>pedGrupo(p.tipo)==='a'?'dec.aplicar':'aplicar';
+function aplLista(p){ const v=pedVal(p,aplChave(p)); return Array.isArray(v)?v:[]; }
+/* Linha nova já preenchida a partir do pedido: regata (n.º em «R1» ou «1»), atleta que entregou e código sugerido */
+function aplNova(p){ const g=pedGrupo(p.tipo), n=+(String(p.race||'').match(/\d+/)||[])[0], fam=familia(p.cls);
+  const r=n?S.races.find(x=>x.stage===p.stage&&fam.includes(x.cls)&&+x.n===n&&(S.entries[x.cls]||[]).some(e=>String(e.sail)===String(p.de&&p.de.sail))):null;
+  const e=r?(S.entries[r.cls]||[]).find(x=>String(x.sail)===String(p.de.sail)):null;
+  return {race:r?r.id:'',e:e?e.id:'',code:g==='p'?(p.pen==='ret'?'RET':'SCP'):g==='r'?'':'DSQ'}; }
 function aplEditor(p){ const L=aplLista(p), fam=familia(p.cls), mix=fam.length>1;
   // frotas misturadas (ex.: Optimist Infantil/Juvenil): mostra as regatas e os atletas das classes da mesma frota
   const rs=S.races.filter(r=>r.stage===p.stage&&fam.includes(r.cls)).sort((a,b)=>a.n-b.n||fam.indexOf(a.cls)-fam.indexOf(b.cls));
@@ -384,20 +394,20 @@ function aplEditor(p){ const L=aplLista(p), fam=familia(p.cls), mix=fam.length>1
   const row=(x,i)=>{ const ents=entsDe(x); return `<div class="row" style="margin:4px 0">
     <select data-apl="${p.id}" data-i="${i}" data-k="race" aria-label="Regata"><option value="">Regata</option>${rs.map(r=>`<option value="${r.id}" ${x.race===r.id?'selected':''}>${rLab(r)}</option>`).join('')}</select>
     <select data-apl="${p.id}" data-i="${i}" data-k="e" aria-label="Atleta"><option value="">Atleta</option>${ents.map(e=>`<option value="${e.id}" ${x.e===e.id?'selected':''}>${esc(e.sail)} ${esc(e.name)}</option>`).join('')}</select>
-    <select data-apl="${p.id}" data-i="${i}" data-k="code" aria-label="Código">${Object.entries(APL_COD).map(([k,t])=>`<option value="${k}" ${(x.code??'DSQ')===k?'selected':''}>${t}</option>`).join('')}</select>
+    <select data-apl="${p.id}" data-i="${i}" data-k="code" aria-label="Código">${Object.entries(aplCodigos(p)).map(([k,t])=>`<option value="${k}" ${(x.code??'DSQ')===k?'selected':''}>${t}</option>`).join('')}</select>
     ${x.code==='RDG'?`<input class="small" data-apl="${p.id}" data-i="${i}" data-k="pts" value="${esc(x.pts||'')}" inputmode="decimal" placeholder="pontos">`:''}
     ${x.code==='SCP'?`<input class="small" style="width:4.5em" data-apl="${p.id}" data-i="${i}" data-k="pct" value="${esc(x.pct||20)}" inputmode="decimal" aria-label="Penalização em %"> %`:''}
     <button class="sm ghost" data-act="apldel" data-id="${p.id}" data-i="${i}">Tirar</button></div>`; };
   const ap=(p.aplicado||[]).length;
   return `<div class="card" style="margin:10px 0;background:var(--soft)"><h3 style="margin-top:0">Alterar as classificações</h3>
-   <p class="note">Aplica-se quando o estado é «Decidido» e carrega em «Gravar». Se mudar a decisão, a alteração anterior é desfeita. ${mix?'Frota misturada: pode escolher regatas e atletas de '+fam.map(c=>esc(cls(c)?.name||c)).join(' e ')+'. ':''}${rs.length?'':'Ainda não há regatas desta classe nesta etapa.'}</p>
+   <p class="note">Aplica-se quando o estado é «${{p:'Registada',r:'Classificação corrigida'}[pedGrupo(p.tipo)]||'Decidido'}» e carrega em «Gravar». Se mudar ${pedGrupo(p.tipo)==='a'?'a decisão':'o estado ou as linhas'}, a alteração anterior é desfeita. ${mix?'Frota misturada: pode escolher regatas e atletas de '+fam.map(c=>esc(cls(c)?.name||c)).join(' e ')+'. ':''}${rs.length?'':'Ainda não há regatas desta classe nesta etapa.'}</p>
    ${L.map(row).join('')}<button class="sm" data-act="apladd" data-id="${p.id}">+ Acrescentar linha</button>
    ${ap?`<p class="note" style="margin-top:8px">Já aplicado às classificações: ${ap} linha(s).</p>`:''}</div>`; }
-function aplSet(id,fn){ const p=JURI.full.pedidos.find(x=>x.id===id); const L=aplLista(p).map(x=>Object.assign({},x)); fn(L); (JURI.edit[id]=JURI.edit[id]||{})['dec.aplicar']=L; rascAgendar(id); }
+function aplSet(id,fn){ const p=JURI.full.pedidos.find(x=>x.id===id); const L=aplLista(p).map(x=>Object.assign({},x)); fn(L,p); (JURI.edit[id]=JURI.edit[id]||{})[aplChave(p)]=L; rascAgendar(id); }
 document.addEventListener('change', ev=>{ const t=ev.target; if(!t.dataset||!t.dataset.apl) return; aplSet(t.dataset.apl,L=>{ const x=L[+t.dataset.i]; if(!x) return; x[t.dataset.k]=t.value;
   if(t.dataset.k==='race'&&x.e){ const rc=(S.races.find(r=>r.id===x.race)||{}).cls; if(rc&&!(S.entries[rc]||[]).some(e=>e.id===x.e)) x.e=''; } }); if(t.dataset.k==='code'||t.dataset.k==='race') render(); });
 function pedCampos(id){ const e=Object.assign({},(JURI.use[id]&&JURI.rasc?.['ped:'+id]?.dados)||{},JURI.edit[id]||{}), p=JURI.full.pedidos.find(x=>x.id===id), g=k=>k in e?e[k]:pedVal(p,k);
-  const ap=g('dec.aplicar'); if(pedGrupo(p.tipo)!=='a') return {estado:g('estado'),resposta:g('resposta'),publicar:!!g('publicar')}; return {aplicar:Array.isArray(ap)?ap:[],pub:g('pub')==='completa'?'completa':'resumo',aud:{dia:g('aud.dia'),hora:g('aud.hora'),local:g('aud.local')},estado:g('estado'),dec:{curta:g('dec.curta'),velas:g('dec.velas'),regatas:g('dec.regatas'),juri:g('dec.juri'),factos:g('dec.factos'),conclusoes:g('dec.conclusoes'),texto:g('dec.texto')}}; }
+  const ap=g('dec.aplicar'); if(pedGrupo(p.tipo)!=='a'){ const o={estado:g('estado'),resposta:g('resposta'),publicar:!!g('publicar')}; if(pedGrupo(p.tipo)!=='q'){ const ar=g('aplicar'); o.aplicar=Array.isArray(ar)?ar:[]; } return o; } return {aplicar:Array.isArray(ap)?ap:[],pub:g('pub')==='completa'?'completa':'resumo',aud:{dia:g('aud.dia'),hora:g('aud.hora'),local:g('aud.local')},estado:g('estado'),dec:{curta:g('dec.curta'),velas:g('dec.velas'),regatas:g('dec.regatas'),juri:g('dec.juri'),factos:g('dec.factos'),conclusoes:g('dec.conclusoes'),texto:g('dec.texto')}}; }
 function rascAgendar(id){ clearTimeout(JURI.timers[id]); JURI.timers[id]=setTimeout(()=>rascGravar(id),4000); }
 async function rascGravar(id){ clearTimeout(JURI.timers[id]); delete JURI.timers[id]; const d=Object.assign({},(JURI.use[id]&&JURI.rasc?.['ped:'+id]?.dados)||{},JURI.edit[id]||{});
   if(!CAP.code||!Object.keys(d).length) return; try{ await gasCall('rascunho',CAP.code,'ped:'+id,d); JURI.rasc=JURI.rasc||{}; JURI.rasc['ped:'+id]={at:nowTxt(),dados:d}; JURI.use[id]=true; }catch(e){} }
@@ -1352,7 +1362,7 @@ document.addEventListener('click', async ev=>{
   if(a==='pedreload'){ await rascFlushAll(); JURI.full=null; render(); return; }
   if(a==='pedsave'){ await pedGravar(t.dataset.id); return; }
   if(a==='przsave'){ await prazoGravar(); return; }
-  if(a==='apladd'){ aplSet(t.dataset.id,L=>L.push({race:'',e:'',code:'DSQ'})); render(); return; }
+  if(a==='apladd'){ aplSet(t.dataset.id,(L,p)=>L.push(aplNova(p))); render(); return; }
   if(a==='apldel'){ aplSet(t.dataset.id,L=>L.splice(+t.dataset.i,1)); render(); return; }
   if(a==='rascusar'){ JURI.use[t.dataset.id]=true; render(); return; }
   if(a==='rascdel'){ const id=t.dataset.id; try{ await gasCall('rascunho',CAP.code,'ped:'+id,null); }catch(e){} if(JURI.rasc) delete JURI.rasc['ped:'+id]; render(); return; }
