@@ -666,7 +666,7 @@ async function blwTexto(clsId,stId,par){
 /* Histórico → Sailwave: os pontos de cada regata ficam fixos (como foram publicados); códigos passam a «pontos à mão». */
 async function blwHistTexto(hi,cid){
   const H=S.history&&S.history[hi], c=H&&H.classes.find(x=>x.id===cid); if(!c) return null;
-  const parse=v=>{ v=String(v||'').trim(); const d=v[0]==='('; const t=d?v.slice(1,-1):v, i=t.indexOf(' '); const p=parseFloat((i<0?t:t.slice(0,i)).replace(',','.'))||0; return {p,code:i<0?'':t.slice(i+1).trim(),d}; };
+  const parse=v=>{ if(Array.isArray(v)) return {p:parseFloat(String(v[0]).replace(',','.'))||0,code:v[1]||'',d:!!v[2]}; v=String(v||'').trim(); const d=v[0]==='('; const t=d?v.slice(1,-1):v, i=t.indexOf(' '); const p=parseFloat((i<0?t:t.slice(0,i)).replace(',','.'))||0; return {p,code:i<0?'':t.slice(i+1).trim(),d}; };
   const kDisc=(()=>{ const m={}; c.rows.forEach(r=>{ const k=r.r.filter(v=>String(v).startsWith('(')).length; m[k]=(m[k]||0)+1; }); return +Object.keys(m).sort((a,b)=>m[b]-m[a])[0]||0; })();
   const M=c.races.length, codes=new Set(), comps=[], res=[];
   c.rows.forEach((t,i)=>{ const cid2=String(i+1), [helm,crew]=String(t.name).split(' / ');
