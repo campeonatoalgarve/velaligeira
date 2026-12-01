@@ -580,7 +580,7 @@ let SW_MODELO=null;
 function swModelo(){ if(!SW_MODELO) SW_MODELO=fetch('sailwave-modelo.blw',{cache:'no-store'}).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); }).catch(e=>{ SW_MODELO=null; throw e; }); return SW_MODELO; }
 const swq=v=>'"'+String(v==null?'':v).replace(/"/g,"'").replace(/[\r\n]+/g,' ')+'"', swl=(k,v,c='',r='')=>[k,v,c,r].map(swq).join(',');
 const swn=x=>x==null?'0':String(Math.round(x*10)/10);
-function blwBtn(o){ if(!CAP.code) return ''; return `<button class="sm ghost" data-act="blw" data-cls="${esc(o.cls)}" data-stage="${esc(o.stage||'')}" data-par="${o.par?1:''}" type="button" title="Ficheiro para abrir no Sailwave">Sailwave (.blw)</button>`; }
+function blwBtn(o){ if(!CAP.code) return ''; return `<button class="sm ghost" data-act="blw" data-bcls="${esc(o.cls)}" data-bstage="${esc(o.stage||'')}" data-bpar="${o.par?1:''}" type="button" title="Ficheiro para abrir no Sailwave">Sailwave (.blw)</button>`; }
 async function blwTexto(clsId,stId,par){
   const T=stId?etapaTable(clsId,stId):rankingTable(clsId,par); if(!T) return null;
   const c=cls(clsId), st=stId?stage(stId):null, si=st?S.stages.indexOf(st)+1:0, yr=tableYear(T), prov=T.races.some(r=>r.status!=='confirmada');
@@ -1415,7 +1415,7 @@ document.addEventListener('click', async ev=>{
   if(a==='apladd'){ aplSet(t.dataset.id,(L,p)=>L.push(aplNova(p))); render(); return; }
   if(a==='apldel'){ aplSet(t.dataset.id,L=>L.splice(+t.dataset.i,1)); render(); return; }
   if(a==='rascusar'){ JURI.use[t.dataset.id]=true; render(); return; }
-  if(a==='blw'){ try{ await exportBlw(t.dataset.cls,t.dataset.stage||null,!!t.dataset.par); }catch(e){ V.msg=['err','Não foi possível criar o ficheiro Sailwave: '+String(e&&e.message||e)]; render(); } return; }
+  if(a==='blw'){ try{ await exportBlw(t.dataset.bcls,t.dataset.bstage||null,!!t.dataset.bpar); }catch(e){ V.msg=['err','Não foi possível criar o ficheiro Sailwave: '+String(e&&e.message||e)]; render(); } return; }
   if(a==='alertaok'){ const id=t.dataset.id; try{ const r=JSON.parse(await gasCall('arquivarAlerta',CAP.code||'',id)); if(r.ok){ if(JURI.full) JURI.full.alertas=(JURI.full.alertas||[]).filter(x=>x.id!==id); } else V.msg=['err','Não foi possível arquivar o alerta ('+r.code+').']; }catch(e){ V.msg=['err','Não foi possível arquivar o alerta: '+String(e&&e.message||e)]; } render(); return; }
   if(a==='rascdel'){ const id=t.dataset.id; try{ await gasCall('rascunho',CAP.code,'ped:'+id,null); }catch(e){} if(JURI.rasc) delete JURI.rasc['ped:'+id]; render(); return; }
   if(a==='sairmesmo'){ closeDlg(); await terminarSessao(); return; }
