@@ -329,7 +329,7 @@ function secJuriGest(stFilt){
    <div class="card"><h2>Prazo para pedidos · ${esc(st.name)}</h2>${prazosTxt(JURI.full.prazos,st.id)}<p class="note">Automático: hora de chegada do último barco da última regata do dia de cada classe + ${PRAZO_MIN} min (preenchida no editor da regata). O prazo manual abaixo, se existir, substitui o automático nesse dia para todas as classes.</p>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem prazo marcado.</p>'}
     ${podePrazo?`<div class="row"><input type="date" id="przDia" value="${hojeISO()}"><input type="time" id="przHora"><button class="sm" data-act="przsave">Gravar prazo</button><span class="mute">Hora vazia apaga o prazo desse dia.</span></div>`:''}</div>
    ${cardAlertas(st)}${cardOTW(st)}${cardConflitos(st)}
-   <p class="note" style="margin:8px 0"><a href="${esc(location.href.split('#')[0])}#tv-${esc(st.id)}" target="_blank" rel="noopener">Abrir o ecrã para a TV do secretariado ↗</a> (audiências, decisões e avisos a passar sozinhos)</p>
+   ${isAdmin()?`<p class="note" style="margin:8px 0"><a href="${esc(location.href.split('#')[0])}#tv-${esc(st.id)}" target="_blank" rel="noopener">Abrir o ecrã para a TV do secretariado ↗</a> (audiências, decisões e avisos a passar sozinhos · só com a sessão da ARVS)</p>`:''}
    ${podePedirOficial(st)?formOficial(st):''}
    ${list.length?cards:'<div class="empty">Sem pedidos nesta etapa.</div>'}
    <div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>`; }
@@ -577,6 +577,8 @@ function tvArrancar(){ if(TV.tick) return; TV.i=0; clearInterval(TV.ler);
   const ler=async()=>{ if(V.route!=='tv') return; try{ await recarregarEstado(); }catch(e){} JURI.q=null; await loadQuadro(true); TV.at=new Date(); render(); };
   ler(); TV.ler=setInterval(()=>{ if(V.route!=='tv'){ clearInterval(TV.ler); return; } ler(); }, 60000); }
 function viewTV(){
+  // Por agora só com a sessão da ARVS (o ecrã abre num separador novo a partir da gestão, com a mesma sessão).
+  if(!(CAP.code&&isAdmin())) return `<div class="tvw"><h1>Ecrã para TV</h1><p class="tvvazio">Disponível só com a sessão da ARVS. Inicie sessão na Área de clubes e abra o ecrã a partir da gestão da Comissão de Protestos da etapa.</p><p><a class="tvbtn" href="#inicio">Voltar à página</a></p></div>`;
   const st=S.stages.find(s=>s.id===V.tvStage);
   if(!st) return `<div class="tvw"><h1>Ecrã para TV</h1><p>Escolha a etapa:</p><p>${S.stages.map(s=>`<a class="tvbtn" href="#tv-${esc(s.id)}">${esc(s.name)}</a>`).join(' ')}</p></div>`;
   tvArrancar();
