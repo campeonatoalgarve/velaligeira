@@ -1,5 +1,7 @@
 {
 const S = JSON.parse(document.getElementById('state').textContent);
+/* Cópia do estado tal como está no servidor (base para juntar alterações em caso de gravações simultâneas). */
+let BASE_TXT=JSON.stringify(S);
 /* Histórico das épocas anteriores: vem num pedido à parte (?api=historico), só quando é preciso. */
 const HIST={p:null, err:false};
 function pedirAPI(api){ return window.pedirGAS ? pedirGAS(api) : fetch(GAS.api+'?api='+api,{credentials:'omit',cache:'no-store'}).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); }); }
@@ -337,7 +339,7 @@ async function pedGravar(id){ V.msg=['warn','A gravar…']; render();
       const i=JURI.full.pedidos.findIndex(x=>x.id===id); JURI.full.pedidos[i]=Object.assign(r.pedido,{podeDecidir:true}); JURI.q=null; V.msg=['ok','Pedido gravado. O quadro público mostra a audiência e a decisão curta.'+(r.aviso?' Aviso publicado no Quadro de avisos: «'+r.aviso+'».':'')+(r.aplicado?' Classificações alteradas: '+r.aplicado:'')]; if(r.aplicado||r.aviso) await recarregarEstado(); }
     else V.msg=['err',r.code==='denied'?'Sem permissão para decidir este pedido (só PCP/MCP da etapa e ARVS).':'Não foi possível gravar ('+r.code+').']; }
   catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; } render(); }
-async function recarregarEstado(){ try{ const t=await pedirAPI('publico'); const N=JSON.parse(t), H=S.history; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,N); if(H&&!N.history) S.history=H; }catch(e){} }
+async function recarregarEstado(){ try{ const t=await pedirAPI('publico'); const N=JSON.parse(t), H=S.history; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,N); if(H&&!N.history) S.history=H; BASE_TXT=JSON.stringify(N); }catch(e){} }
 async function prazoGravar(){ const dia=($('#przDia')||{}).value||'', hora=($('#przHora')||{}).value||'';
   try{ const r=JSON.parse(await gasCall('gravarPrazo',CAP.code||'',V.stage,dia,hora)); if(r.ok){ JURI.full.prazos=r.prazos; JURI.q=null; V.msg=['ok','Prazo gravado.']; } else V.msg=['err','Prazo não gravado ('+r.code+').']; }
   catch(e){ V.msg=['err','Prazo não gravado: '+String(e&&e.message||e)]; } render(); }
@@ -888,11 +890,50 @@ function gasCallT(ms,fn,...args){
 function gasCall(fn,...args){
   if(window.GAS&&GAS.api) return gasCallT(fn==='lerFoto'?75000:60000,fn,...args);
   return new Promise((res,rej)=>{ google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args); }); }
+/* Junção a 3 vias (base = último estado do servidor que esta página conhecia; local = o que esta página tem;
+   remoto = o que o servidor tem agora). Junta as alterações de pessoas diferentes; se as duas mexeram
+   exatamente na mesma coisa, fica a desta página (a mais recente). */
+const mgObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v), mgEq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const mgKey=x=>mgObj(x)?(x.id??x.sid??x.code??(x.at!=null&&x.txt!=null?x.at+'|'+x.txt:undefined)):undefined;
+function merge3(b,l,r){
+  if(mgEq(l,b)) return r; if(mgEq(r,b)||mgEq(l,r)) return l;
+  if(mgObj(l)&&mgObj(r)){ const o={}, bb=mgObj(b)?b:{};
+    new Set([...Object.keys(bb),...Object.keys(l),...Object.keys(r)]).forEach(k=>{
+      const inB=k in bb, inL=k in l, inR=k in r;
+      if(inB&&!inL){ if(inR&&!mgEq(r[k],bb[k])) o[k]=r[k]; return; }   // apagado aqui; se o outro mudou, fica o dele
+      if(inB&&!inR){ if(inL&&!mgEq(l[k],bb[k])) o[k]=l[k]; return; }   // apagado no servidor; se eu mudei, fica o meu
+      o[k]=!inL?r[k]:!inR?l[k]:merge3(bb[k],l[k],r[k]); });
+    return o; }
+  const arrs=[b,l,r].every(x=>x==null||Array.isArray(x)), todos=[...(b||[]),...(l||[]),...(r||[])];
+  if(arrs&&todos.length&&todos.every(x=>mgKey(x)!==undefined)){   // listas com id (regatas, inscritos, avisos, registo…)
+    const M=a=>new Map((a||[]).map(x=>[String(mgKey(x)),x])), B=M(b), L=M(l), R=M(r), out=[], vistos=new Set();
+    const um=id=>{ const bx=B.get(id), lx=L.get(id), rx=R.get(id);
+      if(bx&&!lx) return rx&&!mgEq(rx,bx)?rx:null; if(bx&&!rx) return lx&&!mgEq(lx,bx)?lx:null;
+      return lx&&rx?merge3(bx,lx,rx):(lx||rx); };
+    [...(r||[]),...(l||[])].forEach(x=>{ const id=String(mgKey(x)); if(vistos.has(id)) return; vistos.add(id); const v=um(id); if(v) out.push(v); });
+    return out; }
+  if(arrs&&todos.every(x=>x===null||typeof x!=='object')){   // listas simples: acrescentos e remoções de cada lado
+    const S_=a=>new Set((a||[]).map(String)), bs=S_(b), ls=S_(l), rem=new Set([...bs].filter(x=>!ls.has(x)));
+    const out=(r||[]).filter(x=>!rem.has(String(x))); (l||[]).forEach(x=>{ if(!bs.has(String(x))&&!out.some(y=>String(y)===String(x))) out.push(x); }); return out; }
+  return l; }
+const semPrivados=function(k,v){ return k==='_nasc'||k==='nasc'||(k==='history'&&this===S)?undefined:v; };
 async function saveGas(){
   V.msg=['warn','A gravar…']; render();
-  try{ const r=JSON.parse(await gasCall('guardarEstado', JSON.stringify(S,function(k,v){ return k==='_nasc'||k==='nasc'||(k==='history'&&this===S)?undefined:v; }), S.rev||0, CAP.code||''));
-    if(r.ok){ S.rev=r.rev; DIRTY=false; V.msg=['ok','Gravado. Já está visível na página pública.']; render(); agendarPdfs(); return true; }
-    V.msg=['err', r.code==='conflict'?'Outra pessoa gravou entretanto. Recarregue a página e repita a alteração.':r.code==='denied'?'A sessão expirou ou não tem permissão. Saia e entre outra vez.':'Não foi possível gravar ('+r.code+').']; render(); return false;
+  try{
+    for(let tent=0; tent<4; tent++){
+      const txt=JSON.stringify(S,semPrivados);
+      const r=JSON.parse(await gasCall('guardarEstado', txt, S.rev||0, CAP.code||''));
+      if(r.ok){ S.rev=r.rev; DIRTY=false; BASE_TXT=JSON.stringify(Object.assign(JSON.parse(txt),{rev:r.rev})); V.msg=['ok','Gravado. Já está visível na página pública.']; render(); agendarPdfs(); return true; }
+      if(r.code==='busy'){ await new Promise(ok=>setTimeout(ok,1500+tent*1500)); continue; }
+      if(r.code!=='conflict'){ V.msg=['err', r.code==='denied'?'A sessão expirou ou não tem permissão. Saia e entre outra vez.':'Não foi possível gravar ('+r.code+').']; render(); return false; }
+      // Outra pessoa gravou entretanto: vai buscar o estado atual, junta as duas alterações e grava outra vez.
+      V.msg=['warn','Outra pessoa gravou ao mesmo tempo. A juntar as alterações…']; render();
+      const remoto=JSON.parse(await pedirAPI('publico')); delete remoto.history;
+      const junto=merge3(JSON.parse(BASE_TXT||'{}'), JSON.parse(txt), remoto);
+      const H=S.history; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,junto); if(H) S.history=H;
+      S.rev=remoto.rev; BASE_TXT=JSON.stringify(remoto);
+    }
+    V.msg=['err','Várias pessoas estão a gravar ao mesmo tempo. Espere uns segundos e carregue outra vez em gravar.']; render(); return false;
   }catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; render(); return false; } }
 async function save(logTxt){
   if(CAP.gas){ if(logTxt){ S.log=(S.log||[]).concat([{at:nowTxt(),txt:logTxt}]).slice(-40); } S.updated=new Date().toISOString(); return saveGas(); }
