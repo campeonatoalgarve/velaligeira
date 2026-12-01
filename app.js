@@ -663,6 +663,34 @@ async function blwTexto(clsId,stId,par){
       head.push(swl('scrcode',m[2].replace(/^DPI1\|[^|]*\|[^|]*\|/,`${cd}|Fixed penalty|${n}|`).replace(/\|[^|]*$/,`|${z?'20% penalty under rule 30.2':'Scoring penalty under rule 44.3'} (+${n} lugares)`),m[3],m[4])); }); });
   const nome=(stId?`Etapa ${si} ${st.name} ${c.name}`:`${par?'Ranking PAR':'Ranking'} ${S.season} ${c.name}`).replace(/[\\/:*?"<>|]+/g,'-')+'.blw';
   return {nome, txt:[...head,...comps,...races,...res].join('\r\n')+'\r\n'}; }
+/* Histórico → Sailwave: os pontos de cada regata ficam fixos (como foram publicados); códigos passam a «pontos à mão». */
+async function blwHistTexto(hi,cid){
+  const H=S.history&&S.history[hi], c=H&&H.classes.find(x=>x.id===cid); if(!c) return null;
+  const parse=v=>{ v=String(v||'').trim(); const d=v[0]==='('; const t=d?v.slice(1,-1):v, i=t.indexOf(' '); const p=parseFloat((i<0?t:t.slice(0,i)).replace(',','.'))||0; return {p,code:i<0?'':t.slice(i+1).trim(),d}; };
+  const kDisc=(()=>{ const m={}; c.rows.forEach(r=>{ const k=r.r.filter(v=>String(v).startsWith('(')).length; m[k]=(m[k]||0)+1; }); return +Object.keys(m).sort((a,b)=>m[b]-m[a])[0]||0; })();
+  const M=c.races.length, codes=new Set(), comps=[], res=[];
+  c.rows.forEach((t,i)=>{ const cid2=String(i+1), [helm,crew]=String(t.name).split(' / ');
+    comps.push(swl('comptotal',t.total,cid2), swl('compnett',t.nett,cid2), swl('comprank',t.rank,cid2), swl('compsailno',t.sail,cid2), swl('compclub',t.club,cid2));
+    if((t.cats||[]).length) comps.push(swl('compdivision',t.cats.join(' / '),cid2));
+    comps.push(swl('compexclude','0',cid2), swl('compalias','0',cid2), swl('compmedicalflag','0',cid2), swl('comphelmname',helm,cid2));
+    if(crew) comps.push(swl('compcrewname',crew,cid2));
+    comps.push(swl('comphigh','0',cid2));
+    t.r.forEach((v,k)=>{ const rid=String(k+1), x=parse(v), rp=c.rows.filter(o=>parse(o.r[k]).p<x.p-1e-9).length+1;
+      if(x.code){ codes.add(x.code); res.push(swl('rcod',x.code,cid2,rid)); }
+      res.push(swl('rpts',swn(x.p),cid2,rid), swl('rpos',rp,cid2,rid), swl('rdisc',x.d?'1':'0',cid2,rid));
+      if(!x.code) res.push(swl('rrecpos',Math.round(x.p),cid2,rid));
+      res.push(swl('rrestyp',x.code?'3':'1',cid2,rid), swl('srat','0',cid2,rid), swl('rrset','1',cid2,rid)); }); });
+  const races=[]; c.races.forEach((r,k)=>{ const rid=String(k+1); races.push(swl('racerank',k+1,'',rid), swl('racesailed','1','',rid), swl('racename',r,'',rid), swl('racestart','||Place|Start 1|||0||0|0||||1','',rid)); });
+  const subs={serevent:`CAMPEONATO DO ALGARVE ${H.season} · RANKING FINAL`, servenue:c.name, sertitle:'CLASSIFICAÇÃO FINAL (HISTÓRICO)', scrdiscardlist:[...Array(M)].map((_,i)=>i===M-1?kDisc:0).join(',')};
+  const head=[], vistos=new Set(); (await swModelo()).split(/\r?\n/).forEach(l=>{ if(!l.trim()) return; const m=l.match(/^"([^"]*)","([^"]*)","([^"]*)","([^"]*)"$/);
+    if(m&&m[1] in subs){ head.push(swl(m[1],subs[m[1]],m[3],m[4])); return; }
+    if(m&&m[1]==='scrcode'){ const cd=m[2].split('|')[0]; if(codes.has(cd)){ vistos.add(cd); head.push(swl('scrcode',m[2].replace(/^([^|]*)\|[^|]*\|[^|]*\|/,'$1|Set points by hand||'),m[3],m[4])); return; } }
+    head.push(l); });
+  [...codes].filter(cd=>!vistos.has(cd)).forEach(cd=>head.push(swl('scrcode',`${cd}|Set points by hand||Yes|Yes|||spare|spare|spare|spare|Yes|Yes|Yes|8||${cd}`,'8','')));
+  return {nome:`Histórico ${H.season} ${c.name}`.replace(/[\\/:*?"<>|]+/g,'-')+'.blw', txt:[...head,...comps,...races,...res].join('\r\n')+'\r\n'}; }
+function blwDescarregar(f){ if(!f) return; const txt=f.txt, b=new Uint8Array(txt.length);
+  for(let i=0;i<txt.length;i++){ const ch=txt.charCodeAt(i); b[i]=ch<256?ch:63; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([b],{type:'application/octet-stream'})); a.download=f.nome; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000); }
 async function exportBlw(clsId,stId,par){
   const f=await blwTexto(clsId,stId,par); if(!f) return; const txt=f.txt, nome=f.nome, b=new Uint8Array(txt.length);
   for(let i=0;i<txt.length;i++){ const ch=txt.charCodeAt(i); b[i]=ch<256?ch:63; }   // o Sailwave lê ISO-8859-1
@@ -876,7 +904,7 @@ function viewHistorico(){
   if(!V.hcls||!tabs.some(t=>t.id===V.hcls)) V.hcls=tabs[0].id;
   let body='';
   const hc=H.classes.find(c=>c.id===V.hcls), ho=(H.orc||[]).find(o=>o.id===V.hcls); V.pdf=null;
-  const hname=(hc||ho)?.name||'', hb=x=>`<div class="notebar">${x}${pdfBtn({season:H.season,title:`Ranking final · ${hname}`,sub:x.replace(/<[^>]+>/g,''),file:`Ranking final ${H.season} ${hname}`,key:`h:${H.season}:${V.hcls}`})}</div>`;
+  const hname=(hc||ho)?.name||'', hb=x=>`<div class="notebar">${x}${pdfBtn({season:H.season,title:`Ranking final · ${hname}`,sub:x.replace(/<[^>]+>/g,''),file:`Ranking final ${H.season} ${hname}`,key:`h:${H.season}:${V.hcls}`})}${hc&&isAdmin()&&CAP.code?`<button class="sm ghost" data-act="blwh" data-bh="${V.hseason}" data-bhc="${esc(hc.id)}" type="button" title="Ficheiro para abrir no Sailwave">Sailwave (.blw)</button>`:''}</div>`;
   if(hc) body=`${hb(`<p class="note">${hc.rows.length} atletas · ${hc.races.length} regatas · classificação final (Sailwave).</p>`)}<div class="scroll"><table><thead><tr><th class="n">Pos.</th><th class="stick">Atleta</th><th>Vela</th><th>Clube</th><th>Cat.</th>${hc.races.map(r=>`<th class="n">${esc(r)}</th>`).join('')}<th class="n">Total</th><th class="n">Líq.</th></tr></thead><tbody>
     ${hc.rows.map(r=>`<tr class="${r.rank<=3?'top3':''}"><td class="n pos">${r.rank}</td><td class="stick big">${esc(r.name)}</td><td>${esc(r.sail)}</td><td>${esc(r.club)}</td><td>${esc(r.cats.join(' · '))}</td>${r.r.map(x=>{ if(typeof x==='string'){ const d=x[0]==='(', t=d?x.slice(1,-1):x, i=t.indexOf(' '); x=[i<0?t:t.slice(0,i), i<0?'':t.slice(i+1), d]; } return `<td class="r ${x[2]?'d':''}">${x[2]?'('+esc(x[0])+')':esc(x[0])}${x[1]?`<span class="c">${esc(x[1])}</span>`:''}</td>`; }).join('')}<td class="n">${esc(r.total)}</td><td class="n big">${esc(r.nett)}</td></tr>`).join('')}</tbody></table></div>`;
   if(ho) body=`${hb(`<p class="note">${ho.rows.length} embarcações · ${ho.provas.length} provas · ${esc(ho.name)}.</p>`)}<div class="scroll"><table><thead><tr><th class="n">Pos.</th><th class="stick">Embarcação</th><th>Clube</th><th>Skipper</th>${ho.provas.map(p=>`<th class="n">${esc(p)}</th>`).join('')}<th class="n">Total</th><th class="n">Líq.</th></tr></thead><tbody>
@@ -1472,6 +1500,7 @@ document.addEventListener('click', async ev=>{
   if(a==='apladd'){ aplSet(t.dataset.id,(L,p)=>L.push(aplNova(p))); render(); return; }
   if(a==='apldel'){ aplSet(t.dataset.id,L=>L.splice(+t.dataset.i,1)); render(); return; }
   if(a==='rascusar'){ JURI.use[t.dataset.id]=true; render(); return; }
+  if(a==='blwh'){ try{ blwDescarregar(await blwHistTexto(+t.dataset.bh,t.dataset.bhc)); }catch(e){ V.msg=['err','Não foi possível criar o ficheiro Sailwave: '+String(e&&e.message||e)]; render(); } return; }
   if(a==='blw'){ try{ await exportBlw(t.dataset.bcls,t.dataset.bstage||null,!!t.dataset.bpar); }catch(e){ V.msg=['err','Não foi possível criar o ficheiro Sailwave: '+String(e&&e.message||e)]; render(); } return; }
   if(a==='otwadd'){ await otwGravar(); return; }
   if(a==='otwdel'){ const id=t.dataset.id; askConfirm('Apagar esta penalização na água?',async()=>{ try{ const r=JSON.parse(await gasCall('apagarOTW',CAP.code||'',id)); if(r.ok){ JURI.full.otw=r.otw; JURI.q=null; V.msg=['ok','Penalização apagada.']; } else V.msg=['err','Não apagada ('+r.code+').']; }catch(e){ V.msg=['err','Não apagada: '+String(e&&e.message||e)]; } render(); }); return; }
