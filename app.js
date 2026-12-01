@@ -216,7 +216,9 @@ const juriStage = id => S.stages.find(s=>s.id===id)||{};
 async function loadQuadro(force){ if(JURI.busy||(JURI.q&&!force)) return; JURI.busy=true;
   try{ const r=JSON.parse(await gasCall('quadroJuri')); JURI.q=r.ok?r:{pedidos:[],prazos:{}}; }catch(e){ JURI.q={pedidos:[],prazos:{},err:1}; } finally{ JURI.busy=false; render(); } }
 async function loadPedidos(force){ if(JURI.fbusy||(JURI.full&&!force)||!CAP.code) return; JURI.fbusy=true;
-  try{ const [r,d]=await Promise.all([gasCall('pedidosJuri',CAP.code).then(JSON.parse), gasCall('rascunho',CAP.code,'*').then(JSON.parse).catch(()=>({}))]);
+  // um pedido de cada vez: dois pedidos simultâneos ao servidor podem ficar pendurados
+  try{ const r=JSON.parse(await gasCall('pedidosJuri',CAP.code)); let d={};
+    try{ d=JSON.parse(await Promise.race([gasCall('rascunho',CAP.code,'*'), new Promise((_,rej)=>setTimeout(()=>rej(new Error('tempo')),15000))])); }catch(e){}
     JURI.full=r.ok?r:{pedidos:[],prazos:{},err:r.code}; JURI.rasc=(d&&d.ok&&d.r)||{}; }
   catch(e){ JURI.full={pedidos:[],prazos:{},err:String(e&&e.message||e)}; } finally{ JURI.fbusy=false; render(); } }
 const fmtDia = d => /^\d{4}-\d{2}-\d{2}/.test(d||'') ? d.slice(8,10)+'/'+d.slice(5,7) : (d||'');
@@ -328,7 +330,7 @@ function pedCampos(id){ const e=Object.assign({},(JURI.use[id]&&JURI.rasc?.['ped
 function rascAgendar(id){ clearTimeout(JURI.timers[id]); JURI.timers[id]=setTimeout(()=>rascGravar(id),4000); }
 async function rascGravar(id){ clearTimeout(JURI.timers[id]); delete JURI.timers[id]; const d=Object.assign({},(JURI.use[id]&&JURI.rasc?.['ped:'+id]?.dados)||{},JURI.edit[id]||{});
   if(!CAP.code||!Object.keys(d).length) return; try{ await gasCall('rascunho',CAP.code,'ped:'+id,d); JURI.rasc=JURI.rasc||{}; JURI.rasc['ped:'+id]={at:nowTxt(),dados:d}; JURI.use[id]=true; }catch(e){} }
-async function rascFlushAll(){ await Promise.all(Object.keys(JURI.timers).map(id=>rascGravar(id))); }
+async function rascFlushAll(){ for(const id of Object.keys(JURI.timers)) await rascGravar(id); }
 async function pedGravar(id){ V.msg=['warn','A gravar…']; render();
   try{ const r=JSON.parse(await gasCall('gravarPedido',CAP.code||'',id,pedCampos(id)));
     if(r.ok){ clearTimeout(JURI.timers[id]); delete JURI.timers[id]; delete JURI.edit[id]; delete JURI.use[id]; try{ await gasCall('rascunho',CAP.code,'ped:'+id,null); }catch(e){} if(JURI.rasc) delete JURI.rasc['ped:'+id];
