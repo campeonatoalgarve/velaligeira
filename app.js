@@ -266,7 +266,7 @@ function cardJuriPublico(st,modo){
   const rRows=R.map(p=>`<tr><td>${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de)}</td><td>${esc(PED_EST[p.estado]||p.estado)}</td><td>${esc(p.resposta||'')}</td></tr>`).join('');
   return `<div class="card"><h2>${tit}</h2>${JURI.q.err?'<div class="msg warn">Não foi possível carregar os pedidos (o servidor demorou a responder). <button class="sm" data-act="quadroreload">Tentar de novo</button></div>':''}${prazosTxt(JURI.q.prazos,st.id)}
    <h3>Audiências do júri</h3>
-   ${JURI.q.err?'':A.length?`<div class="scroll"><table><thead><tr><th>N.º</th><th>Pedido</th><th>Classe · regata</th><th>Velas</th><th>Audiência</th><th>Decisão</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="mute">Ainda não há pedidos ao júri nesta etapa.</p>'}
+   ${JURI.q.err?'':A.length?`<div class="scroll"><table><thead><tr><th>N.º</th><th>Pedido</th><th>Classe · regata</th><th>Velas</th><th>Audiência</th><th>Decisão</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="mute">Ainda não há pedidos nesta etapa.</p>'}
    ${A.some(p=>p.decTxt)?`<h3 style="margin-top:14px">Decisões publicadas</h3>${A.filter(p=>p.decTxt).map(p=>`<details class="qa"><summary>Pedido n.º ${p.n} · ${esc(p.dec||'')}</summary>${decTxtHtml(p.decTxt)}<button class="sm ghost" data-act="pedpdfpub" data-id="${p.id}">PDF da decisão</button></details>`).join('')}`:''}
    ${otwPublico(st)}
    ${R.length?`<h3 style="margin-top:14px">Revisões da classificação</h3><div class="scroll"><table><thead><tr><th>N.º</th><th>Classe · regata</th><th>Vela</th><th>Estado</th><th>Resposta</th></tr></thead><tbody>${rRows}</tbody></table></div>`:''}
@@ -1656,7 +1656,7 @@ function closeDlg(){ $('#dlg')?.remove(); }
 function render(){
   const r=V.route; document.body.classList.toggle('tv',r==='tv');
   if(r==='tv'){ if(!document.getElementById('tvcss')){ const c=document.createElement('style'); c.id='tvcss'; c.textContent=TV_CSS; document.head.append(c); } $('#root').innerHTML=viewTV(); return; } const v=r==='ranking'?viewRanking():r==='etapas'?viewEtapas():r==='historico'?viewHistorico():r==='documentos'?viewDocumentos():r==='clubes'?viewClubes():viewInicio();
-  $('#root').innerHTML=header()+loginBox()+'<main>'+v+'</main>'+`<footer class="band"><div class="wrap">Associação Regional de Vela do Sul · Campeonato do Algarve ${esc(S.season)}. Classificações oficiais publicadas também em Sailwave. ${S.updated?'Atualizado: '+esc(new Date(S.updated).toLocaleString('pt-PT')):''}${gasFootLink()}</div></footer>`;
+  $('#root').innerHTML=header()+loginBox()+'<main>'+v+'</main>'+`<footer class="band"><div class="wrap">Associação Regional de Vela do Sul · Campeonato do Algarve ${esc(S.season)}. ${S.updated?'Atualizado: '+esc(new Date(S.updated).toLocaleString('pt-PT')):''}${gasFootLink()}</div></footer>`;
   const cz=document.getElementById('coast'); if(cz){ coastRO.disconnect(); coastRO.observe(cz); drawCoast(); }
 }
 function route(){ const h=(location.hash||'#inicio').slice(1); if(h==='tv'||h.startsWith('tv-')){ V.route='tv'; V.tvStage=h.slice(3); TV.i=0; render(); return; }
