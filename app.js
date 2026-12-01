@@ -875,8 +875,18 @@ function buildDoc(st){
   const json=JSON.stringify(st).replace(/</g,'\\u003c');
   return '<!DOCTYPE html>\n<html lang="pt">\n<head>'+HEAD+'<style id="css">'+css+'</style></head>\n<body><div id="root"></div>\n<script type="application/json" id="state">'+json+'<\/script>\n<script id="app">'+app+'<\/script>\n</body></html>';
 }
+/* Pedidos ao servidor: um de cada vez (dois pedidos em simultâneo podem ficar pendurados para sempre)
+   e cada um com limite de tempo, para um pedido preso não bloquear os seguintes. */
+let GAS_FILA=Promise.resolve();
+function gasCallT(ms,fn,...args){
+  const run=()=>{ const ac=new AbortController(), lim=setTimeout(()=>ac.abort(),ms);
+    return fetch(GAS.api,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args}),signal:ac.signal})
+      .then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); })
+      .catch(e=>{ throw e&&e.name==='AbortError'?Object.assign(new Error('tempo'),{code:'tempo'}):e; })
+      .finally(()=>clearTimeout(lim)); };
+  const p=GAS_FILA.then(run,run); GAS_FILA=p.catch(()=>{}); return p; }
 function gasCall(fn,...args){
-  if(window.GAS&&GAS.api) return fetch(GAS.api,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args})}).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); });
+  if(window.GAS&&GAS.api) return gasCallT(fn==='lerFoto'?75000:60000,fn,...args);
   return new Promise((res,rej)=>{ google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args); }); }
 async function saveGas(){
   V.msg=['warn','A gravar…']; render();
@@ -926,7 +936,7 @@ async function fotoB64(file){ /* reduz a fotografia para no máximo 1600 px (JPE
 function comLimite(p,ms){ return Promise.race([p,new Promise((_,ko)=>setTimeout(()=>ko(Object.assign(new Error('tempo'),{code:'tempo'})),ms))]); }
 async function lerFotoServidor(file,prompt,careful){
   const f=await fotoB64(file), E=V.editor;
-  const tentar=async(cuid,ms)=>{ const r=JSON.parse(await comLimite(gasCall('lerFoto',CAP.code||'',f.b64,f.mime,prompt,!!cuid),ms));
+  const tentar=async(cuid,ms)=>{ const r=JSON.parse(await comLimite(window.GAS&&GAS.api?gasCallT(ms,'lerFoto',CAP.code||'',f.b64,f.mime,prompt,!!cuid):gasCall('lerFoto',CAP.code||'',f.b64,f.mime,prompt,!!cuid),ms+1000));
     if(!r.ok) throw Object.assign(new Error(r.code),{code:r.code}); return r.out; };
   try{ return await tentar(careful,careful?50000:35000); }
   catch(e){ if(e?.code==='denied'||e?.code==='sem_chave'||e?.code==='chave_invalida') throw e;
