@@ -210,13 +210,16 @@ function tabAtletasLeitura(clsId){ const ents=(S.entries[clsId]||[]).slice().sor
    Público: formulário de entrega (sem login) e quadro (audiências e decisão curta, só números de vela).
    Com sessão: júri nomeado (PCP/MCP) e ARVS gerem audiência e decisão; clubes veem os pedidos dos seus atletas.
    Rascunhos das decisões gravam-se sozinhos no servidor (recuperam-se noutro dispositivo). */
-const PED_TIPO={protesto:'Protesto',reparacao:'Pedido de reparação',reabertura:'Pedido de reabertura de audiência',outro:'Outro pedido ao júri',revisao:'Pedido de revisão da classificação',pergunta:'Pergunta aos oficiais'};
-const PED_EST={recebido:'Recebido',agendado:'Audiência marcada',decidido:'Decidido',em_analise:'Em análise',corrigido:'Classificação corrigida',sem_alteracao:'Sem alteração',respondido:'Respondida',retirado:'Retirado',invalido:'Inválido'};
+const PED_TIPO={protesto:'Protesto',reparacao:'Pedido de reparação',reabertura:'Pedido de reabertura de audiência',outro:'Outro pedido ao júri',revisao:'Pedido de revisão da classificação',pergunta:'Pergunta aos oficiais',penalizacao:'Declaração de penalização (voltas ou desistência)'};
+const PED_EST={recebido:'Recebido',agendado:'Audiência marcada',decidido:'Decidido',em_analise:'Em análise',corrigido:'Classificação corrigida',sem_alteracao:'Sem alteração',respondido:'Respondida',registado:'Registada',retirado:'Retirado',invalido:'Inválido'};
 /* Destino dos pedidos: audiências → júri; revisão da classificação → comissão de regatas; perguntas → quem o atleta escolher */
 const PED_DEST={cr:'Comissão de regatas',juri:'Júri (comissão de protestos)',ct:'Comissão técnica',org:'Organização (clube organizador)'};
-const pedGrupo=t=>t==='pergunta'?'q':t==='revisao'?'r':'a';
-const pedNum=p=>(pedGrupo(p.tipo)==='q'?'Pergunta n.º ':pedGrupo(p.tipo)==='r'?'Revisão n.º ':'N.º ')+p.n;
-const PED_EST_GRUPO={q:['recebido','respondido','retirado','invalido'],r:['recebido','em_analise','corrigido','sem_alteracao','retirado','invalido']};
+const pedGrupo=t=>t==='pergunta'?'q':t==='revisao'?'r':t==='penalizacao'?'p':'a';
+const PED_PEN={'1':'Uma volta','2':'Duas voltas',ret:'Desistência (RET)',outra:'Outra'};
+const PED_COM={cr:'CR',juri:'Júri',ct:'Comissão técnica',org:'Organização'};
+const pedQuem=p=>p.de&&typeof p.de==='object'?(p.de.sail||p.de.name):(p.de||PED_DEST[p.por]||'');
+const pedNum=p=>({q:'Pergunta n.º ',r:'Revisão n.º ',p:'Declaração n.º '}[pedGrupo(p.tipo)]||'N.º ')+p.n;
+const PED_EST_GRUPO={q:['recebido','respondido','retirado','invalido'],r:['recebido','em_analise','corrigido','sem_alteracao','retirado','invalido'],p:['recebido','registado','retirado','invalido']};
 const DEC_CURTA=['Improcedente','DSQ','DNE','Penalização em pontos','Reparação concedida','Reparação recusada','Advertência','Outra'];
 const JURI={q:null,busy:false,full:null,fbusy:false,form:{},sent:null,sending:false,edit:{},rasc:null,use:{},timers:{}};
 const juriStage = id => S.stages.find(s=>s.id===id)||{};
@@ -239,13 +242,14 @@ function cardJuriPublico(st){
   if(!CAP.gas) return '';
   const tit=`Júri e comissão de regatas · ${esc(st.name)}`;
   if(!JURI.q){ loadQuadro(); return `<div class="card"><h2>${tit}</h2><p class="mute">A carregar…</p></div>`; }
-  const L=(JURI.q.pedidos||[]).filter(p=>p.stage===st.id).sort((a,b)=>a.n-b.n), A=L.filter(p=>pedGrupo(p.tipo)==='a'), R=L.filter(p=>pedGrupo(p.tipo)==='r'), Q=L.filter(p=>pedGrupo(p.tipo)==='q');
-  const rows=A.map(p=>`<tr><td>${p.n}</td><td>${esc(PED_TIPO[p.tipo]||p.tipo)}${p.fora?' <span class="badge">fora de prazo</span>':''}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de)}${p.contra.length?' × '+esc(p.contra.join(', ')):''}</td><td>${audTxt(p.aud)}</td><td>${p.dec?`<b>${esc(p.dec)}</b>`:esc(PED_EST[p.estado]||p.estado)}</td></tr>`).join('');
+  const L=(JURI.q.pedidos||[]).filter(p=>p.stage===st.id).sort((a,b)=>a.n-b.n), A=L.filter(p=>pedGrupo(p.tipo)==='a'), R=L.filter(p=>pedGrupo(p.tipo)==='r'), Q=L.filter(p=>pedGrupo(p.tipo)==='q'), P=L.filter(p=>pedGrupo(p.tipo)==='p');
+  const rows=A.map(p=>`<tr><td>${p.n}</td><td>${esc(PED_TIPO[p.tipo]||p.tipo)}${p.fora?' <span class="badge">fora de prazo</span>':''}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de||PED_DEST[p.por]||'')}${p.contra.length||p.contraCom?' × '+esc([...p.contra,...(p.contraCom?[PED_COM[p.contraCom]]:[])].join(', ')):''}</td><td>${audTxt(p.aud)}</td><td>${p.dec?`<b>${esc(p.dec)}</b>`:esc(PED_EST[p.estado]||p.estado)}</td></tr>`).join('');
   const rRows=R.map(p=>`<tr><td>${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de)}</td><td>${esc(PED_EST[p.estado]||p.estado)}</td><td>${esc(p.resposta||'')}</td></tr>`).join('');
   return `<div class="card"><h2>${tit}</h2>${prazosTxt(JURI.q.prazos,st.id)}
    <h3>Audiências do júri</h3>
    ${A.length?`<div class="scroll"><table><thead><tr><th>N.º</th><th>Pedido</th><th>Classe · regata</th><th>Velas</th><th>Audiência</th><th>Decisão</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="mute">Ainda não há pedidos ao júri nesta etapa.</p>'}
    ${R.length?`<h3 style="margin-top:14px">Revisões da classificação</h3><div class="scroll"><table><thead><tr><th>N.º</th><th>Classe · regata</th><th>Vela</th><th>Estado</th><th>Resposta</th></tr></thead><tbody>${rRows}</tbody></table></div>`:''}
+   ${P.length?`<h3 style="margin-top:14px">Penalizações declaradas</h3><div class="scroll"><table><thead><tr><th>N.º</th><th>Classe · regata</th><th>Vela</th><th>Penalização</th><th>Envolvidos</th></tr></thead><tbody>${P.map(p=>`<tr><td>${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de)}</td><td>${esc(PED_PEN[p.pen]||'')}</td><td>${esc(p.contra.join(', '))}</td></tr>`).join('')}</tbody></table></div>`:''}
    ${Q.length?`<h3 style="margin-top:14px">Perguntas e respostas</h3>${Q.map(p=>`<div class="qa"><p><b>Pergunta n.º ${p.n}</b> · para ${esc(PED_DEST[p.dest]||'')}${p.cls?' · '+esc(cls(p.cls)?.name||p.cls):''}</p><p style="white-space:pre-wrap">${esc(p.pergunta||'')}</p><p style="white-space:pre-wrap"><b>Resposta:</b> ${esc(p.resposta||'')}</p></div>`).join('')}`:''}
    <div class="row" style="margin-top:12px"><button class="${V.pedForm?'ghost':'pri'}" data-act="pedform">${V.pedForm?'Fechar formulário':'Entregar pedido ou pergunta'}</button><button class="ghost sm" data-act="quadroreload">Atualizar</button></div>
    ${V.pedForm?formPedido(st):''}${JURI.sent?`<div class="msg ok" style="margin-top:12px">${esc(JURI.sent)}</div>`:''}</div>`;
@@ -257,27 +261,31 @@ function formPedido(st){ const f=JURI.form, v=k=>esc(f[k]||''), C=S.classes, g=f
   return `<div class="pedform" style="margin-top:14px"><h3>Pedido aos oficiais · ${esc(st.name)}</h3>
    <p class="note"><b>Protesto ou reparação</b> → júri (com audiência). <b>Erro na sua classificação</b> → «Revisão da classificação», vai para a comissão de regatas. <b>Dúvida</b> → «Pergunta», escolhe a quem é dirigida. Recebe um número. Os nomes e contactos não ficam públicos.</p>
    <div class="grid2">
-    <label class="fld"><span>Tipo de pedido *</span><select data-pf="tipo"><option value="">—</option><optgroup label="Audiência no júri">${opt(['protesto','reparacao','reabertura','outro'])}</optgroup><optgroup label="Comissão de regatas e organização">${opt(['revisao','pergunta'])}</optgroup></select></label>
+    <label class="fld"><span>Tipo de pedido *</span><select data-pf="tipo"><option value="">—</option><optgroup label="Audiência no júri">${opt(['protesto','reparacao','reabertura','outro'])}</optgroup><optgroup label="Comissão de regatas e organização">${opt(['revisao','pergunta'])}</optgroup><optgroup label="Declarações">${opt(['penalizacao'])}</optgroup></select></label>
     ${g==='q'?`<label class="fld"><span>A quem é dirigida *</span><select data-pf="dest"><option value="">—</option>${Object.entries(PED_DEST).map(([k,t])=>`<option value="${k}" ${f.dest===k?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
     <label class="fld"><span>Classe *</span><select data-pf="cls"><option value="">—</option>${C.map(c=>`<option value="${c.id}" ${f.cls===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
-    ${inp('race',g==='r'?'Regata * (ex.: R3)':'Regata (ex.: R3)','maxlength="20"')}${inp('sail','A sua vela *','maxlength="12" inputmode="numeric"')}
+    ${f.tipo==='reparacao'?`<label class="fld"><span>A reparação é por ação ou omissão de</span><select data-pf="contraCom"><option value="">Outro barco (ou nenhum)</option>${Object.entries(PED_DEST).map(([k,t])=>`<option value="${k}" ${f.contraCom===k?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
+    ${g==='p'?`<label class="fld"><span>Penalização que cumpriu *</span><select data-pf="pen"><option value="">—</option>${Object.entries(PED_PEN).map(([k,t])=>`<option value="${k}" ${f.pen===k?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
+    ${inp('race',g==='r'||g==='p'?'Regata * (ex.: R3)':'Regata (ex.: R3)','maxlength="20"')}${inp('sail','A sua vela *','maxlength="12" inputmode="numeric"')}
     ${inp('ld','A sua licença desportiva','maxlength="12" inputmode="numeric"')}${inp('nome','O seu nome *','maxlength="80"')}
     ${inp('resp','Treinador ou encarregado de educação *','maxlength="80"')}${inp('tel','Telefone do responsável','maxlength="30" inputmode="tel"')}
     ${inp('email','Email do responsável','maxlength="80" type="email"')}
     ${g==='r'?inp('pontos','Classificação publicada (lugar ou pontos)','maxlength="40"'):''}
+    ${g==='p'?inp('contra','Velas dos barcos envolvidos','maxlength="80" placeholder="ex.: 2805"'):''}
     ${g==='a'||!g?`${inp('contra','Velas protestadas / envolvidas','maxlength="80" placeholder="ex.: 2805, 2731"')}
     ${inp('quando','Quando (hora, perna, marca)','maxlength="200"')}${inp('onde','Onde (local no campo)','maxlength="200"')}
     ${inp('regras','Regras que acha que foram infringidas','maxlength="300" placeholder="ex.: 10, 31"')}${inp('avisou','Como avisou o protestado (grito «Protesto», bandeira…)','maxlength="200"')}`:''}
    </div>
-   ${area('desc',g==='q'?'A sua pergunta *':g==='r'?'Qual é o erro? Indique os barcos que chegaram imediatamente à sua frente e atrás *':'Descrição do incidente *',g==='q'?4:6,'maxlength="4000"')}
-   ${g!=='q'?inp('testemunhas','Testemunhas (velas ou nomes)','maxlength="300"'):''}
+   ${area('desc',g==='q'?'A sua pergunta *':g==='p'?'O que aconteceu (incidente e onde cumpriu a penalização) *':g==='r'?'Qual é o erro? Indique os barcos que chegaram imediatamente à sua frente e atrás *':'Descrição do incidente *',g==='q'?4:6,'maxlength="4000"')}
+   ${g!=='q'&&g!=='p'?inp('testemunhas','Testemunhas (velas ou nomes)','maxlength="300"'):''}
+   ${g==='a'||g==='r'||!g?`<label class="fld"><span>Fotografias (opcional, até 3: diagrama, folha, danos…)</span><input type="file" accept="image/*" multiple data-pfanexo="1"></label>${(JURI.anexos||[]).length?`<p class="note">${JURI.anexos.length} fotografia(s) pronta(s) para enviar. <button class="sm ghost" data-act="anexoslimpar">Tirar</button></p>`:''}`:''}
    <input data-pf="site" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
    <p class="note">* obrigatório. Indique telefone ou email do responsável.</p>
    ${JURI.ferr?`<div class="msg err">${esc(JURI.ferr)}</div>`:''}<div class="row"><button class="pri" data-act="pedenviar" ${JURI.sending?'disabled':''}>${JURI.sending?'A entregar…':'Entregar'}</button></div></div>`; }
-const PED_ERR={etapa:'Etapa inválida.',classe:'Escolha a classe.',tipo:'Escolha o tipo de pedido.',vela:'A vela não está inscrita nessa classe. Confirme a vela e a classe.',licenca:'A licença não corresponde a essa vela.',campos:'Faltam campos obrigatórios (nome, responsável, telefone ou email, e a descrição com pelo menos 10 caracteres).',limite:'Limite de pedidos do dia atingido. Fale com o júri no secretariado.',dest:'Escolha a quem é dirigida a pergunta.',regata:'Indique a regata.'};
-async function enviarPedido(){ const f=Object.assign({},JURI.form,{stage:V.stage}); JURI.sending=true; JURI.sent=null; JURI.ferr=null; V.msg=null; render();
+const PED_ERR={etapa:'Etapa inválida.',classe:'Escolha a classe.',tipo:'Escolha o tipo de pedido.',vela:'A vela não está inscrita nessa classe. Confirme a vela e a classe.',licenca:'A licença não corresponde a essa vela.',campos:'Faltam campos obrigatórios (nome, responsável, telefone ou email, e a descrição com pelo menos 10 caracteres).',limite:'Limite de pedidos do dia atingido. Fale com o júri no secretariado.',dest:'Escolha a quem é dirigida a pergunta.',regata:'Indique a regata.',pen:'Escolha a penalização que cumpriu.',anexos:'As fotografias são demasiado grandes ou não são imagens.'};
+async function enviarPedido(){ const f=Object.assign({},JURI.form,{stage:V.stage}); if((JURI.anexos||[]).length&&['a','r'].includes(pedGrupo(f.tipo||''))) f.anexos=JURI.anexos; JURI.sending=true; JURI.sent=null; JURI.ferr=null; V.msg=null; render();
   try{ const r=JSON.parse(await gasCall('entregarPedido',f));
-    if(r.ok){ const g=pedGrupo(f.tipo); JURI.form={}; V.pedForm=false; JURI.sent=g==='q'?`Pergunta entregue: n.º ${r.n}. A resposta aparece neste quadro se for publicada; se não, a organização contacta o responsável.`:g==='r'?`Pedido de revisão entregue: n.º ${r.n}. A comissão de regatas vai verificar; o estado aparece neste quadro.`:`Pedido entregue: n.º ${r.n}${r.fora?' (fora do prazo; o júri decide se o aceita)':''}. Guarde este número. A audiência aparece neste quadro.`; JURI.q=null; JURI.full=null; }
+    if(r.ok){ const g=pedGrupo(f.tipo); JURI.form={}; JURI.anexos=[]; V.pedForm=false; JURI.sent=g==='p'?`Declaração entregue: n.º ${r.n}. Fica registada para o júri e a comissão de regatas.`:g==='q'?`Pergunta entregue: n.º ${r.n}. A resposta aparece neste quadro se for publicada; se não, a organização contacta o responsável.`:g==='r'?`Pedido de revisão entregue: n.º ${r.n}. A comissão de regatas vai verificar; o estado aparece neste quadro.`:`Pedido entregue: n.º ${r.n}${r.fora?' (fora do prazo; o júri decide se o aceita)':''}. Guarde este número. A audiência aparece neste quadro.`; JURI.q=null; JURI.full=null; }
     else JURI.ferr=PED_ERR[r.code]||('Não foi possível entregar ('+r.code+').'); }
   catch(e){ JURI.ferr='Não foi possível entregar: '+String(e&&e.message||e); }
   finally{ JURI.sending=false; render(); } }
@@ -291,25 +299,46 @@ function secJuriGest(stFilt){
   if(JURI.full.err) return `<div class="msg err">Não foi possível ler os pedidos (${esc(JURI.full.err)}).</div>`;
   const sts=S.stages.filter(stFilt); if(!sts.length) return '<div class="empty">Não tem etapas atribuídas.</div>';
   if(!sts.some(s=>s.id===V.stage)) V.stage=sts[0].id;
-  const st=juriStage(V.stage), ORD={a:0,r:1,q:2}, list=JURI.full.pedidos.filter(p=>p.stage===st.id).sort((a,b)=>ORD[pedGrupo(a.tipo)]-ORD[pedGrupo(b.tipo)]||a.n-b.n);
-  let gAnt=''; const cards=list.map(p=>{ const g=pedGrupo(p.tipo), h=g!==gAnt?`<h3 style="margin:18px 0 6px">${g==='a'?'Audiências (júri)':g==='r'?'Revisões da classificação (comissão de regatas)':'Perguntas aos oficiais'}</h3>`:''; gAnt=g; return h+cardPedido(p); }).join('');
+  const st=juriStage(V.stage), ORD={a:0,r:1,q:2,p:3}, list=JURI.full.pedidos.filter(p=>p.stage===st.id).sort((a,b)=>ORD[pedGrupo(a.tipo)]-ORD[pedGrupo(b.tipo)]||a.n-b.n);
+  let gAnt=''; const cards=list.map(p=>{ const g=pedGrupo(p.tipo), h=g!==gAnt?`<h3 style="margin:18px 0 6px">${{a:'Audiências (júri)',r:'Revisões da classificação (comissão de regatas)',q:'Perguntas aos oficiais',p:'Declarações de penalização'}[g]}</h3>`:''; gAnt=g; return h+cardPedido(p); }).join('');
   const pp=(JURI.full.prazos||{})[st.id]||{}, podePrazo=isAdmin()||isJuizDe(st)||(V.role==='club'&&st.club===V.club);
   return `<div class="tabs" role="group" aria-label="Etapa">${sts.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===st.id}">${esc(s.name)}</button>`).join('')}</div>
    <div class="card"><h2>Prazo para pedidos · ${esc(st.name)}</h2>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem prazo marcado.</p>'}
     ${podePrazo?`<div class="row"><input type="date" id="przDia" value="${hojeISO()}"><input type="time" id="przHora"><button class="sm" data-act="przsave">Gravar prazo</button><span class="mute">Hora vazia apaga o prazo desse dia.</span></div>`:''}</div>
+   ${podePedirOficial(st)?formOficial(st):''}
    ${list.length?cards:'<div class="empty">Sem pedidos nesta etapa.</div>'}
    <div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>`; }
+const anexosHtml=p=>(p.anexos||[]).length?`<p class="note">Anexos: ${p.anexos.map(x=>`<button class="sm ghost" data-act="docopen" data-id="${esc(x.id)}">📎 ${esc(x.name)}</button>`).join(' ')}</p>`:'';
+/* Pedidos feitos pelos oficiais: protesto/reparação pela CR, júri ou comissão técnica; reabertura pelo júri */
+const PED_POR={cr:'Comissão de regatas',juri:'Júri (comissão de protestos)',ct:'Comissão técnica'};
+function podePedirOficial(st){ return isAdmin()||!!(CAP.nom||{})[st.id]||(V.role==='club'&&st.club===V.club); }
+function formOficial(st){ const f=JURI.of||{}, v=k=>esc(f[k]||'');
+  if(!V.pedOf) return `<div class="row" style="margin:8px 0"><button class="sm" data-act="pedof">+ Pedido da comissão (protesto, reparação ou reabertura)</button></div>`;
+  const inp=(k,lab,extra='')=>`<label class="fld"><span>${lab}</span><input data-po="${k}" value="${v(k)}" ${extra}></label>`;
+  return `<div class="card"><h3>Pedido da comissão · ${esc(st.name)}</h3><div class="grid2">
+   <label class="fld"><span>Feito por *</span><select data-po="por"><option value="">—</option>${Object.entries(PED_POR).map(([k,t])=>`<option value="${k}" ${f.por===k?'selected':''}>${t}</option>`).join('')}</select></label>
+   <label class="fld"><span>Tipo *</span><select data-po="tipo"><option value="">—</option>${['protesto','reparacao','reabertura'].map(k=>`<option value="${k}" ${f.tipo===k?'selected':''}>${PED_TIPO[k]}</option>`).join('')}</select></label>
+   <label class="fld"><span>Classe *</span><select data-po="cls"><option value="">—</option>${S.classes.map(c=>`<option value="${c.id}" ${f.cls===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
+   ${inp('race','Regata (ex.: R3)','maxlength="20"')}${inp('contra','Velas protestadas / a considerar','maxlength="80" placeholder="ex.: 2805, 2731"')}${inp('regras','Regras','maxlength="300"')}${inp('quando','Quando / onde','maxlength="200"')}</div>
+   <label class="fld"><span>Descrição *</span><textarea data-po="desc" rows="4" maxlength="4000">${v('desc')}</textarea></label>
+   ${JURI.oferr?`<div class="msg err">${esc(JURI.oferr)}</div>`:''}<div class="row"><button class="pri" data-act="pedofenviar">Registar pedido</button><button class="ghost" data-act="pedof">Cancelar</button></div></div>`; }
+async function enviarOficial(){ const f=Object.assign({},JURI.of||{},{stage:V.stage}); JURI.oferr=null;
+  try{ const r=JSON.parse(await gasCall('pedidoOficial',CAP.code||'',f));
+    if(r.ok){ JURI.of={}; V.pedOf=false; JURI.full=null; JURI.q=null; V.msg=['ok',`Pedido registado: n.º ${r.n}.`]; }
+    else JURI.oferr=r.code==='denied'?'Sem permissão para registar pedidos desta comissão nesta etapa.':r.code==='campos'?'Preencha «Feito por», tipo, classe e a descrição (pelo menos 10 caracteres).':'Não foi possível registar ('+r.code+').'; }
+  catch(e){ JURI.oferr='Não foi possível registar: '+String(e&&e.message||e); } render(); }
 function cardPedidoCR(p){ const ed=p.podeDecidir, g=pedGrupo(p.tipo), c=p.contacto, v=k=>esc(pedVal(p,k));
   const sim=k=>`<select data-ped="${p.id}" data-f="${k}"><option value="">Não</option><option value="1" ${pedVal(p,k)?'selected':''}>Sim</option></select>`;
-  return `<div class="card pedcard"><h3>${pedNum(p)} · ${esc(PED_TIPO[p.tipo]||p.tipo)}${g==='q'?' · para '+esc(PED_DEST[p.dest]||p.dest||''):''} · ${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</h3>
+  return `<div class="card pedcard"><h3>${pedNum(p)} · ${esc(PED_TIPO[p.tipo]||p.tipo)}${g==='q'?' · para '+esc(PED_DEST[p.dest]||p.dest||''):''}${g==='p'?' · '+esc(PED_PEN[p.pen]||''):''} · ${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</h3>
    <p class="note">${esc(p.de.sail)} ${esc(p.de.name)} (${esc(p.de.club)}) · entregue ${esc(fmtDia(p.at))} ${esc(String(p.at).slice(11,16))} · <b>${esc(PED_EST[p.estado]||p.estado)}</b></p>
    <p style="white-space:pre-wrap">${esc(p.desc)}</p>
-   ${g==='r'?`<p class="note">Classificação publicada: ${esc(p.pontos||'—')} · Testemunhas: ${esc(p.testemunhas||'—')}</p>`:''}
+   ${g==='r'?`<p class="note">Classificação publicada: ${esc(p.pontos||'—')} · Testemunhas: ${esc(p.testemunhas||'—')}</p>`:''}${g==='p'&&p.contra.length?`<p class="note">Barcos envolvidos: ${p.contra.map(x=>esc(x.sail)).join(', ')}</p>`:''}${anexosHtml(p)}
    ${c?`<p class="note">Responsável: ${esc(c.resp)} · ${esc(c.tel||'')} ${esc(c.email||'')} · Atleta: ${esc(c.nome)}</p>`:''}
    ${!ed&&p.resposta?`<p style="white-space:pre-wrap"><b>Resposta:</b> ${esc(p.resposta)}</p>`:''}
    ${ed?`<div class="grid2"><label class="fld"><span>Estado</span><select data-ped="${p.id}" data-f="estado">${PED_EST_GRUPO[g].map(k=>`<option value="${k}" ${pedVal(p,'estado')===k?'selected':''}>${PED_EST[k]}</option>`).join('')}</select></label>
-     <label class="fld"><span>${g==='q'?'Publicar a pergunta e a resposta no quadro':'Mostrar a resposta no quadro'}</span>${sim('publicar')}</label></div>
+     ${g!=='p'?`<label class="fld"><span>${g==='q'?'Publicar a pergunta e a resposta no quadro':'Mostrar a resposta no quadro'}</span>${sim('publicar')}</label>`:''}</div>
      <label class="fld"><span>Resposta</span><textarea data-ped="${p.id}" data-f="resposta" rows="3" maxlength="4000">${v('resposta')}</textarea></label>
+     ${g==='p'&&p.pen==='ret'?'<p class="note">Desistência: marque RET na regata (Chegadas → etapa → classe → «Editar»).</p>':''}
      ${g==='r'?'<p class="note">Para corrigir: Chegadas → etapa → classe → «Editar» na regata. Depois marque aqui «Classificação corrigida» (ou «Sem alteração») e escreva a resposta.</p>':''}
      <div class="row"><button class="pri" data-act="pedsave" data-id="${p.id}">Gravar</button></div>`:''}</div>`; }
 function cardPedido(p){ if(pedGrupo(p.tipo)!=='a') return cardPedidoCR(p); const ed=p.podeDecidir, v=k=>esc(pedVal(p,k)), r=JURI.rasc?.['ped:'+p.id];
@@ -317,10 +346,10 @@ function cardPedido(p){ if(pedGrupo(p.tipo)!=='a') return cardPedidoCR(p); const
   const area=(k,lab)=>`<label class="fld"><span>${lab}</span><textarea data-ped="${p.id}" data-f="${k}" rows="4" maxlength="4000">${v(k)}</textarea></label>`;
   const c=p.contacto;
   return `<div class="card pedcard"><h3>${pedNum(p)} · ${esc(PED_TIPO[p.tipo]||p.tipo)} · ${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''} ${p.fora?'<span class="badge">fora de prazo</span>':''}</h3>
-   <p class="note">${esc(p.de.sail)} ${esc(p.de.name)} (${esc(p.de.club)})${p.contra.length?' × '+p.contra.map(x=>esc(x.sail)+(x.club?' ('+esc(x.club)+')':'')).join(', '):''} · entregue ${esc(fmtDia(p.at))} ${esc(String(p.at).slice(11,16))} · <b>${esc(PED_EST[p.estado]||p.estado)}</b>${p.aud?.hora?' · audiência '+audTxt(p.aud):''}</p>
+   <p class="note">${p.por?`<b>${esc(p.de.name)}</b>`:`${esc(p.de.sail)} ${esc(p.de.name)} (${esc(p.de.club)})`}${p.contra.length?' × '+p.contra.map(x=>esc(x.sail)+(x.club?' ('+esc(x.club)+')':'')).join(', '):''}${p.contraCom?' × <b>'+esc(PED_DEST[p.contraCom]||p.contraCom)+'</b>':''} · entregue ${esc(fmtDia(p.at))} ${esc(String(p.at).slice(11,16))} · <b>${esc(PED_EST[p.estado]||p.estado)}</b>${p.aud?.hora?' · audiência '+audTxt(p.aud):''}</p>
    <details><summary>Pedido</summary><p style="white-space:pre-wrap">${esc(p.desc)}</p>
     <p class="note">Quando: ${esc(p.quando||'—')} · Onde: ${esc(p.onde||'—')} · Regras: ${esc(p.regras||'—')} · Aviso: ${esc(p.avisou||'—')} · Testemunhas: ${esc(p.testemunhas||'—')}</p>
-    ${c?`<p class="note">Responsável: ${esc(c.resp)} · ${esc(c.tel||'')} ${esc(c.email||'')} · Atleta: ${esc(c.nome)}</p>`:''}</details>
+    ${c?`<p class="note">Responsável: ${esc(c.resp)} · ${esc(c.tel||'')} ${esc(c.email||'')} · Atleta: ${esc(c.nome)}</p>`:''}${anexosHtml(p)}</details>
    ${!ed&&p.dec&&p.estado==='decidido'?`<details><summary>Decisão</summary><p><b>${esc(p.dec.curta)}</b> ${esc(p.dec.velas||'')} ${esc(p.dec.regatas||'')}</p><p style="white-space:pre-wrap">${esc(p.dec.factos||'')}\n\n${esc(p.dec.conclusoes||'')}\n\n${esc(p.dec.texto||'')}</p></details>`:''}
    ${ed?`${r&&!JURI.use[p.id]&&!JURI.edit[p.id]?`<div class="msg warn">Tem um rascunho de ${esc(r.at)}. <button class="sm" data-act="rascusar" data-id="${p.id}">Recuperar</button> <button class="sm ghost" data-act="rascdel" data-id="${p.id}">Descartar</button></div>`:''}
     <details ${JURI.edit[p.id]||JURI.use[p.id]?'open':''}><summary>Audiência e decisão</summary><div class="grid2">
@@ -374,6 +403,7 @@ async function prazoGravar(){ const dia=($('#przDia')||{}).value||'', hora=($('#
   catch(e){ V.msg=['err','Prazo não gravado: '+String(e&&e.message||e)]; } render(); }
 document.addEventListener('input', ev=>{ const t=ev.target;
   if(t.dataset&&t.dataset.pf){ JURI.form[t.dataset.pf]=t.value; if(t.dataset.pf==='tipo') render(); return; }
+  if(t.dataset&&t.dataset.po){ JURI.of=JURI.of||{}; JURI.of[t.dataset.po]=t.value; return; }
   if(t.dataset&&t.dataset.ped){ const id=t.dataset.ped; (JURI.edit[id]=JURI.edit[id]||{})[t.dataset.f]=t.value; rascAgendar(id); } });
 function viewInicio(){
   const last=(S.log||[]).slice(-6).reverse();
@@ -1199,6 +1229,9 @@ document.addEventListener('click', async ev=>{
   if(a==='gassair'){ if(V.editor?.lines?.length||draftPendente()||DIRTY){ avisoSair(); return; } await terminarSessao(); return; }
   if(a==='sairrasc'){ closeDlg(); guardarRascunho(); await terminarSessao(); return; }
   if(a==='pedform'){ V.pedForm=!V.pedForm; JURI.sent=null; JURI.ferr=null; render(); return; }
+  if(a==='pedof'){ V.pedOf=!V.pedOf; JURI.oferr=null; render(); return; }
+  if(a==='pedofenviar'){ await enviarOficial(); return; }
+  if(a==='anexoslimpar'){ JURI.anexos=[]; render(); return; }
   if(a==='quadroreload'){ JURI.q=null; render(); return; }
   if(a==='pedenviar'){ await enviarPedido(); return; }
   if(a==='pedreload'){ await rascFlushAll(); JURI.full=null; render(); return; }
@@ -1344,3 +1377,9 @@ if(window.GAS){ CAP.gas=true;
   }catch(e){ console.log('capabilities', e); }
 })();
 }
+
+/* Fotografias anexas ao pedido (público): reduzidas a 1600 px antes de enviar; até 3 */
+document.addEventListener('change', async ev=>{ const t=ev.target; if(!t.dataset||!t.dataset.pfanexo) return;
+  const fs=[...(t.files||[])].filter(x=>/^image\//.test(x.type)).slice(0,3-(JURI.anexos||[]).length); JURI.anexos=JURI.anexos||[];
+  for(const x of fs){ try{ const r=await fotoB64(x); JURI.anexos.push({b64:r.b64,mime:r.mime,name:(x.name||'foto').replace(/\.[^.]+$/,'')+'.jpg'}); }catch(e){} }
+  render(); });
