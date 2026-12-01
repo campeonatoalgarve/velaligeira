@@ -131,7 +131,7 @@ a.btnlink:hover{filter:brightness(1.08)}
 <div id="root"><div class="loading">A carregar o Campeonato do Algarve…</div></div>
 <script>
 window.GAS = { modo: 'publico', api: 'https://script.google.com/macros/s/AKfycbzvX3U4sCaQrNhnQx5_oWqD-aSc7asEa3oZ8SXG_VVMo3feyjeriha7wPIUAaNEcgS_wg/exec',
-  cdn: '' /* endereço do Worker do Cloudflare (leituras públicas rápidas); vazio = lê direto do Google */ };
+  cdn: 'https://dados.campeonato-algarve.workers.dev/' /* Worker «dados» no Cloudflare (conta campeonato.algarve): leituras públicas rápidas; vazio = lê direto do Google */ };
 (function () {
   function erro(msg) { document.getElementById('root').innerHTML = '<div class="loading">' + msg + '</div>'; }
   /* app.js começa a descarregar já, em paralelo com os dados */
