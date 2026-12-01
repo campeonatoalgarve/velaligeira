@@ -29,20 +29,26 @@ function pedirGoogle(api) {
   });
 }
 
-async function obter(api, ctx) {
-  const m = memoria.get(api), agora = Date.now();
-  if (m && agora - m.t < TTL[api] * 1000) return { corpo: m.corpo, estado: 'HIT' };
-  // Cache do Cloudflare (só funciona se o Worker estiver num domínio próprio; em workers.dev é ignorada)
-  const chave = new Request('https://cache.arvs/' + api);
-  try { const c = await caches.default.match(chave); if (c) { const corpo = await c.text(); memoria.set(api, { t: agora, corpo }); return { corpo, estado: 'HIT-CF' }; } } catch (e) {}
+function refrescar(api, ctx) {
   if (!emCurso.has(api)) {
     emCurso.set(api, pedirGoogle(api).then((corpo) => {
       memoria.set(api, { t: Date.now(), corpo });
-      try { ctx.waitUntil(caches.default.put(chave, new Response(corpo, { headers: { 'Cache-Control': 'public, max-age=' + TTL[api] } }))); } catch (e) {}
+      try { ctx.waitUntil(caches.default.put(new Request('https://cache.arvs/' + api), new Response(corpo, { headers: { 'Cache-Control': 'public, max-age=' + TTL[api] } }))); } catch (e) {}
       return corpo;
     }).finally(() => emCurso.delete(api)));
   }
-  try { return { corpo: await emCurso.get(api), estado: 'MISS' }; }
+  return emCurso.get(api);
+}
+
+async function obter(api, ctx) {
+  const m = memoria.get(api), agora = Date.now();
+  if (m && agora - m.t < TTL[api] * 1000) return { corpo: m.corpo, estado: 'HIT' };
+  // Cópia com menos de 2 min (ou do histórico): responde já com ela e atualiza em segundo plano.
+  if (m && agora - m.t < Math.max(120, TTL[api]) * 1000) { ctx.waitUntil(refrescar(api, ctx).catch(() => {})); return { corpo: m.corpo, estado: 'STALE-OK' }; }
+  // Cache do Cloudflare (só funciona se o Worker estiver num domínio próprio; em workers.dev é ignorada)
+  const chave = new Request('https://cache.arvs/' + api);
+  try { const c = await caches.default.match(chave); if (c) { const corpo = await c.text(); memoria.set(api, { t: agora, corpo }); return { corpo, estado: 'HIT-CF' }; } } catch (e) {}
+  try { return { corpo: await refrescar(api, ctx), estado: 'MISS' }; }
   catch (e) { if (m) return { corpo: m.corpo, estado: 'STALE' }; throw e; }   // o Google falhou: serve a última cópia
 }
 
