@@ -7,7 +7,10 @@ const HIST={p:null, err:false};
 function pedirAPI(api,fresco){ return window.pedirGAS ? pedirGAS(api,undefined,fresco) : fetch(GAS.api+'?api='+api,{credentials:'omit',cache:'no-store'}).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); }); }
 function loadHistorico(){
   if(S.history||!window.GAS||!GAS.api) return Promise.resolve();
-  if(!HIST.p) HIST.p=pedirAPI('historico').then(t=>{ S.history=JSON.parse(t); HIST.err=false; }).catch(e=>{ HIST.p=null; HIST.err=true; throw e; });
+  // Épocas antigas (2011/12, 2013/14, 2014/15), tiradas dos PDF da ARVS: ficam em historico-antigo.json, ao lado da página.
+  const antigo=fetch('historico-antigo.json',{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[]);
+  if(!HIST.p) HIST.p=Promise.all([pedirAPI('historico'),antigo]).then(([t,A])=>{ const H=JSON.parse(t), tem=new Set(H.map(h=>h.season));
+    S.history=H.concat((A||[]).filter(h=>!tem.has(h.season))).sort((a,b)=>b.season.localeCompare(a.season)); HIST.err=false; }).catch(e=>{ HIST.p=null; HIST.err=true; throw e; });
   return HIST.p; }
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
