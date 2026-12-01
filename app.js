@@ -590,8 +590,9 @@ async function blwTexto(clsId,stId,par){
   // lugares de chegada (como o motor: por ordem, empates com a mesma posição; SCP/ZFP contam o lugar)
   const ids=new Set(T.rows.map(r=>r.id)), chegada=T.races.map(r=>{ const m={}; let place=0; const fin=(r.results||[]).filter(x=>ids.has(x.e)&&(!x.code||x.code==='SCP'||x.code==='ZFP'));
     fin.forEach((x,i)=>{ if(!(x.tie&&i)) place=i+1; if(!(x.e in m)) m[x.e]=place; }); return m; });
-  const scp=T.races.map(r=>{ const m={}; (r.results||[]).forEach(x=>{ if(x.code==='SCP') m[x.e]=scpPct(x); }); return m; });
-  const pcts=new Set();
+  // SCP/ZFP: passam como penalização fixa em lugares (código SCP5 = +5 lugares), já calculada pela página com os barcos da etapa;
+  // no ranking o Sailwave usaria os atletas de todas as etapas e daria outro número.
+  const pens=new Set();
   const comps=[], res=[];
   T.rows.forEach((t,i)=>{ const e=ent(t.id), cid=String(i+1), cats=entCats(clsId,e,yr);
     comps.push(swl('comptotal',swn(t.total),cid), swl('compnett',swn(t.nett),cid), swl('comprank',t.rank,cid), swl('compsailno',sailAt(e,stId),cid));
@@ -599,7 +600,7 @@ async function blwTexto(clsId,stId,par){
     comps.push(swl('compclub',e.club,cid)); if(cats.length) comps.push(swl('compdivision',cats.join(' / '),cid));
     comps.push(swl('compexclude','0',cid), swl('compalias','0',cid), swl('compmedicalflag','0',cid), swl('comphelmname',e.name,cid), swl('comphigh','0',cid));
     T.races.forEach((r,k)=>{ const rid=String(k+1), p=t.pts[k], cd=t.codes[k]||'', rp=T.rows.filter(o=>o.pts[k]<p-1e-9).length+1, ch=chegada[k][t.id];
-      let code=cd; if(cd==='SCP'){ const pc=scp[k][t.id]; if(pc&&pc!==20){ code='SCP'+pc; pcts.add(pc); } }
+      let code=cd; if((cd==='SCP'||cd==='ZFP')&&ch){ const pen=Math.max(0,Math.round(p-ch)); code=cd+pen; pens.add(code); }
       if(code) res.push(swl('rcod',code,cid,rid));
       res.push(swl('rpts',swn(p),cid,rid), swl('rpos',rp,cid,rid), swl('rdisc',t.disc[k]?'1':'0',cid,rid));
       if(ch&&(!cd||cd==='SCP'||cd==='ZFP')) res.push(swl('rrecpos',ch,cid,rid));
@@ -608,7 +609,8 @@ async function blwTexto(clsId,stId,par){
   const subs={serevent:ev, servenue:c.name, sertitle:tit, scrdiscardlist:(stId?S.rules.etapa:S.rules.ranking).join(',')};
   const head=[]; (await swModelo()).split(/\r?\n/).forEach(l=>{ if(!l.trim()) return; const m=l.match(/^"([^"]*)","([^"]*)","([^"]*)","([^"]*)"$/);
     if(m&&m[1] in subs) head.push(swl(m[1],subs[m[1]],m[3],m[4])); else head.push(l);
-    if(m&&m[1]==='scrcode'&&/^SCP\|/.test(m[2])) [...pcts].sort((a,b)=>a-b).forEach(pc=>head.push(swl('scrcode',m[2].replace(/^SCP\|[^|]*\|[^|]*\|/,`SCP${pc}|Percentage penalty|${pc}|`).replace(/\|[^|]*$/,`|Scoring penalty ${pc}% under rule 44.3`),m[3],m[4]))); });
+    if(m&&m[1]==='scrcode'&&/^DPI1\|/.test(m[2])) [...pens].sort().forEach(cd=>{ const n=cd.replace(/^\D+/,''), z=/^ZFP/.test(cd);
+      head.push(swl('scrcode',m[2].replace(/^DPI1\|[^|]*\|[^|]*\|/,`${cd}|Fixed penalty|${n}|`).replace(/\|[^|]*$/,`|${z?'20% penalty under rule 30.2':'Scoring penalty under rule 44.3'} (+${n} lugares)`),m[3],m[4])); }); });
   const nome=(stId?`Etapa ${si} ${st.name} ${c.name}`:`${par?'Ranking PAR':'Ranking'} ${S.season} ${c.name}`).replace(/[\\/:*?"<>|]+/g,'-')+'.blw';
   return {nome, txt:[...head,...comps,...races,...res].join('\r\n')+'\r\n'}; }
 async function exportBlw(clsId,stId,par){
