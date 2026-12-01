@@ -303,21 +303,26 @@ function cardPedido(p){ const ed=p.podeDecidir, v=k=>esc(pedVal(p,k)), r=JURI.ra
      <div class="row"><button class="pri" data-act="pedsave" data-id="${p.id}">Gravar</button></div></details>`:''}</div>`; }
 const APL_COD={DSQ:'DSQ · desclassificado',DNE:'DNE · desclassificado (não descartável)',DGM:'DGM · desclassificado por má conduta',SCP:'SCP · penalização em % (por defeito 20%)',ZFP:'ZFP · penalização 20%',RDG:'RDG · reparação (pontos fixos)',RDGa:'RDGa · reparação (média de todas as regatas)',RDGb:'RDGb · reparação (média das regatas anteriores)','':'Repor (tirar código)'};
 function aplLista(p){ const v=pedVal(p,'dec.aplicar'); return Array.isArray(v)?v:[]; }
-function aplEditor(p){ const L=aplLista(p), rs=S.races.filter(r=>r.stage===p.stage&&r.cls===p.cls).sort((a,b)=>a.n-b.n), ents=(S.entries[p.cls]||[]).slice().sort(bySailClub);
-  const row=(x,i)=>`<div class="row" style="margin:4px 0">
-    <select data-apl="${p.id}" data-i="${i}" data-k="race" aria-label="Regata"><option value="">Regata</option>${rs.map(r=>`<option value="${r.id}" ${x.race===r.id?'selected':''}>R${r.n}</option>`).join('')}</select>
+function aplEditor(p){ const L=aplLista(p), fam=familia(p.cls), mix=fam.length>1;
+  // frotas misturadas (ex.: Optimist Infantil/Juvenil): mostra as regatas e os atletas das classes da mesma frota
+  const rs=S.races.filter(r=>r.stage===p.stage&&fam.includes(r.cls)).sort((a,b)=>a.n-b.n||fam.indexOf(a.cls)-fam.indexOf(b.cls));
+  const rLab=r=>`R${r.n}${mix?' · '+esc(cls(r.cls)?.name||r.cls):''}`;
+  const entsDe=x=>{ const rc=x.race&&(S.races.find(r=>r.id===x.race)||{}).cls; return (rc?[rc]:fam).flatMap(c=>S.entries[c]||[]).slice().sort(bySailClub); };
+  const row=(x,i)=>{ const ents=entsDe(x); return `<div class="row" style="margin:4px 0">
+    <select data-apl="${p.id}" data-i="${i}" data-k="race" aria-label="Regata"><option value="">Regata</option>${rs.map(r=>`<option value="${r.id}" ${x.race===r.id?'selected':''}>${rLab(r)}</option>`).join('')}</select>
     <select data-apl="${p.id}" data-i="${i}" data-k="e" aria-label="Atleta"><option value="">Atleta</option>${ents.map(e=>`<option value="${e.id}" ${x.e===e.id?'selected':''}>${esc(e.sail)} ${esc(e.name)}</option>`).join('')}</select>
     <select data-apl="${p.id}" data-i="${i}" data-k="code" aria-label="Código">${Object.entries(APL_COD).map(([k,t])=>`<option value="${k}" ${(x.code??'DSQ')===k?'selected':''}>${t}</option>`).join('')}</select>
     ${x.code==='RDG'?`<input class="small" data-apl="${p.id}" data-i="${i}" data-k="pts" value="${esc(x.pts||'')}" inputmode="decimal" placeholder="pontos">`:''}
     ${x.code==='SCP'?`<input class="small" style="width:4.5em" data-apl="${p.id}" data-i="${i}" data-k="pct" value="${esc(x.pct||20)}" inputmode="decimal" aria-label="Penalização em %"> %`:''}
-    <button class="sm ghost" data-act="apldel" data-id="${p.id}" data-i="${i}">Tirar</button></div>`;
+    <button class="sm ghost" data-act="apldel" data-id="${p.id}" data-i="${i}">Tirar</button></div>`; };
   const ap=(p.aplicado||[]).length;
   return `<div class="card" style="margin:10px 0;background:var(--soft)"><h3 style="margin-top:0">Alterar as classificações</h3>
-   <p class="note">Aplica-se quando o estado é «Decidido» e carrega em «Gravar». Se mudar a decisão, a alteração anterior é desfeita. ${rs.length?'':'Ainda não há regatas desta classe nesta etapa.'}</p>
+   <p class="note">Aplica-se quando o estado é «Decidido» e carrega em «Gravar». Se mudar a decisão, a alteração anterior é desfeita. ${mix?'Frota misturada: pode escolher regatas e atletas de '+fam.map(c=>esc(cls(c)?.name||c)).join(' e ')+'. ':''}${rs.length?'':'Ainda não há regatas desta classe nesta etapa.'}</p>
    ${L.map(row).join('')}<button class="sm" data-act="apladd" data-id="${p.id}">+ Acrescentar linha</button>
    ${ap?`<p class="note" style="margin-top:8px">Já aplicado às classificações: ${ap} linha(s).</p>`:''}</div>`; }
 function aplSet(id,fn){ const p=JURI.full.pedidos.find(x=>x.id===id); const L=aplLista(p).map(x=>Object.assign({},x)); fn(L); (JURI.edit[id]=JURI.edit[id]||{})['dec.aplicar']=L; rascAgendar(id); }
-document.addEventListener('change', ev=>{ const t=ev.target; if(!t.dataset||!t.dataset.apl) return; aplSet(t.dataset.apl,L=>{ const x=L[+t.dataset.i]; if(x) x[t.dataset.k]=t.value; }); if(t.dataset.k==='code') render(); });
+document.addEventListener('change', ev=>{ const t=ev.target; if(!t.dataset||!t.dataset.apl) return; aplSet(t.dataset.apl,L=>{ const x=L[+t.dataset.i]; if(!x) return; x[t.dataset.k]=t.value;
+  if(t.dataset.k==='race'&&x.e){ const rc=(S.races.find(r=>r.id===x.race)||{}).cls; if(rc&&!(S.entries[rc]||[]).some(e=>e.id===x.e)) x.e=''; } }); if(t.dataset.k==='code'||t.dataset.k==='race') render(); });
 function pedCampos(id){ const e=Object.assign({},(JURI.use[id]&&JURI.rasc?.['ped:'+id]?.dados)||{},JURI.edit[id]||{}), p=JURI.full.pedidos.find(x=>x.id===id), g=k=>k in e?e[k]:pedVal(p,k);
   const ap=g('dec.aplicar'); return {aplicar:Array.isArray(ap)?ap:[],aud:{dia:g('aud.dia'),hora:g('aud.hora'),local:g('aud.local')},estado:g('estado'),dec:{curta:g('dec.curta'),velas:g('dec.velas'),regatas:g('dec.regatas'),juri:g('dec.juri'),factos:g('dec.factos'),conclusoes:g('dec.conclusoes'),texto:g('dec.texto')}}; }
 function rascAgendar(id){ clearTimeout(JURI.timers[id]); JURI.timers[id]=setTimeout(()=>rascGravar(id),4000); }
