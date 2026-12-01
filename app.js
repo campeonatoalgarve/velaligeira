@@ -332,7 +332,7 @@ async function rascFlushAll(){ await Promise.all(Object.keys(JURI.timers).map(id
 async function pedGravar(id){ V.msg=['warn','A gravar…']; render();
   try{ const r=JSON.parse(await gasCall('gravarPedido',CAP.code||'',id,pedCampos(id)));
     if(r.ok){ clearTimeout(JURI.timers[id]); delete JURI.timers[id]; delete JURI.edit[id]; delete JURI.use[id]; try{ await gasCall('rascunho',CAP.code,'ped:'+id,null); }catch(e){} if(JURI.rasc) delete JURI.rasc['ped:'+id];
-      const i=JURI.full.pedidos.findIndex(x=>x.id===id); JURI.full.pedidos[i]=Object.assign(r.pedido,{podeDecidir:true}); JURI.q=null; V.msg=['ok','Pedido gravado. O quadro público mostra a audiência e a decisão curta.'+(r.aplicado?' Classificações alteradas: '+r.aplicado:'')]; if(r.aplicado) await recarregarEstado(); }
+      const i=JURI.full.pedidos.findIndex(x=>x.id===id); JURI.full.pedidos[i]=Object.assign(r.pedido,{podeDecidir:true}); JURI.q=null; V.msg=['ok','Pedido gravado. O quadro público mostra a audiência e a decisão curta.'+(r.aviso?' Aviso publicado no Quadro de avisos: «'+r.aviso+'».':'')+(r.aplicado?' Classificações alteradas: '+r.aplicado:'')]; if(r.aplicado||r.aviso) await recarregarEstado(); }
     else V.msg=['err',r.code==='denied'?'Sem permissão para decidir este pedido (só PCP/MCP da etapa e ARVS).':'Não foi possível gravar ('+r.code+').']; }
   catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; } render(); }
 async function recarregarEstado(){ try{ const t=await pedirAPI('publico'); const N=JSON.parse(t), H=S.history; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,N); if(H&&!N.history) S.history=H; }catch(e){} }
