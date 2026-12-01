@@ -250,8 +250,15 @@ function prazosTxt(prz,stId){ const L=prazosHoje(prz,stId); if(!L.length) return
   return `<p class="note"><b>Prazo para pedidos ao júri hoje:</b> ${L.map(x=>`${esc(x.txt)} até às <b>${esc(x.h)}</b>`).join(' · ')}. <span class="mute">(Hora de chegada do último barco da última regata do dia + ${PRAZO_MIN} min.)</span></p>`; }
 function audTxt(a){ return a&&(a.hora||a.dia)?`${esc(fmtDia(a.dia))} ${esc(a.hora||'')}${a.local?' · '+esc(a.local):''}`:'a marcar'; }
 
+/* Separador «Pedidos»: só o prazo e o formulário */
+function cardPedidosEtapa(st){
+  if(!CAP.gas) return '<div class="empty">Os pedidos ao júri e à organização estão disponíveis na página publicada.</div>';
+  if(!JURI.q){ loadQuadro(); }
+  return `<div class="card"><h2>Pedidos aos oficiais · ${esc(st.name)}</h2>${JURI.q?prazosTxt(JURI.q.prazos,st.id):''}
+   <p class="note">Protestos, pedidos de reparação ou de reabertura, revisão da classificação, declaração de penalização e perguntas ao júri, à comissão de regatas, à comissão técnica ou à organização. O estado de cada pedido aparece no separador «Quadro oficial».</p>
+   ${JURI.sent?`<div class="msg ok" style="margin-top:12px">${esc(JURI.sent)}</div>`:''}${formPedido(st)}</div>`; }
 /* Quadro público (separador Etapas) */
-function cardJuriPublico(st){
+function cardJuriPublico(st,modo){
   if(!CAP.gas) return '';
   const tit=`Júri e comissão de regatas · ${esc(st.name)}`;
   if(!JURI.q){ loadQuadro(); return `<div class="card"><h2>${tit}</h2><p class="mute">A carregar…</p></div>`; }
@@ -266,8 +273,8 @@ function cardJuriPublico(st){
    ${R.length?`<h3 style="margin-top:14px">Revisões da classificação</h3><div class="scroll"><table><thead><tr><th>N.º</th><th>Classe · regata</th><th>Vela</th><th>Estado</th><th>Resposta</th></tr></thead><tbody>${rRows}</tbody></table></div>`:''}
    ${P.length?`<h3 style="margin-top:14px">Penalizações declaradas</h3><div class="scroll"><table><thead><tr><th>N.º</th><th>Classe · regata</th><th>Vela</th><th>Penalização</th><th>Envolvidos</th></tr></thead><tbody>${P.map(p=>`<tr><td>${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de)}</td><td>${esc(PED_PEN[p.pen]||'')}</td><td>${esc(p.contra.join(', '))}</td></tr>`).join('')}</tbody></table></div>`:''}
    ${Q.length?`<h3 style="margin-top:14px">Perguntas e respostas</h3>${Q.map(p=>`<div class="qa"><p><b>Pergunta n.º ${p.n}</b> · para ${esc(PED_DEST[p.dest]||'')}${p.cls?' · '+esc(cls(p.cls)?.name||p.cls):''}</p><p style="white-space:pre-wrap">${esc(p.pergunta||'')}</p><p style="white-space:pre-wrap"><b>Resposta:</b> ${esc(p.resposta||'')}</p></div>`).join('')}`:''}
-   <div class="row" style="margin-top:12px"><button class="${V.pedForm?'ghost':'pri'}" data-act="pedform">${V.pedForm?'Fechar formulário':'Entregar pedido ou pergunta'}</button><button class="ghost sm" data-act="quadroreload">Atualizar</button></div>
-   ${V.pedForm?formPedido(st):''}${JURI.sent?`<div class="msg ok" style="margin-top:12px">${esc(JURI.sent)}</div>`:''}</div>`;
+   ${modo==='quadro'?`<div class="row" style="margin-top:12px"><button class="ghost sm" data-act="quadroreload">Atualizar</button><button class="sm" data-etab="pedidos">Entregar pedido ou pergunta →</button></div></div>`:`<div class="row" style="margin-top:12px"><button class="${V.pedForm?'ghost':'pri'}" data-act="pedform">${V.pedForm?'Fechar formulário':'Entregar pedido ou pergunta'}</button><button class="ghost sm" data-act="quadroreload">Atualizar</button></div>
+   ${V.pedForm?formPedido(st):''}${JURI.sent?`<div class="msg ok" style="margin-top:12px">${esc(JURI.sent)}</div>`:''}</div>`}`;
 }
 function formPedido(st){ const f=JURI.form, v=k=>esc(f[k]||''), C=S.classes, g=f.tipo?pedGrupo(f.tipo):'';
   const inp=(k,lab,extra='')=>`<label class="fld"><span>${lab}</span><input data-pf="${k}" value="${v(k)}" ${extra}></label>`;
@@ -924,12 +931,17 @@ function viewEtapas(){
   const logoBox=lg?`<figure class="stagelogo"><img src="${lg}" alt="Logótipo ${esc(clubName(st.club))}" width="112" height="112"><figcaption>${esc(clubName(st.club))}</figcaption></figure>`:'';
   return `<section class="band"><div class="wrap"><div class="stagehead"><div class="sh-main"><h1>Etapas</h1>
    <div class="tabs" role="group" aria-label="Etapa">${S.stages.map((s,i)=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${i+1}. ${esc(s.name)}</button>`).join('')}</div>
-   ${clsTabs(V.cls)}${catChips(V.cls)}
    <p class="note">${esc(clubName(st.club))} · ${esc(st.dates||'datas a definir')} ${st.par?'· conta como PAR':''} · <span class="badge ${stageStatus(st)}">${esc(stageStatusTxt(st))}</span></p></div>${logoBox}</div>
-   <div class="card noticecard"><h2>Quadro de avisos · ${esc(st.name)}</h2>${cardDocsEtapa(st)}${noticeList(sortedNotices(n=>n.stage===st.id||!n.stage),false)}</div>
-   ${cardJuriPublico(st)}
-   ${T?`<div class="notebar"><p class="note">${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).</p>${pdfBtn({title:`Etapa ${si} · ${st.name} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)`,file:`Etapa ${si} ${st.name} ${c.name} ${V.cat}`,key:`et:${st.id}:${c.id}:${V.cat}`})}${blwBtn({cls:V.cls,stage:st.id})}</div>${resultTable(V.cls,T,r=>'R'+r.n)}`:!stageStarted(st)?listaInscritos(st,V.cls):`<div class="empty">${esc(st.note||'Sem resultados desta classe nesta etapa.')}</div>`}</div></section>`;
+   ${(()=>{ if(V.etabStage!==st.id){ V.etabStage=st.id; V.etab=V.etabPedido||etabInicial(st); V.etabPedido=null; } const nv=novosQuadro(st);
+     return `<div class="tabs etabs" role="tablist" aria-label="Secções da etapa">${[['class','Classificações'],['quadro','Quadro oficial'+(nv?` · ${nv} novo${nv>1?'s':''}`:'')],['pedidos','Pedidos']].map(([k,n])=>`<button class="tab" role="tab" data-etab="${k}" aria-pressed="${V.etab===k}">${n}</button>`).join('')}</div>`; })()}
+   ${V.etab==='quadro'?`<div class="card noticecard"><h2>Quadro oficial · ${esc(st.name)}</h2>${cardDocsEtapa(st)}<h3 style="margin-top:4px">Avisos</h3>${noticeList(sortedNotices(n=>n.stage===st.id||!n.stage),false)}</div>${cardJuriPublico(st,'quadro')}`
+    :V.etab==='pedidos'?cardPedidosEtapa(st)
+    :`${clsTabs(V.cls)}${catChips(V.cls)}${T?`<div class="notebar"><p class="note">${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).</p>${pdfBtn({title:`Etapa ${si} · ${st.name} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)`,file:`Etapa ${si} ${st.name} ${c.name} ${V.cat}`,key:`et:${st.id}:${c.id}:${V.cat}`})}${blwBtn({cls:V.cls,stage:st.id})}</div>${resultTable(V.cls,T,r=>'R'+r.n)}`:!stageStarted(st)?listaInscritos(st,V.cls):`<div class="empty">${esc(st.note||'Sem resultados desta classe nesta etapa.')}</div>`}`}</div></section>`;
 }
+/* Separadores da etapa: abre no «Quadro oficial» quando há novidades de hoje (dia de prova), senão nas classificações. */
+function novosQuadro(st){ const lim=Date.now()-864e5, rec=x=>{ const t=new Date(x||0).getTime(); return t>lim; };
+  return sortedNotices(n=>n.stage===st.id).filter(n=>rec(n.at)).length+docsEtapa(st).filter(d=>rec(d.at)).length; }
+function etabInicial(st){ const hoje=hojeISO(); return (novosQuadro(st)||prazosHoje(JURI.q&&JURI.q.prazos,st.id).length||S.races.some(r=>r.stage===st.id&&r.dia===hoje))?'quadro':'class'; }
 function viewHistorico(){
   if(!S.history){
     if(!HIST.err) loadHistorico().then(()=>{ if(V.route==='historico') render(); },()=>{ if(V.route==='historico') render(); });
@@ -1495,6 +1507,7 @@ document.addEventListener('click', async ev=>{
   if(t.dataset.cat!==undefined&&t.classList.contains('chip')){ V.cat=t.dataset.cat; render(); return; }
   if(t.dataset.rk){ V.rk=t.dataset.rk; render(); return; }
   if(t.dataset.stage){ V.stage=t.dataset.stage; render(); return; }
+  if(t.dataset.etab){ V.etab=t.dataset.etab; V.etabStage=V.stage; if(V.etab==='pedidos'){ JURI.sent=null; } const id=V.stage; history.replaceState(null,'',location.pathname+location.search+'#'+({class:'resultados',quadro:'quadro',pedidos:'pedidos'}[V.etab])+'-'+id); render(); return; }
   if(t.dataset.hseason){ V.hseason=+t.dataset.hseason; V.hcls=null; render(); return; }
   if(t.dataset.hcls){ V.hcls=t.dataset.hcls; render(); return; }
   if(t.dataset.sec){ V.sec=t.dataset.sec; V.msg=null; V.editor=null; render(); return; }
@@ -1648,6 +1661,8 @@ function render(){
   const cz=document.getElementById('coast'); if(cz){ coastRO.disconnect(); coastRO.observe(cz); drawCoast(); }
 }
 function route(){ const h=(location.hash||'#inicio').slice(1); if(h==='tv'||h.startsWith('tv-')){ V.route='tv'; V.tvStage=h.slice(3); TV.i=0; render(); return; }
+  const m=h.match(/^(quadro|pedidos|resultados)-(.+)$/);
+  if(m&&S.stages.some(s=>s.id===m[2])){ V.route='etapas'; V.stage=m[2]; V.etab={quadro:'quadro',pedidos:'pedidos',resultados:'class'}[m[1]]; V.etabStage=m[2]; render(); window.scrollTo(0,0); return; }
   V.route=['inicio','ranking','etapas','historico','documentos','clubes'].includes(h)?h:'inicio'; render(); window.scrollTo(0,0); }
 window.addEventListener('hashchange', route);
 route();
