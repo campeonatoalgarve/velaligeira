@@ -233,8 +233,18 @@ async function loadPedidos(force){ if(JURI.fbusy||(JURI.full&&!force)||!CAP.code
   catch(e){ JURI.full={pedidos:[],prazos:{},err:String(e&&e.message||e)}; } finally{ JURI.fbusy=false; render(); } }
 const fmtDia = d => /^\d{4}-\d{2}-\d{2}/.test(d||'') ? d.slice(8,10)+'/'+d.slice(5,7) : (d||'');
 const hojeISO = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
-function prazosTxt(prz,stId){ const p=(prz||{})[stId]||{}, ks=Object.keys(p).sort(); if(!ks.length) return '';
-  const h=p[hojeISO()]; return `<p class="note"><b>Prazo para pedidos ao júri:</b> ${h?`hoje até às ${esc(h)}`:''}${h&&ks.length>1?' · ':''}${ks.filter(k=>k!==hojeISO()).map(k=>`${esc(fmtDia(k))} até às ${esc(p[k])}`).join(' · ')}.</p>`; }
+/* Prazo para pedidos ao júri: hora de chegada do último barco da última regata do dia de cada frota + 60 min.
+   Um prazo escrito à mão na gestão do júri (para esse dia) substitui o automático em todas as classes. */
+const PRAZO_MIN=60;
+function prazoAuto(stId,clsId,dia){ const rs=S.races.filter(r=>r.stage===stId&&r.cls===clsId&&r.dia===dia); if(!rs.length) return '';
+  const u=rs.reduce((a,b)=>b.n>a.n?b:a); if(!/^\d{2}:\d{2}$/.test(u.ult||'')) return '';
+  const m=Math.min(+u.ult.slice(0,2)*60+ +u.ult.slice(3)+PRAZO_MIN,23*60+59); return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
+function prazoDe(prz,stId,clsId,dia){ return ((prz||{})[stId]||{})[dia]||prazoAuto(stId,clsId,dia); }
+function prazosHoje(prz,stId){ const dia=hojeISO(), man=((prz||{})[stId]||{})[dia];
+  if(man) return [{txt:'todas as classes',h:man}];
+  return S.classes.map(c=>({txt:c.name,h:prazoAuto(stId,c.id,dia)})).filter(x=>x.h); }
+function prazosTxt(prz,stId){ const L=prazosHoje(prz,stId); if(!L.length) return '';
+  return `<p class="note"><b>Prazo para pedidos ao júri hoje:</b> ${L.map(x=>`${esc(x.txt)} até às <b>${esc(x.h)}</b>`).join(' · ')}. <span class="mute">(Hora de chegada do último barco da última regata do dia + ${PRAZO_MIN} min.)</span></p>`; }
 function audTxt(a){ return a&&(a.hora||a.dia)?`${esc(fmtDia(a.dia))} ${esc(a.hora||'')}${a.local?' · '+esc(a.local):''}`:'a marcar'; }
 
 /* Quadro público (separador Etapas) */
@@ -243,12 +253,13 @@ function cardJuriPublico(st){
   const tit=`Júri e comissão de regatas · ${esc(st.name)}`;
   if(!JURI.q){ loadQuadro(); return `<div class="card"><h2>${tit}</h2><p class="mute">A carregar…</p></div>`; }
   const L=(JURI.q.pedidos||[]).filter(p=>p.stage===st.id).sort((a,b)=>a.n-b.n), A=L.filter(p=>pedGrupo(p.tipo)==='a'), R=L.filter(p=>pedGrupo(p.tipo)==='r'), Q=L.filter(p=>pedGrupo(p.tipo)==='q'), P=L.filter(p=>pedGrupo(p.tipo)==='p');
-  const rows=A.map(p=>`<tr><td>${p.n}</td><td>${esc(PED_TIPO[p.tipo]||p.tipo)}${p.fora?' <span class="badge">fora de prazo</span>':''}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de||PED_DEST[p.por]||'')}${p.contra.length||p.contraCom?' × '+esc([...p.contra,...(p.contraCom?[PED_COM[p.contraCom]]:[])].join(', ')):''}</td><td>${audTxt(p.aud)}</td><td>${p.dec?`<b>${esc(p.dec)}</b>`:esc(PED_EST[p.estado]||p.estado)}</td></tr>`).join('');
+  const rows=A.map(p=>`<tr><td>${p.n}</td><td>${esc(PED_TIPO[p.tipo]||p.tipo)}${p.fora?` <span class="badge" title="${p.prazo?'Prazo '+esc(p.prazo)+' · entregue '+esc(String(p.at).slice(11,16)):''}">fora de prazo</span>`:''}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de||PED_DEST[p.por]||'')}${p.contra.length||p.contraCom?' × '+esc([...p.contra,...(p.contraCom?[PED_COM[p.contraCom]]:[])].join(', ')):''}</td><td>${audTxt(p.aud)}</td><td>${p.dec?`<b>${esc(p.dec)}</b>`:esc(PED_EST[p.estado]||p.estado)}</td></tr>`).join('');
   const rRows=R.map(p=>`<tr><td>${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de)}</td><td>${esc(PED_EST[p.estado]||p.estado)}</td><td>${esc(p.resposta||'')}</td></tr>`).join('');
   return `<div class="card"><h2>${tit}</h2>${JURI.q.err?'<div class="msg warn">Não foi possível carregar os pedidos (o servidor demorou a responder). <button class="sm" data-act="quadroreload">Tentar de novo</button></div>':''}${prazosTxt(JURI.q.prazos,st.id)}
    <h3>Audiências do júri</h3>
    ${JURI.q.err?'':A.length?`<div class="scroll"><table><thead><tr><th>N.º</th><th>Pedido</th><th>Classe · regata</th><th>Velas</th><th>Audiência</th><th>Decisão</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="mute">Ainda não há pedidos ao júri nesta etapa.</p>'}
    ${A.some(p=>p.decTxt)?`<h3 style="margin-top:14px">Decisões publicadas</h3>${A.filter(p=>p.decTxt).map(p=>`<details class="qa"><summary>Pedido n.º ${p.n} · ${esc(p.dec||'')}</summary>${decTxtHtml(p.decTxt)}<button class="sm ghost" data-act="pedpdfpub" data-id="${p.id}">PDF da decisão</button></details>`).join('')}`:''}
+   ${otwPublico(st)}
    ${R.length?`<h3 style="margin-top:14px">Revisões da classificação</h3><div class="scroll"><table><thead><tr><th>N.º</th><th>Classe · regata</th><th>Vela</th><th>Estado</th><th>Resposta</th></tr></thead><tbody>${rRows}</tbody></table></div>`:''}
    ${P.length?`<h3 style="margin-top:14px">Penalizações declaradas</h3><div class="scroll"><table><thead><tr><th>N.º</th><th>Classe · regata</th><th>Vela</th><th>Penalização</th><th>Envolvidos</th></tr></thead><tbody>${P.map(p=>`<tr><td>${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de)}</td><td>${esc(PED_PEN[p.pen]||'')}</td><td>${esc(p.contra.join(', '))}</td></tr>`).join('')}</tbody></table></div>`:''}
    ${Q.length?`<h3 style="margin-top:14px">Perguntas e respostas</h3>${Q.map(p=>`<div class="qa"><p><b>Pergunta n.º ${p.n}</b> · para ${esc(PED_DEST[p.dest]||'')}${p.cls?' · '+esc(cls(p.cls)?.name||p.cls):''}</p><p style="white-space:pre-wrap">${esc(p.pergunta||'')}</p><p style="white-space:pre-wrap"><b>Resposta:</b> ${esc(p.resposta||'')}</p></div>`).join('')}`:''}
@@ -281,6 +292,8 @@ function formPedido(st){ const f=JURI.form, v=k=>esc(f[k]||''), C=S.classes, g=f
    ${g!=='q'&&g!=='p'?inp('testemunhas','Testemunhas (velas ou nomes)','maxlength="300"'):''}
    ${g==='a'||g==='r'||!g?`<label class="fld"><span>Fotografias (opcional, até 3: diagrama, folha, danos…)</span><input type="file" accept="image/*" multiple data-pfanexo="1"></label>${(JURI.anexos||[]).length?`<p class="note">${JURI.anexos.length} fotografia(s) pronta(s) para enviar. <button class="sm ghost" data-act="anexoslimpar">Tirar</button></p>`:''}`:''}
    <input data-pf="site" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
+   ${(()=>{ const pz=f.cls&&(!g||g==='a')?prazoDe(JURI.q&&JURI.q.prazos,st.id,f.cls,hojeISO()):''; const ag=new Date().toTimeString().slice(0,5);
+     return pz?`<div class="msg ${ag>pz?'warn':'ok'}">${ag>pz?`O prazo para pedidos ao júri desta classe terminou hoje às <b>${esc(pz)}</b>. Pode entregar na mesma: fica registado com a hora de entrega e a indicação «fora de prazo», e o júri decide se o aceita.`:`Prazo para pedidos ao júri desta classe: hoje até às <b>${esc(pz)}</b>.`}</div>`:''; })()}
    <p class="note">* obrigatório. Indique telefone ou email do responsável. A data de nascimento do atleta serve só para confirmar que é ele (ou o seu responsável) a entregar: é comparada com a inscrição e não fica guardada no pedido.</p>
    ${JURI.ferr?`<div class="msg err">${esc(JURI.ferr)}</div>`:''}<div class="row"><button class="pri" data-act="pedenviar" ${JURI.sending?'disabled':''}>${JURI.sending?'A entregar…':'Entregar'}</button></div></div>`; }
 const PED_ERR={etapa:'Etapa inválida.',classe:'Escolha a classe.',tipo:'Escolha o tipo de pedido.',vela:'A vela não está inscrita nessa classe. Confirme a vela e a classe.',licenca:'A licença não corresponde a essa vela.',campos:'Faltam campos obrigatórios (nome, responsável, telefone ou email, e a descrição com pelo menos 10 caracteres).',limite:'Limite de pedidos do dia atingido. Fale com o júri no secretariado.',dest:'Escolha a quem é dirigida a pergunta.',regata:'Indique a regata.',pen:'Escolha a penalização que cumpriu.',anexos:'As fotografias são demasiado grandes ou não são imagens.',nasc:'Indique a data de nascimento do atleta.',nascerr:'Os dados não coincidem com a inscrição. Confirme a vela, a classe e a data de nascimento do atleta.'};
@@ -304,9 +317,9 @@ function secJuriGest(stFilt){
   let gAnt=''; const cards=list.map(p=>{ const g=pedGrupo(p.tipo), h=g!==gAnt?`<h3 style="margin:18px 0 6px">${{a:'Audiências (júri)',r:'Revisões da classificação (comissão de regatas)',q:'Perguntas aos oficiais',p:'Declarações de penalização'}[g]}</h3>`:''; gAnt=g; return h+cardPedido(p); }).join('');
   const pp=(JURI.full.prazos||{})[st.id]||{}, podePrazo=isAdmin()||isJuizDe(st)||(V.role==='club'&&st.club===V.club);
   return `<div class="tabs" role="group" aria-label="Etapa">${sts.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===st.id}">${esc(s.name)}</button>`).join('')}</div>
-   <div class="card"><h2>Prazo para pedidos · ${esc(st.name)}</h2>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem prazo marcado.</p>'}
+   <div class="card"><h2>Prazo para pedidos · ${esc(st.name)}</h2>${prazosTxt(JURI.full.prazos,st.id)}<p class="note">Automático: hora de chegada do último barco da última regata do dia de cada classe + ${PRAZO_MIN} min (preenchida no editor da regata). O prazo manual abaixo, se existir, substitui o automático nesse dia para todas as classes.</p>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem prazo marcado.</p>'}
     ${podePrazo?`<div class="row"><input type="date" id="przDia" value="${hojeISO()}"><input type="time" id="przHora"><button class="sm" data-act="przsave">Gravar prazo</button><span class="mute">Hora vazia apaga o prazo desse dia.</span></div>`:''}</div>
-   ${cardAlertas(st)}${cardConflitos(st)}
+   ${cardAlertas(st)}${cardOTW(st)}${cardConflitos(st)}
    <p class="note" style="margin:8px 0"><a href="${esc(location.href.split('#')[0])}#tv-${esc(st.id)}" target="_blank" rel="noopener">Abrir o ecrã para a TV do secretariado ↗</a> (audiências, decisões e avisos a passar sozinhos)</p>
    ${podePedirOficial(st)?formOficial(st):''}
    ${list.length?cards:'<div class="empty">Sem pedidos nesta etapa.</div>'}
@@ -327,7 +340,7 @@ function formOficial(st){ const f=JURI.of||{}, v=k=>esc(f[k]||'');
    ${JURI.oferr?`<div class="msg err">${esc(JURI.oferr)}</div>`:''}<div class="row"><button class="pri" data-act="pedofenviar">Registar pedido</button><button class="ghost" data-act="pedof">Cancelar</button></div></div>`; }
 async function enviarOficial(){ const f=Object.assign({},JURI.of||{},{stage:V.stage}); JURI.oferr=null;
   try{ const r=JSON.parse(await gasCall('pedidoOficial',CAP.code||'',f));
-    if(r.ok){ JURI.of={}; V.pedOf=false; JURI.full=null; JURI.q=null; V.msg=['ok',`Pedido registado: n.º ${r.n}.`]; }
+    if(r.ok){ JURI.of={}; V.pedOf=false; JURI.full=null; JURI.q=null; V.msg=['ok',`Pedido registado: n.º ${r.n}.`+(r.aviso?` Publicado no Quadro de avisos: «${r.aviso}» (regra 61.1(b)).`:'')]; if(r.aviso) recarregarEstado().then(render).catch(()=>{}); }
     else JURI.oferr=r.code==='denied'?'Sem permissão para registar pedidos desta comissão nesta etapa.':r.code==='campos'?'Preencha «Feito por», tipo, classe e a descrição (pelo menos 10 caracteres).':'Não foi possível registar ('+r.code+').'; }
   catch(e){ JURI.oferr='Não foi possível registar: '+String(e&&e.message||e); } render(); }
 function cardPedidoCR(p){ const ed=p.podeDecidir, g=pedGrupo(p.tipo), c=p.contacto, v=k=>esc(pedVal(p,k));
@@ -356,7 +369,7 @@ function cardPedido(p){ if(pedGrupo(p.tipo)!=='a') return cardPedidoCR(p); const
   const fld=(k,lab,extra='')=>`<label class="fld"><span>${lab}</span><input data-ped="${p.id}" data-f="${k}" value="${v(k)}" ${extra}></label>`;
   const area=(k,lab)=>`<label class="fld"><span>${lab}</span><textarea data-ped="${p.id}" data-f="${k}" rows="4" maxlength="4000">${v(k)}</textarea></label>`;
   const c=p.contacto;
-  return `<div class="card pedcard"><h3>${pedNum(p)} · ${esc(PED_TIPO[p.tipo]||p.tipo)} · ${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''} ${p.fora?'<span class="badge">fora de prazo</span>':''}${idvTxt(p)}</h3>
+  return `<div class="card pedcard"><h3>${pedNum(p)} · ${esc(PED_TIPO[p.tipo]||p.tipo)} · ${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''} ${p.fora?`<span class="badge" style="background:#fee2e2;color:#991b1b">fora de prazo${p.prazo?' (prazo '+esc(p.prazo)+', entregue '+esc(String(p.at).slice(11,16))+')':''}</span>`:''}${idvTxt(p)}</h3>
    <p class="note">${p.por?`<b>${esc(p.de.name)}</b>`:`${esc(p.de.sail)} ${esc(p.de.name)} (${esc(p.de.club)})`}${p.contra.length?' × '+p.contra.map(x=>esc(x.sail)+(x.club?' ('+esc(x.club)+')':'')).join(', '):''}${p.contraCom?' × <b>'+esc(PED_DEST[p.contraCom]||p.contraCom)+'</b>':''} · entregue ${esc(fmtDia(p.at))} ${esc(String(p.at).slice(11,16))} · <b>${esc(PED_EST[p.estado]||p.estado)}</b>${p.aud?.hora?' · audiência '+audTxt(p.aud):''}</p>
    <details><summary>Pedido</summary><p style="white-space:pre-wrap">${esc(p.desc)}</p>
     <p class="note">Quando: ${esc(p.quando||'—')} · Onde: ${esc(p.onde||'—')} · Regras: ${esc(p.regras||'—')} · Aviso: ${esc(p.avisou||'—')} · Testemunhas: ${esc(p.testemunhas||'—')}</p>
@@ -485,6 +498,36 @@ function pedPdfGest(id){ const p=JURI.full.pedidos.find(x=>x.id===id); if(!p) re
 function pedPdfPub(id){ const p=(JURI.q&&JURI.q.pedidos||[]).find(x=>x.id===id); if(!p||!p.decTxt) return;
   pedPdf({stage:p.stage,n:p.n,tipo:p.tipo,fora:p.fora,cls:p.cls,race:p.race,at:p.at,aud:p.aud,parte:p.por?PED_POR[p.por]:'vela '+p.de,visadas:[...(p.contra||[]),...(p.contraCom?[PED_DEST[p.contraCom]]:[])].join(', '),curta:p.dec,...p.decTxt}); }
 
+
+/* ---------- Penalizações na água (Apêndice P) ----------
+   Os juízes da etapa registam cada penalização dada na água; a página conta sozinha 1.ª, 2.ª, 3.ª… por vela na etapa. */
+const otwKey=x=>(x.dia||'')+' '+(x.hora||'99:99')+' '+(x.at||'');
+function otwOrd(list,x){ const v=normSail(x.sail); return list.filter(y=>y.stage===x.stage&&normSail(y.sail)===v&&otwKey(y)<=otwKey(x)).length; }
+const ordTxt=n=>n+'.ª';
+function otwTabela(list,todos,comApagar){ const L=list.slice().sort((a,b)=>otwKey(b).localeCompare(otwKey(a)));
+  return `<div class="scroll"><table><thead><tr><th>Dia</th><th>Hora</th><th>Classe · regata</th><th>Vela</th><th>Regra</th><th>Penalização</th>${comApagar?'<th></th>':''}</tr></thead><tbody>${L.map(x=>{ const n=otwOrd(todos,x);
+    return `<tr><td>${esc(fmtDia(x.dia))}</td><td>${esc(x.hora||'')}</td><td>${esc(cls(x.cls)?.name||x.cls||'')}${x.race?' · '+esc(x.race):''}</td><td><b>${esc(x.sail)}</b></td><td>${esc(x.regra||'42')}</td><td><b${n>=2?' style="color:#b91c1c"':''}>${ordTxt(n)}</b>${x.obs?`<div class="note">${esc(x.obs)}</div>`:''}</td>${comApagar?`<td><button class="sm ghost" data-act="otwdel" data-id="${esc(x.id)}">Apagar</button></td>`:''}</tr>`; }).join('')}</tbody></table></div>`; }
+function otwPublico(st){ const todos=(JURI.q&&JURI.q.otw)||[], L=todos.filter(x=>x.stage===st.id); if(!L.length) return '';
+  return `<h3 style="margin-top:14px">Penalizações na água (Apêndice P)</h3><p class="note">Penalizações dadas pelos juízes na água. A coluna «Penalização» conta, por vela, as penalizações nesta etapa.</p>${otwTabela(L,todos,false)}`; }
+function cardOTW(st){ if(!(isAdmin()||isJuizDe(st))) return ''; const todos=(JURI.full&&JURI.full.otw)||[], L=todos.filter(x=>x.stage===st.id), f=JURI.otwf||{}, v=k=>esc(f[k]||'');
+  const hoje=L.filter(x=>x.dia===hojeISO());
+  return `<div class="card"><h2>Penalizações na água (Apêndice P) · ${esc(st.name)}</h2><p class="note">Registe cada penalização dada na água. Fica logo no quadro público e no ecrã da TV, com a contagem por vela (1.ª, 2.ª, 3.ª…) nesta etapa.</p>
+   <div class="grid2"><label class="fld"><span>Dia</span><input type="date" data-otw="dia" value="${esc(f.dia||hojeISO())}"></label>
+    <label class="fld"><span>Classe *</span><select data-otw="cls"><option value="">—</option>${S.classes.map(c=>`<option value="${c.id}" ${f.cls===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
+    <label class="fld"><span>Regata * (ex.: R3)</span><input data-otw="race" value="${v('race')}" maxlength="20"></label>
+    <label class="fld"><span>Vela *</span><input data-otw="sail" value="${v('sail')}" maxlength="12" inputmode="numeric"></label>
+    <label class="fld"><span>Hora</span><input type="time" data-otw="hora" value="${v('hora')}"></label>
+    <label class="fld"><span>Regra</span><input data-otw="regra" value="${esc(f.regra||'42')}" maxlength="40"></label></div>
+   <label class="fld"><span>Observações (opcional)</span><input data-otw="obs" value="${v('obs')}" maxlength="200" placeholder="ex.: bombar; penalização não cumprida"></label>
+   <div class="row"><button class="pri" data-act="otwadd">Registar penalização</button>${JURI.otwerr?`<span class="bad">${esc(JURI.otwerr)}</span>`:''}</div>
+   ${L.length?`<h3 style="margin-top:14px">Registadas nesta etapa (${L.length}${hoje.length?', '+hoje.length+' hoje':''})</h3>${otwTabela(L,todos,true)}`:'<p class="mute" style="margin-top:10px">Ainda não há penalizações registadas nesta etapa.</p>'}</div>`; }
+async function otwGravar(){ const f=Object.assign({dia:hojeISO(),regra:'42'},JURI.otwf||{}); JURI.otwerr=null;
+  if(!f.cls||!String(f.race||'').trim()||!String(f.sail||'').trim()){ JURI.otwerr='Preencha classe, regata e vela.'; render(); return; }
+  try{ const r=JSON.parse(await gasCall('gravarOTW',CAP.code||'',V.stage,f));
+    if(r.ok){ JURI.full.otw=r.otw; JURI.q=null; JURI.otwf={dia:f.dia,cls:f.cls,race:f.race,regra:f.regra}; V.msg=['ok',`Penalização registada: vela ${r.item.sail}, ${ordTxt(otwOrd(r.otw,r.item))} nesta etapa.`]; }
+    else JURI.otwerr=r.code==='vela'?'Essa vela não está inscrita em nenhuma classe.':r.code==='denied'?'Só os juízes nomeados para esta etapa (ou a ARVS) podem registar.':'Não gravado ('+r.code+').'; }
+  catch(e){ JURI.otwerr='Não gravado: '+String(e&&e.message||e); } render(); }
+
 /* ---------- Ecrã para a TV do secretariado (#tv-<etapa>) ---------- */
 // Passa sozinho: audiências, decisões, penalizações declaradas e avisos da etapa. Atualiza os dados de minuto a minuto.
 const TV={i:0,tick:null,dados:null,at:null};
@@ -507,9 +550,11 @@ function viewTV(){
   const slides=[
     ...pag('Audiências do júri',aud,p=>`<tr><td class="tvn">${p.n}</td><td>${esc(PED_TIPO[p.tipo]||p.tipo)}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${velas(p)}</td><td class="tvh">${p.aud&&p.aud.hora?`${p.aud.dia===hojeISO()?'Hoje':esc(fmtDia(p.aud.dia))} ${esc(p.aud.hora)}`:'a marcar'}${p.aud&&p.aud.local?`<div class="tvl">${esc(p.aud.local)}</div>`:''}</td></tr>`,['N.º','Pedido','Classe · regata','Velas','Audiência']),
     ...pag('Decisões do júri',dec,p=>`<tr><td class="tvn">${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${velas(p)}</td><td><b>${esc(p.dec||PED_EST[p.estado]||p.estado)}</b></td></tr>`,['N.º','Classe · regata','Velas','Decisão'])];
+  const otwT=((JURI.q&&JURI.q.otw)||[]), otwL=otwT.filter(x=>x.stage===st.id).sort((a,b)=>otwKey(b).localeCompare(otwKey(a)));
+  if(otwL.length) slides.push(...pag('Penalizações na água (Apêndice P)',otwL,x=>{ const n=otwOrd(otwT,x); return `<tr><td>${x.dia===hojeISO()?'Hoje':esc(fmtDia(x.dia))} ${esc(x.hora||'')}</td><td>${esc(cls(x.cls)?.name||x.cls||'')}${x.race?' · '+esc(x.race):''}</td><td class="tvn">${esc(x.sail)}</td><td>${esc(x.regra||'42')}</td><td class="tvh"${n>=2?' style="color:#f87171"':''}>${ordTxt(n)}</td></tr>`; },['Quando','Classe · regata','Vela','Regra','Penalização']));
   if(pen.length) slides.push(...pag('Penalizações declaradas',pen,p=>`<tr><td class="tvn">${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de)}</td><td>${esc(PED_PEN[p.pen]||'')}</td></tr>`,['N.º','Classe · regata','Vela','Penalização']));
   if(avs.length) slides.push({tit:'Quadro de avisos',html:avs.map(n=>`<div class="tvav"><div class="tvl">${esc(new Date(n.at).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))}</div><b>${esc(n.title)}</b>${n.text?`<div style="white-space:pre-wrap">${esc(n.text)}</div>`:''}</div>`).join('')});
-  const s=slides[TV.i%slides.length], prazo=((JURI.q&&JURI.q.prazos)||{})[st.id]?.[hojeISO()];
+  const s=slides[TV.i%slides.length], prz=prazosHoje(JURI.q&&JURI.q.prazos,st.id), prazo=prz.length?prz.map(x=>(prz.length>1||x.txt!=='todas as classes'?x.txt+' ':'')+x.h).join(' · '):'';
   return `<div class="tvw"><div class="tvtop"><div><div class="tvl">Campeonato do Algarve de Vela Ligeira ${esc(S.season)} · ${esc(st.name)}</div><h1>${s.tit}</h1></div>
    <div class="tvclock">${new Date().toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'})}${prazo?`<div class="tvl">Prazo para pedidos: ${esc(prazo)}</div>`:''}</div></div>
    ${JURI.q?s.html:'<p class="tvvazio">A carregar…</p>'}
@@ -525,7 +570,9 @@ async function prazoGravar(){ const dia=($('#przDia')||{}).value||'', hora=($('#
   try{ const r=JSON.parse(await gasCall('gravarPrazo',CAP.code||'',V.stage,dia,hora)); if(r.ok){ JURI.full.prazos=r.prazos; JURI.q=null; V.msg=['ok','Prazo gravado.']; } else V.msg=['err','Prazo não gravado ('+r.code+').']; }
   catch(e){ V.msg=['err','Prazo não gravado: '+String(e&&e.message||e)]; } render(); }
 document.addEventListener('input', ev=>{ const t=ev.target;
-  if(t.dataset&&t.dataset.pf){ JURI.form[t.dataset.pf]=t.value; if(t.dataset.pf==='tipo') render(); return; }
+  if(t.dataset&&t.dataset.pf){ JURI.form[t.dataset.pf]=t.value; if(t.dataset.pf==='tipo'||t.dataset.pf==='cls') render(); return; }
+  if(t.dataset&&t.dataset.ed&&V.editor){ V.editor[t.dataset.ed]=t.value; return; }
+  if(t.dataset&&t.dataset.otw){ JURI.otwf=JURI.otwf||{}; JURI.otwf[t.dataset.otw]=t.value; return; }
   if(t.dataset&&t.dataset.po){ JURI.of=JURI.of||{}; JURI.of[t.dataset.po]=t.value; return; }
   if(t.dataset&&(t.dataset.cf==='velas'||t.dataset.cf==='texto')){ JURI.cf[t.dataset.cf]=t.value; return; }
   if(t.dataset&&t.dataset.ped){ const id=t.dataset.ped; (JURI.edit[id]=JURI.edit[id]||{})[t.dataset.f]=t.value; rascAgendar(id); } });
@@ -883,6 +930,9 @@ function raceEditor(){
   const opt=(l)=>{ const m=ents.filter(e=>normSail(e.sail)===normSail(l.sail)); const list=m.length?m:ents;
     return `<select data-line="${l.k}" data-f="e" aria-label="Atleta"><option value="">${m.length?'— escolher —':'Vela não inscrita — escolher atleta'}</option>${list.map(e=>`<option value="${e.id}" ${e.id===l.e?'selected':''}>${esc(e.sail)} · ${esc(e.name)} (${esc(e.club)})</option>`).join('')}</select>`; };
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(c.name)} · ${esc(stage(E.stage).name)} · R${E.n}</h2><button class="ghost" data-act="closeeditor">Fechar sem gravar</button></div>
+   <div class="row" style="margin:12px 0 4px;gap:14px;flex-wrap:wrap"><label class="fld" style="margin:0"><span>Dia da regata</span><input type="date" data-ed="dia" value="${esc(E.dia||'')}"></label>
+     <label class="fld" style="margin:0"><span>Hora de chegada do último barco</span><input type="time" data-ed="ult" value="${esc(E.ult||'')}"></label>
+     <span class="note" style="max-width:34em">O prazo para pedidos ao júri desta classe é a hora do último barco da <b>última regata do dia</b> + ${PRAZO_MIN} min. Se a hora vier escrita na folha, a leitura da fotografia preenche-a.${E.ultLida?` <b>Lida na folha: ${esc(E.ultLida)}</b> — confirme.`:''}</span></div>
    ${fotoOn()?`<div class="row" style="margin:14px 0"><label class="btn" for="photoCam">Tirar fotografia</label><input id="photoCam" type="file" accept="image/*" capture="environment" style="display:none"><label class="btn" for="photoIn">Escolher da galeria</label><input id="photoIn" type="file" accept="image/*" style="display:none">
      <label class="row mute" style="gap:6px"><input type="checkbox" id="careful" ${E.careful?'checked':''}> leitura cuidadosa (mais lenta)</label></div>`:'<p class="mute">A leitura automática de fotografias não está disponível aqui; escreva as velas à mão.</p>'}
    ${E.photoUrl?`<p><img class="photo" src="${esc(E.photoUrl)}" alt="Folha de chegadas"></p>`:''}
@@ -1198,7 +1248,7 @@ function clsCorresponde(id,ind){ const n=cls(id).name.toLowerCase();
   return n.includes(ind); }
 /* depois de publicar uma regata de folha mista, abre a da classe seguinte com os barcos dela */
 function abrirOutra(E){ const [o,...resto]=E.outras;
-  V.cls=o.cls; V.editor={id:uid(),stage:E.stage,cls:o.cls,n:racesOf(o.cls,E.stage).length+1,lines:o.lines,careful:E.careful,photo:E.photo,photoUrl:E.photoUrl,outras:resto,mista:cls(E.cls).name};
+  V.cls=o.cls; V.editor={id:uid(),stage:E.stage,cls:o.cls,n:racesOf(o.cls,E.stage).length+1,lines:o.lines,careful:E.careful,photo:E.photo,photoUrl:E.photoUrl,outras:resto,mista:cls(E.cls).name,dia:E.dia,ult:E.ult,ultLida:E.ultLida};
   stash({race:editorToRace(V.editor,true)});
   V.msg=['ok',`${E.lines.length?cls(E.cls).name+' gravada. ':''}Agora ${cls(o.cls).name}: ${o.lines.length} barco(s) da mesma folha, pela ordem de chegada. Confira e publique.`]; }
 async function fotoB64(file){ /* reduz a fotografia para no máximo 1600 px (JPEG) antes de enviar */
@@ -1263,12 +1313,14 @@ Se a folha tiver várias regatas, lê só a regata indicada, se a conseguires di
 Números de vela inscritos (usa-os só para desfazer dúvidas de leitura, nunca para acrescentar barcos que não estão na folha):
 ${list}
 Se um número não estiver na lista, ou se a leitura for incerta, escreve-o como o lês e marca "duvida": true. Não inventes linhas.
-Responde só com JSON neste formato: {"linhas":[{"vela":"2805","codigo":"",${multi?'"classe":"",':''}"duvida":false,"nota":""}],"notas":""}`;
+Se a folha tiver escrita a hora de chegada do último barco (por exemplo «último 15:42», «fim 15h42», ou a hora ao lado da última chegada), escreve-a em "ultimo" no formato HH:MM (24 horas); se houver horas para várias classes, usa a da classe ${c.name}; se não houver, deixa "ultimo" vazio. Não inventes horas.
+Responde só com JSON neste formato: {"linhas":[{"vela":"2805","codigo":"",${multi?'"classe":"",':''}"duvida":false,"nota":""}],"ultimo":"","notas":""}`;
   try{
     const out=CAP.sample ? await CAP.sample.json(prompt,{images:[file],modelTier:E.careful?'complex':'default'}) : await lerFotoServidor(file,prompt,E.careful);
     const lines=Array.isArray(out?.linhas)?out.linhas:[];
     const todas=separarLinhas(E,lines);
     E.notes=String(out?.notas||'').slice(0,300); E.reading=null;
+    { const um=String(out?.ultimo||'').trim().replace(/h/i,':').match(/^(\d{1,2})[:.](\d{2})$/); if(um&&+um[1]<24&&+um[2]<60){ const hh=um[1].padStart(2,'0')+':'+um[2]; E.ultLida=hh; if(!E.ult) E.ult=hh; } }
     const sep=E.outras.map(o=>`${o.lines.length} de ${cls(o.cls).name}`).join(', ');
     if(!todas.length) V.msg=['warn','A leitura não encontrou velas. Escreva-as à mão ou tente outra fotografia.'];
     else V.msg=['ok',`Lidas ${todas.length} linhas${sep?` (${E.lines.length} de ${c.name}, ${sep})`:''}. Confira as marcadas com ? ou ! antes de publicar.`];
@@ -1277,10 +1329,10 @@ Responde só com JSON neste formato: {"linhas":[{"vela":"2805","codigo":"",${mul
     V.msg=['err',t[e?.code]||'A leitura falhou ('+(e?.code||'erro')+'). Tente outra vez.']; }
   stash({race:editorToRace(E,true)}); render();
 }
-function editorToRace(E,draft){ return {id:E.id,stage:E.stage,cls:E.cls,n:E.n,photo:E.photo||null,status:'provisoria',by:CAP.me||null,at:draft?'draft':nowTxt(),
+function editorToRace(E,draft){ return {id:E.id,stage:E.stage,cls:E.cls,n:E.n,photo:E.photo||null,dia:E.dia||'',ult:/^\d{2}:\d{2}$/.test(E.ult||'')?E.ult:'',status:'provisoria',by:CAP.me||null,at:draft?'draft':nowTxt(),
   results:E.lines.filter(l=>l.e).map(l=>{ const o={e:l.e,sail:l.sail}; if(l.code) o.code=l.code; if(l.tie) o.tie=true; if(l.pts&&l.code==='RDG') o.pts=l.pts; if(l.code==='SCP'&&l.pct&&+l.pct!==20) o.pct=+l.pct; if(l.jury) o.jury=l.jury; return o; })}; }
 function openEditor(r){ const lines=r.results.map(x=>({k:uid(),sail:x.sail||entryById(r.cls,x.e).sail,e:x.e,code:x.code||'',tie:!!x.tie,doubt:false,pts:x.pts,pct:x.pct,jury:x.jury}));
-  V.editor={id:r.id,stage:r.stage,cls:r.cls,n:r.n,photo:r.photo,photoUrl:r.photo?'/_blob/'+r.photo:null,lines,careful:false}; }
+  V.editor={id:r.id,stage:r.stage,cls:r.cls,n:r.n,photo:r.photo,photoUrl:r.photo?'/_blob/'+r.photo:null,lines,careful:false,dia:r.dia||'',ult:r.ult||''}; }
 
 /* ---------- Júri, documentos privados das etapas e utilizadores (servidor Google) ---------- */
 const CARGOS={PCR:'Presidente da Comissão de Regatas',MCR:'Membro da Comissão de Regatas',PCP:'Presidente da Comissão de Protestos',MCP:'Membro da Comissão de Protestos'};
@@ -1418,6 +1470,8 @@ document.addEventListener('click', async ev=>{
   if(a==='apldel'){ aplSet(t.dataset.id,L=>L.splice(+t.dataset.i,1)); render(); return; }
   if(a==='rascusar'){ JURI.use[t.dataset.id]=true; render(); return; }
   if(a==='blw'){ try{ await exportBlw(t.dataset.bcls,t.dataset.bstage||null,!!t.dataset.bpar); }catch(e){ V.msg=['err','Não foi possível criar o ficheiro Sailwave: '+String(e&&e.message||e)]; render(); } return; }
+  if(a==='otwadd'){ await otwGravar(); return; }
+  if(a==='otwdel'){ const id=t.dataset.id; askConfirm('Apagar esta penalização na água?',async()=>{ try{ const r=JSON.parse(await gasCall('apagarOTW',CAP.code||'',id)); if(r.ok){ JURI.full.otw=r.otw; JURI.q=null; V.msg=['ok','Penalização apagada.']; } else V.msg=['err','Não apagada ('+r.code+').']; }catch(e){ V.msg=['err','Não apagada: '+String(e&&e.message||e)]; } render(); }); return; }
   if(a==='alertaok'){ const id=t.dataset.id; try{ const r=JSON.parse(await gasCall('arquivarAlerta',CAP.code||'',id)); if(r.ok){ if(JURI.full) JURI.full.alertas=(JURI.full.alertas||[]).filter(x=>x.id!==id); } else V.msg=['err','Não foi possível arquivar o alerta ('+r.code+').']; }catch(e){ V.msg=['err','Não foi possível arquivar o alerta: '+String(e&&e.message||e)]; } render(); return; }
   if(a==='rascdel'){ const id=t.dataset.id; try{ await gasCall('rascunho',CAP.code,'ped:'+id,null); }catch(e){} if(JURI.rasc) delete JURI.rasc['ped:'+id]; render(); return; }
   if(a==='sairmesmo'){ closeDlg(); await terminarSessao(); return; }
@@ -1437,7 +1491,7 @@ document.addEventListener('click', async ev=>{
   if(a==='savewix'){ const w=S.wix||{}; for(const k of ['indUrl','teamUrl']){ const v=$('#'+k).value.trim(); if(v&&!okUrl(v)){ V.msg=['err','Os links têm de começar por https://']; render(); return; } w[k]=v; } S.wix=w; await save(); return; }
   if(a==='savepdflink'){ const v=$('#pdfLink').value.trim(); if(v&&!/^https:\/\//.test(v)){ V.msg=['err','O link tem de começar por https://']; render(); return; } S.pdfLink=v; await save(); return; }
   if(a==='request'){ const club=$('#reqClub').value; S.pending=S.pending||{}; S.pending[CAP.me]={club,at:nowTxt()}; await save(); return; }
-  if(a==='newrace'){ const n=racesOf(V.cls,V.stage).length+1; V.editor={id:uid(),stage:V.stage,cls:V.cls,n,lines:[],careful:false}; V.msg=null; render(); return; }
+  if(a==='newrace'){ const n=racesOf(V.cls,V.stage).length+1; V.editor={id:uid(),stage:V.stage,cls:V.cls,n,lines:[],careful:false,dia:hojeISO(),ult:''}; V.msg=null; render(); return; }
   if(a==='closeeditor'){ V.editor=null; V.msg=null; clearDraft(); render(); return; }
   if(a==='editrace'){ openEditor(S.races.find(r=>r.id===t.dataset.id)); V.msg=null; render(); return; }
   if(a==='delrace'){ const r=S.races.find(x=>x.id===t.dataset.id); askConfirm(`Apagar a regata R${r.n} de ${cls(r.cls).name}?`, async()=>{ S.races=S.races.filter(x=>x!==r); renumber(r.cls,r.stage); await save(`${cls(r.cls).name} · ${stage(r.stage).name} · regata R${r.n} apagada`); }); return; }
