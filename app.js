@@ -456,14 +456,16 @@ function zipStore(files){
 }
 /* PDFs públicos: gerados por quem edita, guardados como ficheiros da página */
 function fnv(str){ let h=0x811c9dc5; for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,0x01000193); } return (h>>>0).toString(16); }
+const etapaConfirmada=id=>{ const rs=S.races.filter(r=>r.stage===id); return rs.length>0&&rs.every(r=>r.status==='confirmada'); };
 function pdfJobs(){
   const keep={route:V.route,rk:V.rk,stage:V.stage,cls:V.cls,cat:V.cat,hseason:V.hseason,hcls:V.hcls,pdf:V.pdf,dl:CAP.downloads}, jobs=[];
   const grab=fn=>{ V.pdf=null; const html=fn(); const tb=V.pdf&&htmlTable(html); if(tb&&V.pdf) jobs.push({M:V.pdf,data:tableData(tb)}); };
   CAP.downloads=CAP.downloads||{};
   try{
     for(const c of S.classes) for(const k of ['',...(c.cats||[])]){ V.cls=c.id; V.cat=k;
-      for(const st of S.stages) if(S.races.some(r=>r.stage===st.id&&r.cls===c.id)){ V.stage=st.id; grab(viewEtapas); }
-      if(S.races.some(r=>r.cls===c.id)){ V.rk='ca'; grab(viewRanking); if(hasPar(c.id)&&S.races.some(r=>r.cls===c.id&&parStages().includes(r.stage))){ V.rk='par'; grab(viewRanking); } V.rk='ca'; } }
+      // PDFs só de etapas confirmadas (todas as regatas «Confirmada»); com regatas provisórias não se gera nada
+      for(const st of S.stages) if(S.races.some(r=>r.stage===st.id&&r.cls===c.id)&&etapaConfirmada(st.id)){ V.stage=st.id; grab(viewEtapas); }
+      if(S.races.some(r=>r.cls===c.id)&&S.races.filter(r=>r.cls===c.id).every(r=>r.status==='confirmada')){ V.rk='ca'; grab(viewRanking); if(hasPar(c.id)&&S.races.some(r=>r.cls===c.id&&parStages().includes(r.stage))){ V.rk='par'; grab(viewRanking); } V.rk='ca'; } }
     V.cat='';
     (S.history||[]).forEach((H,hi)=>{ V.hseason=hi; [...H.classes,...(H.orc||[])].forEach(x=>{ V.hcls=x.id; grab(viewHistorico); }); });
   } finally { CAP.downloads=keep.dl; Object.assign(V,{route:keep.route,rk:keep.rk,stage:keep.stage,cls:keep.cls,cat:keep.cat,hseason:keep.hseason,hcls:keep.hcls,pdf:keep.pdf}); }
