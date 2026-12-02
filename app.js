@@ -177,18 +177,18 @@ function secNotices(){ const l=sortedNotices(()=>true);
 function gasFootLink(){ return CAP.gas&&V.role!=='public'?` · Sessão: ${esc(CAP.me||'')} · <button type="button" class="linkbtn" data-act="gassair">Sair</button><span class="pdfst">${V.pdfStatus?' · '+esc(V.pdfStatus):''}</span>`:''; }
 function loginBox(){ return ''; }
 function viewLogin(){
-  return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><div class="card" style="max-width:440px;margin-top:14px"><h2>Entrar</h2><p class="note">Acesso reservado à ARVS e aos clubes. Peça os dados de acesso à ARVS.</p>${V.loginMsg?`<div class="msg err">${esc(V.loginMsg)}</div>`:''}
+  return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><div class="card" style="max-width:440px;margin-top:14px"><h2>Entrar</h2><p class="note">Acesso reservado à ARVS, aos clubes, aos treinadores e aos oficiais. Peça os dados de acesso à ARVS.</p>${V.loginMsg?`<div class="msg err">${esc(V.loginMsg)}</div>`:''}
    <label class="f" style="margin-top:8px">Utilizador<input id="gasUser" autocomplete="username" autocapitalize="off"></label>
    <label class="f" style="margin-top:8px">Palavra-passe<input id="gasPass" type="password" autocomplete="current-password"></label>
    <div class="row" style="margin-top:12px"><button class="pri" type="button" data-act="gasentrar">Entrar</button></div></div></div></section>`; }
 async function gasEntrar(user, pass){
   V.loginMsg=''; 
   try{ const r=JSON.parse(await gasCall('entrar', user, pass));
-    if(r.ok){ r.user=String(user||'').trim().toLowerCase(); gasSessao(r); try{ sessionStorage.setItem('ca_ses',JSON.stringify(r)); }catch(e){} trazerRascunho(); V.sec=r.tipo==='juiz'?'juri':r.clube==='ARVS'?'admin':'chegadas'; render(); return true; }
+    if(r.ok){ r.user=String(user||'').trim().toLowerCase(); gasSessao(r); try{ sessionStorage.setItem('ca_ses',JSON.stringify(r)); }catch(e){} trazerRascunho(); V.sec=r.tipo==='juiz'?'juri':r.tipo==='treinador'?'slist':r.clube==='ARVS'?'admin':'chegadas'; render(); return true; }
     V.loginMsg='Utilizador ou palavra-passe errados.'; render();
   }catch(e){ V.loginMsg='Não foi possível entrar: '+String(e&&e.message||e); render(); }
   return false; }
-function gasSessao(r){ NASC.m=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.nom=r.nomeacoes||{}; if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
+function gasSessao(r){ NASC.m=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.nom=r.nomeacoes||{}; CAP.tcls=r.classes||[]; if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.tipo==='treinador'){ V.role='coach'; V.club=r.clube; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
 /* Datas de nascimento completas: só com sessão iniciada (nascimentos.json na pasta privada do Drive).
    O estado público (estado.json) só tem o ano. Chave: licença desportiva; sem licença, 'id:'+id do inscrito. */
 const NASC={m:null,busy:false};
@@ -844,7 +844,7 @@ if(window.__CA_EXPORT) window.__caExport=async()=>{ await loadHistorico(); const
 function u8b64(u){ let b=''; for(let i=0;i<u.length;i+=8192) b+=String.fromCharCode(...u.subarray(i,i+8192)); return btoa(b); }
 let pdfTimer=null, pdfBusy=false, pdfAgain=false;
 function pdfStatus(t){ V.pdfStatus=t; document.querySelectorAll('.pdfst').forEach(el=>el.textContent=t?' · '+t:''); }
-function agendarPdfs(){ if(!CAP.gas||!CAP.code) return; clearTimeout(pdfTimer); pdfTimer=setTimeout(()=>publicarPdfsDrive(),4000); }
+function agendarPdfs(){ if(!CAP.gas||!CAP.code||V.role==='coach') return; clearTimeout(pdfTimer); pdfTimer=setTimeout(()=>publicarPdfsDrive(),4000); }
 async function publicarPdfsDrive(){
   if(!CAP.gas||!CAP.code) return; if(pdfBusy){ pdfAgain=true; return; } pdfBusy=true; pdfStatus('A atualizar os PDFs no Drive…');
   try{
@@ -915,15 +915,20 @@ function listaInscritos(st,clsId){
    <div class="scroll"><table><thead><tr><th class="n">#</th><th>Vela</th><th class="stick">Atleta</th><th>Clube</th><th>Cat.</th></tr></thead><tbody>${L.map((e,i)=>`<tr><td class="n">${i+1}</td><td>${esc(e.sail)}</td><td class="stick big">${esc(e.name)}</td><td>${esc(e.club)}</td><td>${esc(entCats(clsId,e,yr).join(' · '))}</td></tr>`).join('')}</tbody></table></div>`;
 }
 const canStageList = st => isAdmin() || (V.role==='club' && (st.club===V.club || !stageStarted(st)));
-const canOutEntry = (st,e) => isAdmin() || (V.role==='club' && (st.club===V.club || (e.club===V.club && !stageStarted(st))));
+const canOutEntry = (st,e) => isAdmin() || (V.role==='club' && (st.club===V.club || (e.club===V.club && !stageStarted(st)))) || (isCoach() && e.club===V.club && (CAP.tcls||[]).includes(V.cls) && !stageStarted(st));
+/* Treinador: um clube e as classes que treina (escolhidos pela ARVS em Utilizadores). Inscreve/retira os seus atletas nas etapas,
+   vê os dados deles e os pedidos que os envolvem. Não tem os poderes do clube (chegadas, presenças, gestão da etapa). */
+const isCoach = () => V.role==='coach';
+const coachCls = () => S.classes.filter(c=>(CAP.tcls||[]).includes(c.id));
 function secInscEtapa(){
   const nx=nextStage(); const st=nx||null;
   if(!st) return '<div class="empty">Não há nenhuma etapa com inscrições abertas. A etapa seguinte abre quando a anterior estiver confirmada.</div>';
+  const cs=isCoach()?coachCls():null; if(cs){ if(!cs.length) return '<div class="empty">Ainda não tem classes atribuídas. Fale com a ARVS.</div>'; if(!cs.some(x=>x.id===V.cls)) V.cls=cs[0].id; }
   const c=cls(V.cls), ents=S.entries[V.cls].slice().sort(bySailClub), yr=stageYear(st);
-  const mine=e=>isAdmin()||e.club===V.club||st.club===V.club;
+  const mine=e=>isAdmin()||e.club===V.club||(!cs&&st.club===V.club);
   const rows=ents.filter(mine), n=stageList(st.id,V.cls).length;
-  return `${clsTabs(V.cls)}<div class="card"><h2>Inscritos na etapa · ${esc(st.name)}</h2>
-   <p class="note">Estão inscritos todos os atletas da época nesta classe (${n} de ${ents.length}). Retire quem não vai a esta etapa e corrija o número de vela, se mudou de barco. A correção da vela vale desta etapa em diante. Para acrescentar um atleta novo use o separador Inscritos. ${isAdmin()||st.club===V.club?'Pode alterar todos os clubes.':'Só altera os atletas do seu clube.'}</p>
+  return `${cs?clsTabs(V.cls,'data-cls',cs):clsTabs(V.cls)}<div class="card"><h2>Inscritos na etapa · ${esc(st.name)}</h2>
+   <p class="note">Estão inscritos todos os atletas da época nesta classe (${n} de ${ents.length}). Retire quem não vai a esta etapa e corrija o número de vela, se mudou de barco. A correção da vela vale desta etapa em diante. ${cs?(stageStarted(st)?'A etapa já começou: já não pode alterar.':'Só altera os atletas do seu clube nas classes que treina, até começar a primeira regata.')+' Para acrescentar um atleta novo ou corrigir a vela, fale com o clube.':`Para acrescentar um atleta novo use o separador Inscritos. ${isAdmin()||st.club===V.club?'Pode alterar todos os clubes.':'Só altera os atletas do seu clube.'}`}</p>
    <div class="scroll"><table><thead><tr><th>Participa</th><th>Vela</th><th class="stick">Atleta</th><th>Clube</th><th>Cat.</th></tr></thead><tbody>
    ${rows.map(e=>{ const ed=canOutEntry(st,e), eds=ed&&canEntry(e); return `<tr${isOut(st.id,e.id)?' class="mute"':''}><td><input type="checkbox" data-sl="${e.id}" data-f="in" ${isOut(st.id,e.id)?'':'checked'} ${ed?'':'disabled'} aria-label="participa"></td>
      <td>${eds?`<input class="sail" data-sl="${e.id}" data-f="sail" value="${esc(e.sail)}">`:esc(e.sail)}</td><td class="stick">${esc(e.name)}</td><td>${esc(e.club)}</td><td>${esc(entCats(V.cls,e,yr).join(' · '))}</td></tr>`; }).join('')}
@@ -980,6 +985,7 @@ function viewClubes(){
   if(V.role==='public') return CAP.gas?viewLogin():viewInicio();
   if(V.role==='pending'||V.role==='editor') return viewPedido();
   if(V.role==='juiz') return viewJuri();
+  if(isCoach()) return viewTreinador();
   const nreg=regsVisible().length;
   const tabs=[['chegadas','Chegadas'],['presencas','Presenças'],['slist','Inscritos na etapa'],['inscritos','Inscritos'],['online','Inscrições online'+(nreg?` (${nreg})`:'')]];
   if(CAP.gas) tabs.push(['docsp','Documentos das etapas'],['juri','Comissões e pedidos']);
@@ -991,6 +997,30 @@ function viewClubes(){
   return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${fotoOn()?'':' · leitura de fotografias indisponível nesta vista'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
    <div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${body}</div></section>`;
+}
+function viewTreinador(){
+  const cs=coachCls(), temNom=Object.keys(CAP.nom||{}).length>0;
+  const tabs=[['slist','Inscritos na etapa'],['atletas','Os meus atletas'],['juri','Pedidos e comissões']];
+  if(temNom) tabs.push(['docsp','Documentos das etapas']);
+  if(!tabs.some(([k])=>k===V.sec)) V.sec='slist';
+  let body='';
+  if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='atletas') body=secAtletasTr(); else if(V.sec==='docsp') body=secDocsPriv(isJuizDe);
+  else body=`<p class="note" style="margin-bottom:10px">Aqui aparecem os pedidos (protestos, reparações, revisões, perguntas, declarações, substituições de equipamento) que envolvem os atletas do ${esc(clubName(V.club))} nas classes que treina, com o estado, as audiências e as decisões. O contacto aparece quando o pedido foi entregue por um atleta seu. Os pedidos dos atletas continuam a ser entregues por eles no formulário da página da etapa.</p>`+cardNomeacoes(true)+secJuriGest(()=>true);
+  return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><p class="note" style="margin-bottom:14px">Treinador · ${esc(CAP.me||'')} · ${esc(clubName(V.club))} · ${cs.length?cs.map(c=>esc(c.name)).join(', '):'sem classes atribuídas'}</p>
+   ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
+   <div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${body}</div></section>`;
+}
+/* Os atletas do treinador (só leitura): dados, data de nascimento e o que se passou em cada etapa. */
+function secAtletasTr(){
+  const cs=coachCls(); if(!cs.length) return '<div class="empty">Ainda não tem classes atribuídas. Fale com a ARVS.</div>';
+  if(!cs.some(c=>c.id===V.cls)) V.cls=cs[0].id;
+  const ents=(S.entries[V.cls]||[]).filter(e=>e.club===V.club).sort(bySailClub), ry=refYear(), comRes={};
+  S.stages.forEach(st=>{ comRes[st.id]=entriesWithResult(racesOf(V.cls,st.id)); });
+  const est=(st,e)=>{ if((S.present[st.id]||{})[e.id]||comRes[st.id].has(e.id)) return '<b title="Esteve presente">P</b>';
+    if(isOut(st.id,e.id)) return '<span class="mute" title="Retirado desta etapa">R</span>';
+    return stageStarted(st)?'<span class="mute" title="Não esteve">–</span>':'<span title="Inscrito">I</span>'; };
+  return `${clsTabs(V.cls,'data-cls',cs)}<p class="note">${ents.length} atleta(s) do ${esc(clubName(V.club))} nesta classe. Só para consulta: para corrigir dados ou acrescentar atletas, fale com o clube. Em cada etapa: <b>P</b> presente · <b>I</b> inscrito · <b>R</b> retirado · <b>–</b> não esteve.</p>
+   ${ents.length?`<div class="scroll"><table><thead><tr><th>Vela</th><th class="stick">Atleta</th><th title="Licença desportiva">L.D.</th><th>Nascimento</th><th>Cat.</th>${S.stages.map(st=>`<th title="${esc(st.name)}" style="text-align:center">${esc(nomeCurto(st.name))}</th>`).join('')}</tr></thead><tbody>${ents.map(e=>`<tr><td>${esc(e.sail)}</td><td class="stick">${esc(e.name)}</td><td>${esc(e.ld||'')}</td><td>${nascCell(e,false)}</td><td>${esc(entCats(V.cls,e,ry).join(' · '))}</td>${S.stages.map(st=>`<td style="text-align:center">${est(st,e)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<div class="empty">Sem atletas do seu clube nesta classe.</div>'}`;
 }
 function viewPedido(){
   const p=S.pending?.[CAP.me];
@@ -1481,10 +1511,12 @@ const genPass = () => { const a='abcdefghjkmnpqrstuvwxyz', n='23456789'; let p='
 const userTipo = u => u.tipo||(u.clube==='ARVS'?'arvs':'clube');
 /* Acessos de cada pessoa (escolha múltipla): ARVS (tudo), Clube (gestão de um clube) e Oficial (cargo em cada etapa:
    PCR, MCR, PCP ou MCP — é o cargo da etapa que dá os acessos nessa etapa). Uma pessoa pode ser Oficial e Clube ao mesmo tempo
-   (ex.: gestor do clube que é também PCR). Treinador e Atleta ficam para depois.
-   No servidor: ARVS → tipo «arvs»; com Clube → tipo «clube» (+ cargos, se também for Oficial); só Oficial → tipo «juiz». */
-const USR_ACESSO=[['arvs','ARVS'],['clube','Clube'],['oficial','Oficial (CR ou CP)'],['treinador','Treinador',1],['atleta','Atleta',1]];
-const userAcs = u => { if(!u.acs){ const t=userTipo(u); u.acs={arvs:t==='arvs',clube:t==='clube',oficial:t==='juiz'||Object.keys(u.nomeacoes||{}).length>0}; } return u.acs; };
+   (ex.: gestor do clube que é também PCR). Treinador: um clube e as classes que treina (não acumula com Clube, que já tem mais;
+   pode acumular com Oficial). Atleta fica para depois.
+   No servidor: ARVS → tipo «arvs»; com Clube → tipo «clube»; com Treinador → tipo «treinador» (+ classes);
+   só Oficial → tipo «juiz». Clube e Treinador podem ter cargos de oficial em algumas etapas. */
+const USR_ACESSO=[['arvs','ARVS'],['clube','Clube'],['oficial','Oficial (CR ou CP)'],['treinador','Treinador'],['atleta','Atleta',1]];
+const userAcs = u => { if(!u.acs){ const t=userTipo(u); u.acs={arvs:t==='arvs',clube:t==='clube',treinador:t==='treinador',oficial:t==='juiz'||Object.keys(u.nomeacoes||{}).length>0}; } return u.acs; };
 /* Nome curto da etapa para caber numa linha (ex.: «Vila Real de Santo António» → «VRSto António») */
 const nomeCurto = n => String(n||'').replace(/^Vila Real de Santo António$/i,'VRSto António');
 const clube1 = () => (S.clubs.find(c=>c.code!=='ARVS')||{}).code||'';
@@ -1492,7 +1524,7 @@ function secUsers(){
   if(USERS===null){ loadUsers(); return '<p class="mute">A carregar utilizadores…</p>'; }
   if(USERS.err) return `<div class="msg err">Não foi possível ler os utilizadores (${esc(USERS.err)}).</div>`;
   const row=(u,i)=>{ const A=userAcs(u);
-    const cx=([k,l,futuro])=>`<td class="rad"><input type="checkbox" data-usr="${i}" data-f="ac" value="${k}" ${A[k]?'checked':''} ${futuro?'disabled title="Ainda não disponível"':`title="${esc(l)}"`} aria-label="${esc(l)}">${k==='clube'&&A.clube?`<br><select class="usrsel" data-usr="${i}" data-f="clube" style="margin-top:4px">${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}" ${c.code===u.clube?'selected':''}>${esc(c.code)}</option>`).join('')}</select>`:''}</td>`;
+    const cx=([k,l,futuro])=>`<td class="rad"><input type="checkbox" data-usr="${i}" data-f="ac" value="${k}" ${A[k]?'checked':''} ${futuro?'disabled title="Ainda não disponível"':`title="${esc(l)}"`} aria-label="${esc(l)}">${(k==='clube'&&A.clube)||(k==='treinador'&&A.treinador)?`<br><select class="usrsel" data-usr="${i}" data-f="clube" style="margin-top:4px">${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}" ${c.code===u.clube?'selected':''}>${esc(c.code)}</option>`).join('')}</select>`:''}</td>`;
     const nomSel=st=>{ const v=(u.nomeacoes||{})[st.id]||'';
       return `<label class="usrnom" title="${esc(st.name)}"><span>${esc(nomeCurto(st.name))}</span><select class="usrsel" data-usr="${i}" data-f="nom" data-st="${st.id}"><option value="">—</option>${Object.keys(CARGOS).map(k=>`<option value="${k}" ${v===k?'selected':''} title="${esc(CARGOS[k])}">${k}</option>`).join('')}</select></label>`; };
     return `<tr><td><input data-usr="${i}" data-f="nome" value="${esc(u.nome)}" style="width:12em" placeholder="Nome"></td>
@@ -1501,28 +1533,33 @@ function secUsers(){
      <td><input data-usr="${i}" data-f="senha" value="${esc(u.senha)}" style="width:6.5em" autocomplete="off"> <button class="sm ghost" data-act="usrgen" data-i="${i}" title="Gerar nova palavra-passe">↻</button></td>
      ${USR_ACESSO.map(cx).join('')}
      <td><button class="sm ghost" data-act="usrdel" data-i="${i}" title="Retirar utilizador">✕</button></td></tr>
-     ${A.oficial&&!A.arvs?`<tr class="usrsub"><td colspan="${5+USR_ACESSO.length}"><div class="usrnoms"><span class="mute">Cargo de oficial<br>em cada etapa:</span>${S.stages.map(nomSel).join('')}</div></td></tr>`:''}`; };
-  return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Só a ARVS vê esta lista. Cada linha é uma pessoa; marque os acessos que ela tem (pode ter mais do que um: por exemplo, o gestor de um clube que também é PCR fica com «Clube» e «Oficial»). «ARVS» já inclui tudo. O oficial tem um cargo por etapa e é esse cargo que lhe dá os acessos nessa etapa (pode ser PCR numa etapa e MCP noutra). Cargos: ${Object.entries(CARGOS).map(([k,v])=>`<b>${k}</b> ${esc(v)}`).join(' · ')}. Ao mudar a palavra-passe ou retirar um utilizador, a sessão dele termina na ação seguinte.</p>
+     ${(A.oficial||A.treinador)&&!A.arvs?`<tr class="usrsub"><td colspan="${5+USR_ACESSO.length}">${A.treinador?`<div class="usrnoms"><span class="mute">Classes que<br>treina:</span>${S.classes.map(c=>`<label class="usrnom"><input type="checkbox" data-usr="${i}" data-f="cls" value="${esc(c.id)}" ${(u.classes||[]).includes(c.id)?'checked':''}> ${esc(c.name)}</label>`).join('')}</div>`:''}${A.oficial?`<div class="usrnoms"><span class="mute">Cargo de oficial<br>em cada etapa:</span>${S.stages.map(nomSel).join('')}</div>`:''}</td></tr>`:''}`; };
+  return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Só a ARVS vê esta lista. Cada linha é uma pessoa; marque os acessos que ela tem (pode ter mais do que um: por exemplo, o gestor de um clube que também é PCR fica com «Clube» e «Oficial»). «ARVS» já inclui tudo. O oficial tem um cargo por etapa e é esse cargo que lhe dá os acessos nessa etapa (pode ser PCR numa etapa e MCP noutra). Cargos: ${Object.entries(CARGOS).map(([k,v])=>`<b>${k}</b> ${esc(v)}`).join(' · ')}. O treinador tem um clube e as classes que treina: inscreve e retira os atletas do seu clube nessas classes, vê os dados deles e os pedidos que os envolvem (não acumula com «Clube», que já tem tudo isso). Ao mudar a palavra-passe ou retirar um utilizador, a sessão dele termina na ação seguinte.</p>
    <div class="scroll usrscroll"><table class="usrtab"><thead><tr><th>Nome</th><th title="Licença desportiva">L.D.</th><th>Utilizador</th><th>Palavra-passe</th>${USR_ACESSO.map(([k,l,futuro])=>`<th class="rad"${futuro?' title="Ainda não disponível"':''}>${esc(l).replace(' (','<br>(')}${futuro?'<br><span class="mute" style="font-weight:400">em breve</span>':''}</th>`).join('')}<th></th></tr></thead><tbody>${USERS.map(row).join('')}</tbody></table></div>
    <div class="row" style="margin-top:12px"><button data-act="usradd">+ Novo utilizador</button><button class="pri" data-act="usrsave">Gravar utilizadores</button><button class="ghost" data-act="usrreload">Recarregar</button></div></div>`;
 }
 function readUsers(){ if(!Array.isArray(USERS)) return;
+  document.querySelectorAll('[data-usr][data-f="cls"]').forEach(i=>{ const u=USERS[+i.dataset.usr]; if(u) u.classes=[]; });
   document.querySelectorAll('[data-usr]').forEach(i=>{ const u=USERS[+i.dataset.usr]; if(!u) return; const f=i.dataset.f, v=i.value.trim();
   if(f==='ac'){ if(!i.disabled) userAcs(u)[v]=i.checked; }
+  else if(f==='cls'){ if(i.checked&&!u.classes.includes(v)) u.classes.push(v); }
   else if(f==='nom'){ u.nomeacoes=u.nomeacoes||{}; if(v) u.nomeacoes[i.dataset.st]=v; else delete u.nomeacoes[i.dataset.st]; }
   else u[f]=v; }); }
 /* Uma caixa mudou: ARVS exclui as outras (já tem tudo); Clube sem clube escolhido fica com o primeiro da lista. */
 function usrAcMudou(t){ readUsers(); const u=USERS[+t.dataset.usr]; if(!u) return; const A=userAcs(u);
-  if(t.value==='arvs'&&t.checked){ A.clube=false; A.oficial=false; } else if(t.checked) A.arvs=false;
-  if(A.clube&&(!u.clube||u.clube==='ARVS'||u.clube==='JURI')) u.clube=clube1(); render(); }
+  if(t.value==='arvs'&&t.checked){ A.clube=false; A.oficial=false; A.treinador=false; }
+  else if(t.checked){ A.arvs=false; if(t.value==='clube') A.treinador=false; if(t.value==='treinador') A.clube=false; }
+  if((A.clube||A.treinador)&&(!u.clube||u.clube==='ARVS'||u.clube==='JURI')) u.clube=clube1(); render(); }
 async function saveUsers(){
   readUsers(); const map={}, seen={};
   for(const u of USERS){ const k=String(u.user||'').trim().toLowerCase(); if(!k){ V.msg=['err','Há um utilizador sem nome de utilizador.']; return render(); }
     if(seen[k]){ V.msg=['err','O utilizador "'+k+'" está repetido.']; return render(); } seen[k]=1;
     if(String(u.senha||'').length<4){ V.msg=['err','A palavra-passe de "'+k+'" tem de ter pelo menos 4 caracteres.']; return render(); }
-    const A=userAcs(u); if(!A.arvs&&!A.clube&&!A.oficial){ V.msg=['err','Marque pelo menos um acesso para "'+k+'".']; return render(); }
-    const t=A.arvs?'arvs':A.clube?'clube':'juiz', o={senha:u.senha,nome:u.nome||k,tipo:t,clube:t==='arvs'?'ARVS':t==='juiz'?'JURI':(u.clube&&u.clube!=='ARVS'&&u.clube!=='JURI'?u.clube:clube1())};
-    o.ld=u.ld||''; if(t!=='arvs') o.nomeacoes=A.oficial?(u.nomeacoes||{}):{}; map[k]=o; }
+    const A=userAcs(u); if(!A.arvs&&!A.clube&&!A.oficial&&!A.treinador){ V.msg=['err','Marque pelo menos um acesso para "'+k+'".']; return render(); }
+    const tc=(u.classes||[]).filter(id=>S.classes.some(c=>c.id===id));
+    if(!A.arvs&&!A.clube&&A.treinador&&!tc.length){ V.msg=['err','Escolha as classes que "'+k+'" treina.']; return render(); }
+    const t=A.arvs?'arvs':A.clube?'clube':A.treinador?'treinador':'juiz', o={senha:u.senha,nome:u.nome||k,tipo:t,clube:t==='arvs'?'ARVS':t==='juiz'?'JURI':(u.clube&&u.clube!=='ARVS'&&u.clube!=='JURI'?u.clube:clube1())};
+    o.ld=u.ld||''; if(t!=='arvs') o.nomeacoes=A.oficial?(u.nomeacoes||{}):{}; if(t==='treinador') o.classes=tc; map[k]=o; }
   V.msg=['warn','A gravar utilizadores…']; render();
   try{ const r=JSON.parse(await gasCall('gravarUtilizadores',map,CAP.code||''));
     V.msg=r.ok?['ok','Utilizadores gravados.']:['err',r.code==='lockout'?'Tem de ficar pelo menos um utilizador ARVS (e o seu).':'Não foi possível gravar ('+r.code+').'];
