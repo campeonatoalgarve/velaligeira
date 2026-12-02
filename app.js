@@ -199,7 +199,7 @@ function viewCriarConta(){ const f=ATL.nova||{}, v=k=>esc(f[k]||'');
    ${inp('email','Email (atleta ou responsável)','maxlength="80" type="email"')}
    <input data-an="site" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
    <div class="row" style="margin-top:12px"><button class="pri" type="button" data-act="atlcriar" ${ATL.busy?'disabled':''}>${ATL.busy?'A criar…':'Criar conta'}</button><button type="button" class="ghost" data-act="atlvoltar">Voltar</button></div></div></div></section>`; }
-const ATL_ERR={nascinv:'A data de nascimento não é válida.',nome:'Ainda não está inscrito: escreva o seu nome (primeiro e último).',temconta:'Esta licença desportiva já tem acesso à página (utilizador de clube, treinador ou oficial). Entre com esse utilizador: o separador «Eu, atleta» tem os seus dados.',ld:'A licença desportiva deve ter só algarismos (até 12).',nasc:'A data de nascimento não é igual à da inscrição. Confirme a data ou fale com o seu clube.',semnasc:'A sua inscrição ainda não tem a data de nascimento. Peça ao seu clube para a acrescentar e depois crie a conta.',existe:'Já existe uma conta para essa licença desportiva. Se não foi criada por si, ou se se esqueceu da palavra-passe, fale com a ARVS.',usado:'Esse nome de utilizador já existe. Escolha outro.',user:'O nome de utilizador deve ter 3 a 30 caracteres: letras sem acentos, números, ponto, hífen ou sublinhado.',senha:'A palavra-passe deve ter pelo menos 6 caracteres.',bloq:'Demasiadas tentativas com essa licença. Espere uma hora e tente outra vez.',senhaAtual:'A palavra-passe atual não está certa.'};
+const ATL_ERR={nome1:'O primeiro nome não pode mudar (pode corrigir os outros nomes). Para outras mudanças, fale com a ARVS.',nascinv:'A data de nascimento não é válida.',nome:'Ainda não está inscrito: escreva o seu nome (primeiro e último).',temconta:'Esta licença desportiva já tem acesso à página (utilizador de clube, treinador ou oficial). Entre com esse utilizador: o separador «Eu, atleta» tem os seus dados.',ld:'A licença desportiva deve ter só algarismos (até 12).',nasc:'A data de nascimento não é igual à da inscrição. Confirme a data ou fale com o seu clube.',semnasc:'A sua inscrição ainda não tem a data de nascimento. Peça ao seu clube para a acrescentar e depois crie a conta.',existe:'Já existe uma conta para essa licença desportiva. Se não foi criada por si, ou se se esqueceu da palavra-passe, fale com a ARVS.',usado:'Esse nome de utilizador já existe. Escolha outro.',user:'O nome de utilizador deve ter 3 a 30 caracteres: letras sem acentos, números, ponto, hífen ou sublinhado.',senha:'A palavra-passe deve ter pelo menos 6 caracteres.',bloq:'Demasiadas tentativas com essa licença. Espere uma hora e tente outra vez.',senhaAtual:'A palavra-passe atual não está certa.'};
 async function atlCriar(){ const f={}; document.querySelectorAll('[data-an]').forEach(i=>f[i.dataset.an]=i.value.trim()); f.user=(f.user||'').toLowerCase();
   ATL.nova={ld:f.ld,nasc:f.nasc,nome:f.nome,user:f.user,tel:f.tel,email:f.email}; ATL.err='';
   if(!f.ld||!f.nasc||!f.user||!f.senha){ ATL.err='Preencha a licença, a data de nascimento, o utilizador e a palavra-passe.'; render(); return; }
@@ -1152,26 +1152,31 @@ function secMeusPedidos(M){ if(!JURI.full){ loadPedidos(); return '<p class="mut
 /* Conta: utilizador, contactos e palavra-passe. A L.D. e a data de nascimento só se veem. */
 function secAtlConta(M){ const a=ATL.conta; if(!a){ loadConta(); return '<p class="mute">A carregar a conta…</p>'; }
   if(a.err) return `<div class="msg err">Não foi possível ler a conta (${esc(a.err)}).</div>`;
-  const nasc=M.length?nascOf(M[0].e):'';
+  const nasc=(M.length?nascOf(M[0].e):'')||a.nasc||'', pend=!!(CAP.atlEstado&&CAP.atlEstado!=='ok');
   return `<div class="card" style="max-width:560px"><h2>Conta e contactos</h2>
-   <div class="grid2"><div class="fld"><span>Utilizador</span><div>${esc(a.user)}</div></div><div class="fld"><span>Licença desportiva</span><div>${esc(a.ld)}</div></div><div class="fld"><span>Estado da conta</span><div>${esc(ATL_EST[a.estado||CAP.atlEstado||'ok'])}</div></div>
+   <input type="text" name="username" autocomplete="username" value="${esc(a.user)}" readonly tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
+   <div class="grid2"><div class="fld"><span>Utilizador</span><div>${esc(a.user)}</div></div>${pend?`<label class="fld"><span>Nome <span class="mute">(o primeiro nome fica)</span></span><input data-ac="nome" value="${esc(a.nome||CAP.me||'')}" maxlength="60" autocomplete="off"></label><span></span>`:''}<div class="fld"><span>Licença desportiva</span><div>${esc(a.ld)}</div></div><div class="fld"><span>Estado da conta</span><div>${esc(ATL_EST[a.estado||CAP.atlEstado||'ok'])}</div></div>
     <div class="fld"><span>Data de nascimento</span><div>${nasc?esc(fmtData(nasc)):'<span class="mute">—</span>'}</div></div><div class="fld"><span>Conta criada em</span><div>${esc(a.em||'')}</div></div>
-    <label class="fld"><span>Telefone (atleta ou responsável)</span><input data-ac="tel" value="${esc(a.tel)}" maxlength="30" inputmode="tel"></label>
-    <label class="fld"><span>Email (atleta ou responsável)</span><input data-ac="email" value="${esc(a.email)}" maxlength="80" type="email"></label></div>
+    <label class="fld"><span>Telefone (atleta ou responsável)</span><input data-ac="tel" value="${esc(a.tel)}" maxlength="30" inputmode="tel" autocomplete="off"></label>
+    <label class="fld"><span>Email (atleta ou responsável)</span><input data-ac="email" value="${esc(a.email)}" maxlength="80" type="email" autocomplete="off"></label></div>
    <p class="note">Os contactos só os veem os oficiais quando entrega um pedido (vêm já preenchidos no formulário). A licença desportiva e a data de nascimento não se alteram aqui: se estiverem erradas, fale com o seu clube.</p>
    <h3 style="margin-top:14px">Mudar a palavra-passe <span class="mute" style="font-weight:400">(opcional)</span></h3>
-   <div class="grid2"><label class="fld"><span>Palavra-passe atual</span><input data-ac="senhaAtual" type="password" maxlength="100" autocomplete="current-password"></label><span></span>
+   <div class="grid2"><label class="fld"><span>Palavra-passe atual</span><input data-ac="senhaAtual" type="password" maxlength="100" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')"></label><span></span>
     <label class="fld"><span>Nova palavra-passe</span><input data-ac="senhaNova" type="password" maxlength="100" autocomplete="new-password"></label>
     <label class="fld"><span>Repita a nova</span><input data-ac="senhaNova2" type="password" maxlength="100" autocomplete="new-password"></label></div>
    <div class="row" style="margin-top:12px"><button class="pri" data-act="atlconta">Gravar</button></div></div>`; }
 async function atlGravarConta(){ const f={}; document.querySelectorAll('[data-ac]').forEach(i=>f[i.dataset.ac]=i.value.trim());
   if(f.senhaNova&&f.senhaNova!==f.senhaNova2){ V.msg=['err','As duas palavras-passe novas não são iguais.']; render(); return; }
   if(f.senhaNova&&f.senhaNova.length<6){ V.msg=['err',ATL_ERR.senha]; render(); return; }
+  if(f.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)){ V.msg=['err','O email não parece válido.']; render(); return; }
+  if(!f.senhaNova) delete f.senhaAtual;
+  if('nome' in f){ f.nome=f.nome.replace(/\s+/g,' ').toUpperCase(); if(!f.nome||f.nome===(ATL.conta.nome||'')) delete f.nome; }
   delete f.senhaNova2; V.msg=['warn','A gravar…']; render();
   try{ const r=JSON.parse(await gasCall('gravarConta',CAP.code,f));
-    if(r.ok){ ATL.conta=Object.assign({},ATL.conta,{tel:f.tel,email:f.email});
+    if(r.ok){ ATL.conta=Object.assign({},ATL.conta,{tel:f.tel,email:f.email},f.nome?{nome:f.nome}:{});
+      if(f.nome){ CAP.me=f.nome; try{ const s1=JSON.parse(sessionStorage.getItem('ca_ses')||'{}'); s1.nome=f.nome; sessionStorage.setItem('ca_ses',JSON.stringify(s1)); }catch(e){} }
       if(r.token){ CAP.code=r.token; try{ const s0=JSON.parse(sessionStorage.getItem('ca_ses')||'{}'); s0.token=r.token; sessionStorage.setItem('ca_ses',JSON.stringify(s0)); }catch(e){} }
-      DIRTY=false; V.msg=['ok',r.token?'Gravado. A palavra-passe foi mudada (as sessões noutros dispositivos terminaram).':'Contactos gravados.']; }
+      DIRTY=false; V.msg=['ok',r.token?'Gravado. A palavra-passe foi mudada (as sessões noutros dispositivos terminaram).':'Gravado.']; }
     else V.msg=['err',ATL_ERR[r.code]||(r.code==='denied'?'A sessão expirou. Saia e entre outra vez.':'Não foi possível gravar ('+r.code+').')]; }
   catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; }
   render(); }
