@@ -1476,32 +1476,44 @@ async function loadUsers(){ if(usersLoading) return; usersLoading=true;
   catch(e){ USERS={err:String(e&&e.message||e)}; } finally{ usersLoading=false; render(); } }
 const genPass = () => { const a='abcdefghjkmnpqrstuvwxyz', n='23456789'; let p=''; for(let i=0;i<4;i++) p+=a[Math.floor(Math.random()*a.length)]; p+='-'; for(let i=0;i<4;i++) p+=n[Math.floor(Math.random()*n.length)]; return p; };
 const userTipo = u => u.tipo||(u.clube==='ARVS'?'arvs':'clube');
+/* Tipo de acesso numa só escolha (bolinhas): ARVS, Clube, Comissão de Regatas, Comissão de Protestos; Treinador e Atleta ficam para depois.
+   CR e CP são utilizadores «juiz» com a comissão guardada em «com»; nas etapas escolhe-se Presidente ou Membro. */
+const USR_ACESSO=[['arvs','ARVS'],['clube','Clube'],['cr','Comissão de Regatas'],['cp','Comissão de Protestos'],['treinador','Treinador',1],['atleta','Atleta',1]];
+const userCom = u => u.com||(Object.values(u.nomeacoes||{}).some(c=>c==='PCR'||c==='MCR')&&!Object.values(u.nomeacoes||{}).some(c=>c==='PCP'||c==='MCP')?'cr':'cp');
+const userAcesso = u => { const t=userTipo(u); return t==='juiz'?userCom(u):t; };
 function secUsers(){
   if(USERS===null){ loadUsers(); return '<p class="mute">A carregar utilizadores…</p>'; }
   if(USERS.err) return `<div class="msg err">Não foi possível ler os utilizadores (${esc(USERS.err)}).</div>`;
-  const row=(u,i)=>{ const t=userTipo(u);
-    return `<tr><td><input data-usr="${i}" data-f="user" value="${esc(u.user)}" style="width:11em" autocomplete="off"></td>
-     <td><input data-usr="${i}" data-f="senha" value="${esc(u.senha)}" style="width:8em" autocomplete="off"> <button class="sm ghost" data-act="usrgen" data-i="${i}" title="Gerar nova palavra-passe">↻</button></td>
-     <td><input data-usr="${i}" data-f="nome" value="${esc(u.nome)}" style="width:13em"></td>
-     <td><select data-usr="${i}" data-f="tipo">${[['arvs','ARVS'],['clube','Clube'],['juiz','Juiz']].map(([k,l])=>`<option value="${k}" ${t===k?'selected':''}>${l}</option>`).join('')}</select></td>
-     <td>${t==='clube'?`<select data-usr="${i}" data-f="clube">${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}" ${c.code===u.clube?'selected':''}>${esc(c.code)}</option>`).join('')}</select>`:t==='juiz'?`<input class="small" data-usr="${i}" data-f="ld" value="${esc(u.ld||'')}" placeholder="L.D." style="width:5em">`:'<span class="mute">tudo</span>'}</td>
-     <td>${t==='juiz'?S.stages.map(st=>`<label class="row" style="gap:4px;display:inline-flex;margin:0 8px 4px 0">${esc(st.name)} <select data-usr="${i}" data-f="nom" data-st="${st.id}"><option value=""></option>${Object.keys(CARGOS).map(k=>`<option value="${k}" ${(u.nomeacoes||{})[st.id]===k?'selected':''} title="${esc(CARGOS[k])}">${k}</option>`).join('')}</select></label>`).join(''):''}</td>
-     <td><button class="sm ghost" data-act="usrdel" data-i="${i}">Retirar</button></td></tr>`; };
-  return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Só a ARVS vê esta lista. Cargos: ${Object.entries(CARGOS).map(([k,v])=>`<b>${k}</b> ${esc(v)}`).join(' · ')}. Ao mudar a palavra-passe ou retirar um utilizador, a sessão dele termina na ação seguinte.</p>
-   <div class="scroll"><table><thead><tr><th>Utilizador</th><th>Palavra-passe</th><th>Nome</th><th>Tipo</th><th>Clube / L.D.</th><th>Nomeações</th><th></th></tr></thead><tbody>${USERS.map(row).join('')}</tbody></table></div>
+  const row=(u,i)=>{ const ac=userAcesso(u), com=ac==='cr'?'CR':'CP';
+    const rad=([k,l,futuro])=>`<td class="rad"><input type="radio" name="usrac${i}" data-usr="${i}" data-f="tipo" value="${k}" ${ac===k?'checked':''} ${futuro?'disabled title="Ainda não disponível"':`title="${esc(l)}"`} aria-label="${esc(l)}">${k==='clube'&&ac==='clube'?`<br><select data-usr="${i}" data-f="clube" style="margin-top:4px">${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}" ${c.code===u.clube?'selected':''}>${esc(c.code)}</option>`).join('')}</select>`:''}</td>`;
+    const nomSel=st=>{ const v=(u.nomeacoes||{})[st.id]||'', outra=v&&!v.endsWith(com);
+      return `<label class="usrnom">${esc(st.name)} <select data-usr="${i}" data-f="nom" data-st="${st.id}"><option value="">—</option><option value="P${com}" ${v==='P'+com?'selected':''}>Presidente</option><option value="M${com}" ${v==='M'+com?'selected':''}>Membro</option>${outra?`<option value="${esc(v)}" selected>${esc(v)} (outra comissão)</option>`:''}</select></label>`; };
+    return `<tr><td><input data-usr="${i}" data-f="nome" value="${esc(u.nome)}" style="width:12em" placeholder="Nome"></td>
+     <td><input data-usr="${i}" data-f="user" value="${esc(u.user)}" style="width:8.5em" autocomplete="off"></td>
+     <td><input data-usr="${i}" data-f="senha" value="${esc(u.senha)}" style="width:6.5em" autocomplete="off"> <button class="sm ghost" data-act="usrgen" data-i="${i}" title="Gerar nova palavra-passe">↻</button></td>
+     ${USR_ACESSO.map(rad).join('')}
+     <td><button class="sm ghost" data-act="usrdel" data-i="${i}" title="Retirar utilizador">✕</button></td></tr>
+     ${ac==='cr'||ac==='cp'?`<tr class="usrsub"><td colspan="${4+USR_ACESSO.length}"><span class="mute">${ac==='cr'?'Comissão de Regatas':'Comissão de Protestos'} · nomeações:</span> ${S.stages.map(nomSel).join('')}<label class="usrnom">L.D. <input class="small" data-usr="${i}" data-f="ld" value="${esc(u.ld||'')}" style="width:5em"></label></td></tr>`:''}`; };
+  return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Só a ARVS vê esta lista. Escolha o tipo de acesso de cada utilizador. Na Comissão de Regatas e na Comissão de Protestos, indique em que etapas está nomeado (Presidente ou Membro). Ao mudar a palavra-passe ou retirar um utilizador, a sessão dele termina na ação seguinte.</p>
+   <div class="scroll"><table class="usrtab"><thead><tr><th>Nome</th><th>Utilizador</th><th>Palavra-passe</th>${USR_ACESSO.map(([k,l,futuro])=>`<th class="rad"${futuro?' title="Ainda não disponível"':''}>${esc(l).replace(' de ','<br>de ')}${futuro?'<br><span class="mute" style="font-weight:400">em breve</span>':''}</th>`).join('')}<th></th></tr></thead><tbody>${USERS.map(row).join('')}</tbody></table></div>
    <div class="row" style="margin-top:12px"><button data-act="usradd">+ Novo utilizador</button><button class="pri" data-act="usrsave">Gravar utilizadores</button><button class="ghost" data-act="usrreload">Recarregar</button></div></div>`;
 }
-function readUsers(){ if(!Array.isArray(USERS)) return; document.querySelectorAll('[data-usr]').forEach(i=>{ const u=USERS[+i.dataset.usr]; if(!u) return; const f=i.dataset.f, v=i.value.trim();
+function readUsers(){ if(!Array.isArray(USERS)) return; const antes=USERS.map(u=>userAcesso(u));
+  document.querySelectorAll('[data-usr]').forEach(i=>{ const u=USERS[+i.dataset.usr]; if(!u) return; const f=i.dataset.f, v=i.value.trim();
+  if(i.type==='radio'&&!i.checked) return;
   if(f==='nom'){ u.nomeacoes=u.nomeacoes||{}; if(v) u.nomeacoes[i.dataset.st]=v; else delete u.nomeacoes[i.dataset.st]; }
-  else if(f==='tipo'){ u.tipo=v; if(v==='arvs') u.clube='ARVS'; else if(v==='juiz') u.clube='JURI'; else if(!u.clube||u.clube==='ARVS'||u.clube==='JURI') u.clube=(S.clubs.find(c=>c.code!=='ARVS')||{}).code||''; }
-  else u[f]=v; }); }
+  else if(f==='tipo'){ if(v==='cr'||v==='cp'){ u.tipo='juiz'; u.com=v; u.clube='JURI'; } else { u.tipo=v; delete u.com; if(v==='arvs') u.clube='ARVS'; else if(!u.clube||u.clube==='ARVS'||u.clube==='JURI') u.clube=(S.clubs.find(c=>c.code!=='ARVS')||{}).code||''; } }
+  else u[f]=v; });
+  // Mudou de comissão (CR ↔ CP): as nomeações passam para a nova comissão (Presidente continua Presidente).
+  USERS.forEach((u,k)=>{ const ag=userAcesso(u); if((antes[k]==='cr'||antes[k]==='cp')&&(ag==='cr'||ag==='cp')&&antes[k]!==ag){ const de=antes[k].toUpperCase(), para=ag.toUpperCase();
+    Object.keys(u.nomeacoes||{}).forEach(st=>{ const c=u.nomeacoes[st]; if(c.endsWith(de)) u.nomeacoes[st]=c[0]+para; }); } }); }
 async function saveUsers(){
   readUsers(); const map={}, seen={};
   for(const u of USERS){ const k=String(u.user||'').trim().toLowerCase(); if(!k){ V.msg=['err','Há um utilizador sem nome de utilizador.']; return render(); }
     if(seen[k]){ V.msg=['err','O utilizador "'+k+'" está repetido.']; return render(); } seen[k]=1;
     if(String(u.senha||'').length<4){ V.msg=['err','A palavra-passe de "'+k+'" tem de ter pelo menos 4 caracteres.']; return render(); }
     const t=userTipo(u), o={senha:u.senha,nome:u.nome||k,tipo:t,clube:t==='arvs'?'ARVS':t==='juiz'?'JURI':u.clube};
-    if(t==='juiz'){ o.ld=u.ld||''; o.nomeacoes=u.nomeacoes||{}; } map[k]=o; }
+    if(t==='juiz'){ o.ld=u.ld||''; o.nomeacoes=u.nomeacoes||{}; o.com=userCom(u); } map[k]=o; }
   V.msg=['warn','A gravar utilizadores…']; render();
   try{ const r=JSON.parse(await gasCall('gravarUtilizadores',map,CAP.code||''));
     V.msg=r.ok?['ok','Utilizadores gravados.']:['err',r.code==='lockout'?'Tem de ficar pelo menos um utilizador ARVS (e o seu).':'Não foi possível gravar ('+r.code+').'];
@@ -1533,7 +1545,7 @@ document.addEventListener('click', async ev=>{
   if(a==='saveslist'){ readStageList(); const st=nextStage(); await save(`Inscritos na etapa ${st?st.name:''} · ${cls(V.cls).name} (${CAP.me||V.club||''})`); return; }
   if(a==='docopen'){ docOpen(t.dataset.id,t); return; }
   if(a==='docdel'){ askConfirm('Apagar este documento da etapa?',async()=>{ const st=stage(V.stage); try{ const r=JSON.parse(await gasCall('apagarDoc',st.id,t.dataset.id,CAP.code||'')); V.msg=r.ok?['ok','Documento apagado.']:['err','Não foi possível apagar ('+r.code+').']; }catch(e){ V.msg=['err','Não foi possível apagar.']; } delete DOCS_P[st.id]; render(); }); return; }
-  if(a==='usradd'){ readUsers(); USERS.push({user:'',senha:genPass(),nome:'',tipo:'juiz',clube:'JURI',nomeacoes:{}}); render(); return; }
+  if(a==='usradd'){ readUsers(); USERS.push({user:'',senha:genPass(),nome:'',tipo:'juiz',com:'cp',clube:'JURI',nomeacoes:{}}); render(); return; }
   if(a==='usrdel'){ readUsers(); USERS.splice(+t.dataset.i,1); render(); return; }
   if(a==='usrgen'){ readUsers(); USERS[+t.dataset.i].senha=genPass(); render(); return; }
   if(a==='usrsave'){ saveUsers(); return; }
