@@ -1252,6 +1252,8 @@ function clearDraft(){ try{ sessionStorage.removeItem('ca_draft'); }catch(e){} }
    - Regata a meio (rascunho): pode ficar guardada neste dispositivo, só para o mesmo utilizador; volta quando ele entrar outra vez.
    - Alterações em tabelas (inscritos, presenças, utilizadores…): avisa para gravar antes de sair. */
 let DIRTY=false, LEAVING=false;
+document.addEventListener('input', ev=>{ if(ev.target&&ev.target.id==='usrq'){ V.usrQ=ev.target.value; usrFiltra(); } });
+document.addEventListener('change', ev=>{ if(ev.target&&ev.target.id==='usrclube'){ readUsers(); V.usrClube=ev.target.value; render(); } });
 document.addEventListener('input', ev=>{ const t=ev.target; if(CAP.code&&t.closest&&t.closest('#root')&&(t.dataset.ent||t.dataset.pres||t.dataset.reg||t.dataset.usr)) DIRTY=true; });
 window.addEventListener('beforeunload', ev=>{ if(!LEAVING&&CAP.code&&(DIRTY||V.editor?.lines?.length)){ ev.preventDefault(); ev.returnValue=''; } });
 function draftPendente(){ const d=readDraft(); if(!d||!d.race) return null; const r=S.races.find(x=>x.id===d.race.id); return r&&r.at===d.race.at?null:d; }
@@ -1524,23 +1526,37 @@ const userAcs = u => { if(!u.acs){ const t=userTipo(u); u.acs={arvs:t==='arvs',c
 /* Nome curto da etapa para caber numa linha (ex.: «Vila Real de Santo António» → «VRSto António») */
 const nomeCurto = n => String(n||'').replace(/^Vila Real de Santo António$/i,'VRSto António');
 const clube1 = () => (S.clubs.find(c=>c.code!=='ARVS')||{}).code||'';
+/* Abas da lista de utilizadores: quem tem vários acessos aparece em todas as abas desses acessos (é a mesma pessoa, o mesmo registo).
+   Quem perde o acesso da aba enquanto se edita fica visível (u._fica) até mudar de aba ou gravar. */
+const USR_ABAS=[['todos','Todos'],['arvs','ARVS'],['clube','Clubes'],['oficial','Oficiais'],['treinador','Treinadores'],['atleta','Atletas']];
+const usrNaAba = (u,tab) => tab==='todos' || !!userAcs(u)[tab] || u._fica===tab;
+const usrTexto = u => norm([u.nome,u.user,u.ld,u.clube,(S.clubs.find(c=>c.code===u.clube)||{}).name].join(' '));
+const usrVisivel = (u,tab) => usrNaAba(u,tab) && (!V.usrClube || u.clube===V.usrClube || u._fica) && (!V.usrQ || u._fica || usrTexto(u).includes(norm(V.usrQ)));
+function usrFiltra(){ const q=norm(V.usrQ||''); document.querySelectorAll('tr[data-usrrow]').forEach(tr=>{ const u=USERS[+tr.dataset.usrrow]; if(!u) return;
+  const ok=!q||u._fica||usrTexto(u).includes(q); tr.hidden=!ok; const sub=tr.nextElementSibling; if(sub&&sub.classList.contains('usrsub')) sub.hidden=!ok; }); }
 function secUsers(){
   if(USERS===null){ loadUsers(); return '<p class="mute">A carregar utilizadores…</p>'; }
   if(USERS.err) return `<div class="msg err">Não foi possível ler os utilizadores (${esc(USERS.err)}).</div>`;
+  const tab=USR_ABAS.some(([k])=>k===V.usrTab)?V.usrTab:'todos';
   const row=(u,i)=>{ const A=userAcs(u);
+    if(!usrVisivel(u,tab)) return '';
+    const tambem=tab==='todos'?'':USR_ACESSO.filter(([k,,f])=>!f&&k!==tab&&A[k]).map(([,l])=>l.replace(/ \(.*\)/,''));
     const cx=([k,l,futuro])=>`<td class="rad"><input type="checkbox" data-usr="${i}" data-f="ac" value="${k}" ${A[k]?'checked':''} ${futuro?'disabled title="Ainda não disponível"':`title="${esc(l)}"`} aria-label="${esc(l)}">${(k==='clube'&&A.clube)||(k==='treinador'&&A.treinador)?`<br><select class="usrsel" data-usr="${i}" data-f="clube" style="margin-top:4px">${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}" ${c.code===u.clube?'selected':''}>${esc(c.code)}</option>`).join('')}</select>`:''}</td>`;
     const nomSel=st=>{ const v=(u.nomeacoes||{})[st.id]||'';
       return `<label class="usrnom" title="${esc(st.name)}"><span>${esc(nomeCurto(st.name))}</span><select class="usrsel" data-usr="${i}" data-f="nom" data-st="${st.id}"><option value="">—</option>${Object.keys(CARGOS).map(k=>`<option value="${k}" ${v===k?'selected':''} title="${esc(CARGOS[k])}">${k}</option>`).join('')}</select></label>`; };
-    return `<tr><td><input data-usr="${i}" data-f="nome" value="${esc(u.nome)}" style="width:12em" placeholder="Nome"></td>
+    return `<tr data-usrrow="${i}"><td><input data-usr="${i}" data-f="nome" value="${esc(u.nome)}" style="width:12em" placeholder="Nome">${tambem.length?`<div class="mute" style="font-size:12px;margin-top:2px">também ${esc(tambem.join(' + '))}</div>`:''}</td>
      <td><input data-usr="${i}" data-f="ld" value="${esc(u.ld||'')}" style="width:5.5em" inputmode="numeric" placeholder="L.D." title="Licença desportiva"></td>
      <td><input data-usr="${i}" data-f="user" value="${esc(u.user)}" style="width:8.5em" autocomplete="off"></td>
      <td><input data-usr="${i}" data-f="senha" value="${esc(u.senha)}" style="width:6.5em" autocomplete="off"> <button class="sm ghost" data-act="usrgen" data-i="${i}" title="Gerar nova palavra-passe">↻</button></td>
      ${USR_ACESSO.map(cx).join('')}
      <td><button class="sm ghost" data-act="usrdel" data-i="${i}" title="Retirar utilizador">✕</button></td></tr>
-     ${(A.oficial||A.treinador)&&!A.arvs?`<tr class="usrsub"><td colspan="${5+USR_ACESSO.length}">${A.treinador?`<div class="usrnoms"><span class="mute">Classes que<br>treina:</span>${S.classes.map(c=>`<label class="usrnom"><span>${esc(c.name)}</span><input type="checkbox" data-usr="${i}" data-f="cls" value="${esc(c.id)}" ${(u.classes||[]).includes(c.id)?'checked':''} style="width:18px;height:18px;margin:6px 0"></label>`).join('')}</div>`:''}${A.oficial?`<div class="usrnoms"><span class="mute">Cargo de oficial<br>em cada etapa:</span>${S.stages.map(nomSel).join('')}</div>`:''}</td></tr>`:''}`; };
+     ${((A.oficial&&(tab==='todos'||tab==='oficial'))||(A.treinador&&(tab==='todos'||tab==='treinador')))&&!A.arvs?`<tr class="usrsub"><td colspan="${5+USR_ACESSO.length}">${A.treinador&&(tab==='todos'||tab==='treinador')?`<div class="usrnoms"><span class="mute">Classes que<br>treina:</span>${S.classes.map(c=>`<label class="usrnom"><span>${esc(c.name)}</span><input type="checkbox" data-usr="${i}" data-f="cls" value="${esc(c.id)}" ${(u.classes||[]).includes(c.id)?'checked':''} style="width:18px;height:18px;margin:6px 0"></label>`).join('')}</div>`:''}${A.oficial&&(tab==='todos'||tab==='oficial')?`<div class="usrnoms"><span class="mute">Cargo de oficial<br>em cada etapa:</span>${S.stages.map(nomSel).join('')}</div>`:''}</td></tr>`:''}`; };
   return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Só a ARVS vê esta lista. Cada linha é uma pessoa; marque os acessos que ela tem (pode ter mais do que um: por exemplo, o gestor de um clube que também é PCR fica com «Clube» e «Oficial»). «ARVS» já inclui tudo. O oficial tem um cargo por etapa e é esse cargo que lhe dá os acessos nessa etapa (pode ser PCR numa etapa e MCP noutra). Cargos: ${Object.entries(CARGOS).map(([k,v])=>`<b>${k}</b> ${esc(v)}`).join(' · ')}. O treinador tem um clube e as classes que treina: inscreve e retira os atletas do seu clube nessas classes, vê os dados deles e os pedidos que os envolvem (não acumula com «Clube», que já tem tudo isso). Ao mudar a palavra-passe ou retirar um utilizador, a sessão dele termina na ação seguinte.</p>
+   <div class="tabs" role="group" aria-label="Utilizadores por acesso" style="margin-bottom:8px">${USR_ABAS.map(([k,l])=>`<button class="tab" data-usrtab="${k}" aria-pressed="${tab===k}">${l} (${k==='todos'?USERS.length:USERS.filter(u=>userAcs(u)[k]).length})</button>`).join('')}</div>
+   <div class="row" style="margin-bottom:10px;gap:8px"><input id="usrq" type="search" value="${esc(V.usrQ||'')}" placeholder="Procurar nome, utilizador, L.D. ou clube" style="flex:1;min-width:14em;max-width:28em">${tab==='arvs'?'':`<select id="usrclube" title="Mostrar só um clube"><option value="">Todos os clubes</option>${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}" ${V.usrClube===c.code?'selected':''}>${esc(c.code)}</option>`).join('')}</select>`}</div>
+   ${tab==='atleta'&&!USERS.some(u=>userAcs(u).atleta)?'<div class="empty">O acesso de Atleta ainda não existe. Quando existir, os atletas aparecem aqui.</div>':''}
    <div class="scroll usrscroll"><table class="usrtab"><thead><tr><th>Nome</th><th title="Licença desportiva">L.D.</th><th>Utilizador</th><th>Palavra-passe</th>${USR_ACESSO.map(([k,l,futuro])=>`<th class="rad"${futuro?' title="Ainda não disponível"':''}>${esc(l).replace(' (','<br>(')}${futuro?'<br><span class="mute" style="font-weight:400">em breve</span>':''}</th>`).join('')}<th></th></tr></thead><tbody>${USERS.map(row).join('')}</tbody></table></div>
-   <div class="row" style="margin-top:12px"><button data-act="usradd">+ Novo utilizador</button><button class="pri" data-act="usrsave">Gravar utilizadores</button><button class="ghost" data-act="usrreload">Recarregar</button></div></div>`;
+   <div class="row" style="margin-top:12px"><button data-act="usradd"${tab==='atleta'?' disabled':''}>+ ${({clube:'Novo clube',oficial:'Novo oficial',treinador:'Novo treinador',arvs:'Novo utilizador ARVS'})[tab]||'Novo utilizador'}</button><button class="pri" data-act="usrsave">Gravar utilizadores</button><button class="ghost" data-act="usrreload">Recarregar</button></div></div>`;
 }
 function readUsers(){ if(!Array.isArray(USERS)) return;
   document.querySelectorAll('[data-usr][data-f="cls"]').forEach(i=>{ const u=USERS[+i.dataset.usr]; if(u) u.classes=[]; });
@@ -1551,6 +1567,7 @@ function readUsers(){ if(!Array.isArray(USERS)) return;
   else u[f]=v; }); }
 /* Uma caixa mudou: ARVS exclui as outras (já tem tudo); Clube sem clube escolhido fica com o primeiro da lista. */
 function usrAcMudou(t){ readUsers(); const u=USERS[+t.dataset.usr]; if(!u) return; const A=userAcs(u);
+  if(V.usrTab&&V.usrTab!=='todos') u._fica=V.usrTab;
   if(t.value==='arvs'&&t.checked){ A.clube=false; A.oficial=false; A.treinador=false; }
   else if(t.checked){ A.arvs=false; if(t.value==='clube') A.treinador=false; if(t.value==='treinador') A.clube=false; }
   if((A.clube||A.treinador)&&(!u.clube||u.clube==='ARVS'||u.clube==='JURI')) u.clube=clube1(); render(); }
@@ -1577,6 +1594,7 @@ document.addEventListener('click', async ev=>{
   if(t.dataset.gocls){ V.cls=t.dataset.gocls; return; }
   if(t.dataset.gostage){ V.stage=t.dataset.gostage; if(location.hash==='#etapas'){ ev.preventDefault(); render(); } return; }
   if(t.dataset.cls){ V.cls=t.dataset.cls; V.cat=''; render(); return; }
+  if(t.dataset.usrtab){ readUsers(); V.usrTab=t.dataset.usrtab; if(Array.isArray(USERS)) USERS.forEach(u=>delete u._fica); render(); return; }
   if(t.dataset.cat!==undefined&&t.classList.contains('chip')){ V.cat=t.dataset.cat; render(); return; }
   if(t.dataset.rk){ V.rk=t.dataset.rk; render(); return; }
   if(t.dataset.stage){ V.stage=t.dataset.stage; render(); return; }
@@ -1595,7 +1613,9 @@ document.addEventListener('click', async ev=>{
   if(a==='saveslist'){ readStageList(); const st=nextStage(); await save(`Inscritos na etapa ${st?st.name:''} · ${cls(V.cls).name} (${CAP.me||V.club||''})`); return; }
   if(a==='docopen'){ docOpen(t.dataset.id,t); return; }
   if(a==='docdel'){ askConfirm('Apagar este documento da etapa?',async()=>{ const st=stage(V.stage); try{ const r=JSON.parse(await gasCall('apagarDoc',st.id,t.dataset.id,CAP.code||'')); V.msg=r.ok?['ok','Documento apagado.']:['err','Não foi possível apagar ('+r.code+').']; }catch(e){ V.msg=['err','Não foi possível apagar.']; } delete DOCS_P[st.id]; render(); }); return; }
-  if(a==='usradd'){ readUsers(); USERS.push({user:'',senha:genPass(),nome:'',tipo:'juiz',clube:'JURI',nomeacoes:{},acs:{oficial:true}}); render(); return; }
+  if(a==='usradd'){ readUsers(); const tb=V.usrTab||'todos', ac=['arvs','clube','treinador'].includes(tb)?tb:'oficial';
+    USERS.push({user:'',senha:genPass(),nome:'',tipo:'juiz',clube:ac==='arvs'?'ARVS':ac==='oficial'?'JURI':clube1(),nomeacoes:{},classes:[],acs:{[ac]:true},_fica:tb}); render();
+    const r=[...document.querySelectorAll('tr[data-usrrow]')].pop(); if(r){ r.scrollIntoView({block:'nearest'}); r.querySelector('input')?.focus(); } return; }
   if(a==='usrdel'){ readUsers(); USERS.splice(+t.dataset.i,1); render(); return; }
   if(a==='usrgen'){ readUsers(); USERS[+t.dataset.i].senha=genPass(); render(); return; }
   if(a==='usrsave'){ saveUsers(); return; }
