@@ -1745,7 +1745,7 @@ function usrAcMudou(t){ readUsers(); const u=USERS[+t.dataset.usr]; if(!u) retur
   else if(t.checked){ A.arvs=false; if(t.value==='clube') A.treinador=false; if(t.value==='treinador') A.clube=false; }
   if((A.clube||A.treinador)&&(!u.clube||u.clube==='ARVS'||u.clube==='JURI')) u.clube=clube1(); render(); }
 async function saveUsers(){
-  readUsers(); const map={}, seen={};
+  readUsers(); const map={}, seen={}, ldDe={};
   for(const u of USERS){ const k=String(u.user||'').trim().toLowerCase(); if(!k){ V.msg=['err','Há um utilizador sem nome de utilizador.']; return render(); }
     if(seen[k]){ V.msg=['err','O utilizador "'+k+'" está repetido.']; return render(); } seen[k]=1;
     if(String(u.senha||'').length<4){ V.msg=['err','A palavra-passe de "'+k+'" tem de ter pelo menos 4 caracteres.']; return render(); }
@@ -1753,10 +1753,13 @@ async function saveUsers(){
     const tc=(u.classes||[]).filter(id=>S.classes.some(c=>c.id===id));
     if(!A.arvs&&!A.clube&&A.treinador&&!tc.length){ V.msg=['err','Escolha as classes que "'+k+'" treina.']; return render(); }
     const t=A.arvs?'arvs':A.clube?'clube':A.treinador?'treinador':'juiz', o={senha:u.senha,nome:u.nome||k,tipo:t,clube:t==='arvs'?'ARVS':t==='juiz'?'JURI':(u.clube&&u.clube!=='ARVS'&&u.clube!=='JURI'?u.clube:clube1())};
-    o.ld=u.ld||''; if(t!=='arvs') o.nomeacoes=A.oficial?(u.nomeacoes||{}):{}; if(t==='treinador') o.classes=tc; map[k]=o; }
+    o.ld=String(u.ld||'').trim();
+    if(o.ld){ if(ldDe[o.ld]){ V.msg=['err',`A L.D. ${o.ld} está em «${ldDe[o.ld]}» e em «${k}». Cada pessoa tem uma só L.D. e um só utilizador (com os acessos que precisar): junte as duas linhas numa só.`]; return render(); } ldDe[o.ld]=k;
+      const ac=Array.isArray(ATLS)&&ATLS.find(x=>String(x.ld).trim()===o.ld); if(ac){ V.msg=['err',`A L.D. ${o.ld} («${k}») já tem conta de atleta (utilizador «${ac.user}»). Uma pessoa só pode ter um utilizador: apague primeiro essa conta na aba Atletas.`]; return render(); } }
+    if(t!=='arvs') o.nomeacoes=A.oficial?(u.nomeacoes||{}):{}; if(t==='treinador') o.classes=tc; map[k]=o; }
   V.msg=['warn','A gravar utilizadores…']; render();
   try{ const r=JSON.parse(await gasCall('gravarUtilizadores',map,CAP.code||''));
-    V.msg=r.ok?['ok','Utilizadores gravados.']:['err',r.code==='lockout'?'Tem de ficar pelo menos um utilizador ARVS (e o seu).':'Não foi possível gravar ('+r.code+').'];
+    V.msg=r.ok?['ok','Utilizadores gravados.']:['err',r.code==='lockout'?'Tem de ficar pelo menos um utilizador ARVS (e o seu).':r.code==='ldrepetida'?`A L.D. ${r.ld} está repetida: cada pessoa tem um só utilizador.`:r.code==='ldconta'?`A L.D. ${r.ld} já tem conta de atleta: apague-a primeiro na aba Atletas.`:'Não foi possível gravar ('+r.code+').'];
     if(r.ok){ USERS=null; } }
   catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; }
   render(); }
