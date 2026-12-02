@@ -987,7 +987,7 @@ function viewClubes(){
   const myStages=S.stages.filter(canStage);
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
   let body='';
-  if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsPriv(canStage); else if(V.sec==='juri') body=secJuriGest(()=>true); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin();
+  if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsPriv(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin();
   return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${fotoOn()?'':' · leitura de fotografias indisponível nesta vista'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
    <div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${body}</div></section>`;
@@ -1425,13 +1425,16 @@ function openEditor(r){ const lines=r.results.map(x=>({k:uid(),sail:x.sail||entr
 
 /* ---------- Júri, documentos privados das etapas e utilizadores (servidor Google) ---------- */
 const CARGOS={PCR:'Presidente da Comissão de Regatas',MCR:'Membro da Comissão de Regatas',PCP:'Presidente da Comissão de Protestos',MCP:'Membro da Comissão de Protestos'};
-const isJuizDe = st => V.role==='juiz' && !!(CAP.nom||{})[st.id];
+const isJuizDe = st => !!(CAP.nom||{})[st.id]; // oficial ou clube com cargo acumulado nessa etapa
 const canDocs = st => canStage(st) || isJuizDe(st);
+/* As minhas nomeações: oficiais e utilizadores de clube com cargos acumulados (soSeTiver: só aparece se houver) */
+function cardNomeacoes(soSeTiver){ const nom=CAP.nom||{}, mine=S.stages.filter(st=>nom[st.id]); if(soSeTiver&&!mine.length) return '';
+  return `<div class="card"><h2>As minhas nomeações ${esc(S.season)}</h2>${mine.length?`<div class="scroll"><table><thead><tr><th>Etapa</th><th>Datas</th><th>Clube organizador</th><th>Cargo</th></tr></thead><tbody>${mine.map(st=>`<tr><td><b>${esc(st.name)}</b></td><td>${esc(st.dates||'a definir')}</td><td>${esc(clubName(st.club)||'a definir')}</td><td>${esc(CARGOS[nom[st.id]]||nom[st.id])}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Não tem nomeações nesta época.</p>'}</div>`; }
 function viewJuri(){
   const nom=CAP.nom||{}, mine=S.stages.filter(st=>nom[st.id]);
-  return `<section class="band"><div class="wrap"><h1>Comissão de Protestos</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')}</p>
+  return `<section class="band"><div class="wrap"><h1>Comissões</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
-   <div class="card"><h2>As minhas nomeações ${esc(S.season)}</h2>${mine.length?`<div class="scroll"><table><thead><tr><th>Etapa</th><th>Datas</th><th>Clube organizador</th><th>Cargo</th></tr></thead><tbody>${mine.map(st=>`<tr><td><b>${esc(st.name)}</b></td><td>${esc(st.dates||'a definir')}</td><td>${esc(clubName(st.club)||'a definir')}</td><td>${esc(CARGOS[nom[st.id]]||nom[st.id])}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Não tem nomeações nesta época.</p>'}</div>
+   ${cardNomeacoes()}
    ${mine.length?`<div style="margin-top:18px">${secDocsPriv(isJuizDe)}</div>`:''}
    <div style="margin-top:18px"><h2>Pedidos à Comissão de Protestos</h2>${secJuriGest(isJuizDe)}</div>
    <div class="card" style="margin-top:18px"><h2>Atletas inscritos</h2><p class="note">Só para consulta. A data de nascimento completa só se vê com sessão iniciada.</p>${clsTabs(V.cls)}${tabAtletasLeitura(V.cls)}</div></div></section>`;
@@ -1483,8 +1486,8 @@ const userAcesso = u => userTipo(u);
 function secUsers(){
   if(USERS===null){ loadUsers(); return '<p class="mute">A carregar utilizadores…</p>'; }
   if(USERS.err) return `<div class="msg err">Não foi possível ler os utilizadores (${esc(USERS.err)}).</div>`;
-  const row=(u,i)=>{ const ac=userAcesso(u);
-    const rad=([k,l,futuro])=>`<td class="rad"><input type="radio" name="usrac${i}" data-usr="${i}" data-f="tipo" value="${k}" ${ac===k?'checked':''} ${futuro?'disabled title="Ainda não disponível"':`title="${esc(l)}"`} aria-label="${esc(l)}">${k==='clube'&&ac==='clube'?`<br><select data-usr="${i}" data-f="clube" style="margin-top:4px">${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}" ${c.code===u.clube?'selected':''}>${esc(c.code)}</option>`).join('')}</select>`:''}</td>`;
+  const row=(u,i)=>{ const ac=userAcesso(u), temNom=Object.keys(u.nomeacoes||{}).length>0, verNom=ac==='juiz'||(ac==='clube'&&(temNom||u._nom));
+    const rad=([k,l,futuro])=>`<td class="rad"><input type="radio" name="usrac${i}" data-usr="${i}" data-f="tipo" value="${k}" ${ac===k?'checked':''} ${futuro?'disabled title="Ainda não disponível"':`title="${esc(l)}"`} aria-label="${esc(l)}">${k==='clube'&&ac==='clube'?`<br><select data-usr="${i}" data-f="clube" style="margin-top:4px">${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}" ${c.code===u.clube?'selected':''}>${esc(c.code)}</option>`).join('')}</select>${verNom?'':`<br><button class="sm ghost" data-act="usrnom" data-i="${i}" style="margin-top:4px" title="Dar também cargos de oficial (CR ou CP) em algumas etapas">+ oficial</button>`}`:''}</td>`;
     const nomSel=st=>{ const v=(u.nomeacoes||{})[st.id]||'';
       return `<label class="usrnom">${esc(st.name)} <select data-usr="${i}" data-f="nom" data-st="${st.id}"><option value="">—</option>${Object.keys(CARGOS).map(k=>`<option value="${k}" ${v===k?'selected':''} title="${esc(CARGOS[k])}">${k}</option>`).join('')}</select></label>`; };
     return `<tr><td><input data-usr="${i}" data-f="nome" value="${esc(u.nome)}" style="width:12em" placeholder="Nome"></td>
@@ -1492,8 +1495,8 @@ function secUsers(){
      <td><input data-usr="${i}" data-f="senha" value="${esc(u.senha)}" style="width:6.5em" autocomplete="off"> <button class="sm ghost" data-act="usrgen" data-i="${i}" title="Gerar nova palavra-passe">↻</button></td>
      ${USR_ACESSO.map(rad).join('')}
      <td><button class="sm ghost" data-act="usrdel" data-i="${i}" title="Retirar utilizador">✕</button></td></tr>
-     ${ac==='juiz'?`<tr class="usrsub"><td colspan="${4+USR_ACESSO.length}"><span class="mute">Cargo em cada etapa:</span> ${S.stages.map(nomSel).join('')}<label class="usrnom">L.D. <input class="small" data-usr="${i}" data-f="ld" value="${esc(u.ld||'')}" style="width:5em"></label></td></tr>`:''}`; };
-  return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Só a ARVS vê esta lista. Escolha o tipo de acesso de cada utilizador. Os oficiais têm um cargo por etapa: o cargo de cada etapa é que dá os acessos nessa etapa (o mesmo oficial pode ser PCR numa etapa e MCP noutra). Cargos: ${Object.entries(CARGOS).map(([k,v])=>`<b>${k}</b> ${esc(v)}`).join(' · ')}. Ao mudar a palavra-passe ou retirar um utilizador, a sessão dele termina na ação seguinte.</p>
+     ${verNom?`<tr class="usrsub"><td colspan="${4+USR_ACESSO.length}"><span class="mute">${ac==='clube'?'Também oficial · cargo em cada etapa:':'Cargo em cada etapa:'}</span> ${S.stages.map(nomSel).join('')}<label class="usrnom">L.D. <input class="small" data-usr="${i}" data-f="ld" value="${esc(u.ld||'')}" style="width:5em"></label></td></tr>`:''}`; };
+  return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Só a ARVS vê esta lista. Escolha o tipo de acesso de cada utilizador. Os oficiais têm um cargo por etapa: o cargo de cada etapa é que dá os acessos nessa etapa (o mesmo oficial pode ser PCR numa etapa e MCP noutra). Um utilizador de clube pode acumular cargos de oficial: carregue em «+ oficial». Cargos: ${Object.entries(CARGOS).map(([k,v])=>`<b>${k}</b> ${esc(v)}`).join(' · ')}. Ao mudar a palavra-passe ou retirar um utilizador, a sessão dele termina na ação seguinte.</p>
    <div class="scroll"><table class="usrtab"><thead><tr><th>Nome</th><th>Utilizador</th><th>Palavra-passe</th>${USR_ACESSO.map(([k,l,futuro])=>`<th class="rad"${futuro?' title="Ainda não disponível"':''}>${esc(l).replace(' (','<br>(')}${futuro?'<br><span class="mute" style="font-weight:400">em breve</span>':''}</th>`).join('')}<th></th></tr></thead><tbody>${USERS.map(row).join('')}</tbody></table></div>
    <div class="row" style="margin-top:12px"><button data-act="usradd">+ Novo utilizador</button><button class="pri" data-act="usrsave">Gravar utilizadores</button><button class="ghost" data-act="usrreload">Recarregar</button></div></div>`;
 }
@@ -1509,7 +1512,7 @@ async function saveUsers(){
     if(seen[k]){ V.msg=['err','O utilizador "'+k+'" está repetido.']; return render(); } seen[k]=1;
     if(String(u.senha||'').length<4){ V.msg=['err','A palavra-passe de "'+k+'" tem de ter pelo menos 4 caracteres.']; return render(); }
     const t=userTipo(u), o={senha:u.senha,nome:u.nome||k,tipo:t,clube:t==='arvs'?'ARVS':t==='juiz'?'JURI':u.clube};
-    if(t==='juiz'){ o.ld=u.ld||''; o.nomeacoes=u.nomeacoes||{}; } map[k]=o; }
+    if(t==='juiz'||t==='clube'){ o.ld=u.ld||''; o.nomeacoes=u.nomeacoes||{}; } map[k]=o; }
   V.msg=['warn','A gravar utilizadores…']; render();
   try{ const r=JSON.parse(await gasCall('gravarUtilizadores',map,CAP.code||''));
     V.msg=r.ok?['ok','Utilizadores gravados.']:['err',r.code==='lockout'?'Tem de ficar pelo menos um utilizador ARVS (e o seu).':'Não foi possível gravar ('+r.code+').'];
@@ -1543,6 +1546,7 @@ document.addEventListener('click', async ev=>{
   if(a==='docdel'){ askConfirm('Apagar este documento da etapa?',async()=>{ const st=stage(V.stage); try{ const r=JSON.parse(await gasCall('apagarDoc',st.id,t.dataset.id,CAP.code||'')); V.msg=r.ok?['ok','Documento apagado.']:['err','Não foi possível apagar ('+r.code+').']; }catch(e){ V.msg=['err','Não foi possível apagar.']; } delete DOCS_P[st.id]; render(); }); return; }
   if(a==='usradd'){ readUsers(); USERS.push({user:'',senha:genPass(),nome:'',tipo:'juiz',clube:'JURI',nomeacoes:{}}); render(); return; }
   if(a==='usrdel'){ readUsers(); USERS.splice(+t.dataset.i,1); render(); return; }
+  if(a==='usrnom'){ readUsers(); USERS[+t.dataset.i]._nom=1; render(); return; }
   if(a==='usrgen'){ readUsers(); USERS[+t.dataset.i].senha=genPass(); render(); return; }
   if(a==='usrsave'){ saveUsers(); return; }
   if(a==='usrreload'){ USERS=null; V.msg=null; render(); return; }
