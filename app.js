@@ -1479,7 +1479,8 @@ const userTipo = u => u.tipo||(u.clube==='ARVS'?'arvs':'clube');
 /* Tipo de acesso numa só escolha (bolinhas): ARVS, Clube, Comissão de Regatas, Comissão de Protestos; Treinador e Atleta ficam para depois.
    CR e CP são utilizadores «juiz» com a comissão guardada em «com»; nas etapas escolhe-se Presidente ou Membro. */
 const USR_ACESSO=[['arvs','ARVS'],['clube','Clube'],['cr','Comissão de Regatas'],['cp','Comissão de Protestos'],['treinador','Treinador',1],['atleta','Atleta',1]];
-const userCom = u => u.com||(Object.values(u.nomeacoes||{}).some(c=>c==='PCR'||c==='MCR')&&!Object.values(u.nomeacoes||{}).some(c=>c==='PCP'||c==='MCP')?'cr':'cp');
+// Sem comissão guardada: a que tem mais nomeações (em empate, Comissão de Protestos).
+const userCom = u => { if(u.com) return u.com; const v=Object.values(u.nomeacoes||{}), cr=v.filter(c=>/CR$/.test(c)).length, cp=v.filter(c=>/CP$/.test(c)).length; return cr>cp?'cr':'cp'; };
 const userAcesso = u => { const t=userTipo(u); return t==='juiz'?userCom(u):t; };
 function secUsers(){
   if(USERS===null){ loadUsers(); return '<p class="mute">A carregar utilizadores…</p>'; }
