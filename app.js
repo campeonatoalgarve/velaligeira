@@ -182,15 +182,16 @@ function viewLogin(){
    <label class="f" style="margin-top:8px">Utilizador<input id="gasUser" autocomplete="username" autocapitalize="off"></label>
    <label class="f" style="margin-top:8px">Palavra-passe<input id="gasPass" type="password" autocomplete="current-password"></label>
    <div class="row" style="margin-top:12px"><button class="pri" type="button" data-act="gasentrar">Entrar</button></div>
-   <p class="note" style="margin-top:16px">É atleta inscrito no campeonato? <button type="button" class="linkbtn" data-act="atlnova">Crie a sua conta</button> com a sua licença desportiva e a data de nascimento.</p></div></div></section>`; }
+   <p class="note" style="margin-top:16px">É atleta? <button type="button" class="linkbtn" data-act="atlnova">Crie a sua conta</button> com a sua licença desportiva e a data de nascimento.</p></div></div></section>`; }
 /* Atleta: cria a sua conta. A L.D. e a data de nascimento têm de ser iguais às da inscrição (uma conta por L.D.). */
 function viewCriarConta(){ const f=ATL.nova||{}, v=k=>esc(f[k]||'');
   const inp=(k,lab,extra='')=>`<label class="f" style="margin-top:8px">${lab}<input data-an="${k}" value="${v(k)}" ${extra}></label>`;
   return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><div class="card" style="max-width:480px;margin-top:14px"><h2>Criar conta de atleta</h2>
-   <p class="note">Para atletas já inscritos no Campeonato do Algarve. A licença desportiva e a data de nascimento têm de ser iguais às da sua inscrição (se não estiverem certas, fale com o seu clube). Cada licença só pode ter uma conta. Com a conta vê os seus dados e resultados, corrige a vela e os contactos, inscreve-se nas etapas e entrega pedidos aos oficiais sem pôr a data de nascimento.</p>
+   <p class="note">Pode criar a conta mesmo antes de se inscrever. A conta fica <b>ativa</b> quando houver uma inscrição sua no Campeonato do Algarve com a mesma licença desportiva e a mesma data de nascimento; até lá vê o mesmo que o público. Se já está inscrito, a data tem de ser igual à da inscrição (se não estiver certa, fale com o seu clube). Cada licença só pode ter uma conta. Com a conta vê os seus dados e resultados, corrige a vela e os contactos, inscreve-se nas etapas e entrega pedidos aos oficiais sem pôr a data de nascimento.</p>
    ${ATL.err?`<div class="msg err">${esc(ATL.err)}</div>`:''}
    ${inp('ld','Licença desportiva *','maxlength="20" inputmode="numeric" autocomplete="off"')}
    ${inp('nasc','Data de nascimento *','type="date" max="'+hojeISO()+'"')}
+   ${inp('nome','Nome completo <span class="mute">(obrigatório se ainda não estiver inscrito)</span>','maxlength="60" autocomplete="name"')}
    ${inp('user','Nome de utilizador * <span class="mute">(3 a 30: letras sem acentos, números, . _ -)</span>','maxlength="30" autocapitalize="off" autocomplete="username"')}
    ${inp('senha','Palavra-passe * <span class="mute">(pelo menos 6 caracteres)</span>','type="password" maxlength="100" autocomplete="new-password"')}
    ${inp('senha2','Repita a palavra-passe *','type="password" maxlength="100" autocomplete="new-password"')}
@@ -198,14 +199,14 @@ function viewCriarConta(){ const f=ATL.nova||{}, v=k=>esc(f[k]||'');
    ${inp('email','Email (atleta ou responsável)','maxlength="80" type="email"')}
    <input data-an="site" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
    <div class="row" style="margin-top:12px"><button class="pri" type="button" data-act="atlcriar" ${ATL.busy?'disabled':''}>${ATL.busy?'A criar…':'Criar conta'}</button><button type="button" class="ghost" data-act="atlvoltar">Voltar</button></div></div></div></section>`; }
-const ATL_ERR={temconta:'Esta licença desportiva já tem acesso à página (utilizador de clube, treinador ou oficial). Entre com esse utilizador: o separador «Eu, atleta» tem os seus dados.',ld:'Não há nenhum atleta inscrito com essa licença desportiva. Confirme o número ou fale com o seu clube.',nasc:'A data de nascimento não é igual à da inscrição. Confirme a data ou fale com o seu clube.',semnasc:'A sua inscrição ainda não tem a data de nascimento. Peça ao seu clube para a acrescentar e depois crie a conta.',existe:'Já existe uma conta para essa licença desportiva. Se não foi criada por si, ou se se esqueceu da palavra-passe, fale com a ARVS.',usado:'Esse nome de utilizador já existe. Escolha outro.',user:'O nome de utilizador deve ter 3 a 30 caracteres: letras sem acentos, números, ponto, hífen ou sublinhado.',senha:'A palavra-passe deve ter pelo menos 6 caracteres.',bloq:'Demasiadas tentativas com essa licença. Espere uma hora e tente outra vez.',senhaAtual:'A palavra-passe atual não está certa.'};
+const ATL_ERR={nascinv:'A data de nascimento não é válida.',nome:'Ainda não está inscrito: escreva o seu nome completo.',temconta:'Esta licença desportiva já tem acesso à página (utilizador de clube, treinador ou oficial). Entre com esse utilizador: o separador «Eu, atleta» tem os seus dados.',ld:'A licença desportiva deve ter só algarismos (até 12).',nasc:'A data de nascimento não é igual à da inscrição. Confirme a data ou fale com o seu clube.',semnasc:'A sua inscrição ainda não tem a data de nascimento. Peça ao seu clube para a acrescentar e depois crie a conta.',existe:'Já existe uma conta para essa licença desportiva. Se não foi criada por si, ou se se esqueceu da palavra-passe, fale com a ARVS.',usado:'Esse nome de utilizador já existe. Escolha outro.',user:'O nome de utilizador deve ter 3 a 30 caracteres: letras sem acentos, números, ponto, hífen ou sublinhado.',senha:'A palavra-passe deve ter pelo menos 6 caracteres.',bloq:'Demasiadas tentativas com essa licença. Espere uma hora e tente outra vez.',senhaAtual:'A palavra-passe atual não está certa.'};
 async function atlCriar(){ const f={}; document.querySelectorAll('[data-an]').forEach(i=>f[i.dataset.an]=i.value.trim()); f.user=(f.user||'').toLowerCase();
-  ATL.nova={ld:f.ld,nasc:f.nasc,user:f.user,tel:f.tel,email:f.email}; ATL.err='';
+  ATL.nova={ld:f.ld,nasc:f.nasc,nome:f.nome,user:f.user,tel:f.tel,email:f.email}; ATL.err='';
   if(!f.ld||!f.nasc||!f.user||!f.senha){ ATL.err='Preencha a licença, a data de nascimento, o utilizador e a palavra-passe.'; render(); return; }
   if(f.senha!==f.senha2){ ATL.err='As duas palavras-passe não são iguais.'; render(); return; }
   delete f.senha2; ATL.busy=true; render();
   try{ const r=JSON.parse(await gasCall('criarContaAtleta',f));
-    if(r.ok){ r.user=f.user; ATL.nova={}; V.atlNova=false; gasSessao(r); try{ sessionStorage.setItem('ca_ses',JSON.stringify(r)); }catch(e){} V.sec='meus'; V.msg=['ok','Conta criada. Já pode usar a Área de clubes com o utilizador «'+f.user+'».']; }
+    if(r.ok){ r.user=f.user; ATL.nova={}; V.atlNova=false; gasSessao(r); try{ sessionStorage.setItem('ca_ses',JSON.stringify(r)); }catch(e){} V.sec='meus'; V.msg=['ok','Conta criada com o utilizador «'+f.user+'».'+(r.estado&&r.estado!=='ok'?'':' Já está ativa.')]; }
     else ATL.err=ATL_ERR[r.code]||('Não foi possível criar a conta ('+r.code+').'); }
   catch(e){ ATL.err='Não foi possível criar a conta: '+String(e&&e.message||e); }
   finally{ ATL.busy=false; render(); } }
@@ -216,7 +217,7 @@ async function gasEntrar(user, pass){
     V.loginMsg='Utilizador ou palavra-passe errados.'; render();
   }catch(e){ V.loginMsg='Não foi possível entrar: '+String(e&&e.message||e); render(); }
   return false; }
-function gasSessao(r){ NASC.m=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.nom=r.nomeacoes||{}; CAP.tcls=r.classes||[]; CAP.ld=r.ld||''; ATL.conta=null; if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.tipo==='atleta'){ V.role='athlete'; V.club=null; } else if(r.tipo==='treinador'){ V.role='coach'; V.club=r.clube; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
+function gasSessao(r){ NASC.m=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.nom=r.nomeacoes||{}; CAP.tcls=r.classes||[]; CAP.ldConta=r.ld||''; CAP.atlEstado=r.estado||''; CAP.ld=(r.tipo==='atleta'&&r.estado&&r.estado!=='ok')?'':(r.ld||''); ATL.conta=null; if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.tipo==='atleta'){ V.role='athlete'; V.club=null; } else if(r.tipo==='treinador'){ V.role='coach'; V.club=r.clube; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
 /* Datas de nascimento completas: só com sessão iniciada (nascimentos.json na pasta privada do Drive).
    O estado público (estado.json) só tem o ano. Chave: licença desportiva; sem licença, 'id:'+id do inscrito. */
 const NASC={m:null,busy:false};
@@ -308,7 +309,8 @@ function cardJuriPublico(st,modo){
    ${modo==='quadro'?`<div class="row" style="margin-top:12px"><button class="ghost sm" data-act="quadroreload">Atualizar</button><button class="sm" data-etab="pedidos">Entregar pedido ou pergunta →</button></div></div>`:`<div class="row" style="margin-top:12px"><button class="${V.pedForm?'ghost':'pri'}" data-act="pedform">${V.pedForm?'Fechar formulário':'Entregar pedido ou pergunta'}</button><button class="ghost sm" data-act="quadroreload">Atualizar</button></div>
    ${V.pedForm?formPedido(st):''}${JURI.sent?`<div class="msg ok" style="margin-top:12px">${esc(JURI.sent)}</div>`:''}</div>`}`;
 }
-function formPedido(st){ const f=JURI.form, v=k=>esc(f[k]||''), eu=temAtleta()?(f._eu||'1'):'', A=(isAthlete()||eu==='1')?atlPrefill(f):null, C=A||S.classes, g=f.tipo?pedGrupo(f.tipo):'', ro=A?' readonly':'';
+function formPedido(st){ if(isAthlete()&&!minhasEnts().length) return '<div class="msg warn" style="margin-top:14px">A sua conta de atleta ainda não está ativa, por isso não pode entregar pedidos com ela. Veja a Área de clubes.</div>';
+  const f=JURI.form, v=k=>esc(f[k]||''), eu=temAtleta()?(f._eu||'1'):'', A=(isAthlete()||eu==='1')?atlPrefill(f):null, C=A||S.classes, g=f.tipo?pedGrupo(f.tipo):'', ro=A?' readonly':'';
   const inp=(k,lab,extra='')=>`<label class="fld"><span>${lab}</span><input data-pf="${k}" value="${v(k)}" ${extra}></label>`;
   const area=(k,lab,rows=3,extra='')=>`<label class="fld"><span>${lab}</span><textarea data-pf="${k}" rows="${rows}" ${extra}>${v(k)}</textarea></label>`;
   const opt=ks=>ks.map(k=>`<option value="${k}" ${f.tipo===k?'selected':''}>${PED_TIPO[k]}</option>`).join('');
@@ -1069,8 +1071,9 @@ const isAthlete = () => V.role==='athlete';
 const temAtleta = () => !isAthlete() && V.role!=='public' && !!String(CAP.ld||'').trim() && minhasEnts().length>0;
 const velaN = v => String(v||'').toUpperCase().replace(/POR|[\s\-–.]/g,'').replace(/^0+(?=\d)/,'');
 const ATL={conta:null,busy:false,nova:{},err:''};
-const minhasEnts = () => { const ld=String(CAP.ld||'').trim(), out=[]; if(!ld) return out;
-  S.classes.forEach(c=>(S.entries[c.id]||[]).forEach(e=>{ if(String(e.ld||'').trim()===ld) out.push({c,e}); })); return out; };
+const ldN = v => String(v==null?'':v).replace(/\D/g,'').replace(/^0+(?=\d)/,'');
+const minhasEnts = () => { const ld=ldN(CAP.ld), out=[]; if(!ld) return out;
+  S.classes.forEach(c=>(S.entries[c.id]||[]).forEach(e=>{ if(ldN(e.ld)===ld) out.push({c,e}); })); return out; };
 const primeiroNome = n => norm(String(n||'').trim().split(/\s+/)[0]);
 async function loadConta(){ if(ATL.busy||!CAP.code) return; ATL.busy=true;
   try{ const r=JSON.parse(await gasCall('minhaConta',CAP.code)); ATL.conta=r.ok?r:{err:r.code}; }
@@ -1084,7 +1087,18 @@ function atlPrefill(f){ const M=minhasEnts(), cs=[...new Map(M.map(x=>[x.c.id,x.
 function atlEst(st,c,e){ if((S.present[st.id]||{})[e.id]||entriesWithResult(racesOf(c.id,st.id)).has(e.id)) return '<b title="Esteve presente">P</b>';
   if(isOut(st.id,e.id)) return '<span class="mute" title="Retirado desta etapa">R</span>';
   return stageStarted(st)?'<span class="mute" title="Não esteve">–</span>':'<span title="Inscrito">I</span>'; }
+/* Conta de atleta por ativar (sem inscrição, inscrição sem data ou data diferente): só «Conta e contactos», como o público no resto */
+const ATL_EST={ok:'Ativa',semins:'À espera da inscrição',semdata:'Inscrição sem data de nascimento',diferente:'⚠ Data de nascimento diferente: bloqueada'};
+function viewAtletaPendente(){ const e=CAP.atlEstado, ld=esc(CAP.ldConta||'');
+  const txt=e==='semins'?`A sua conta está criada, mas ainda não está ativa: não há nenhuma inscrição com a licença desportiva ${ld} nesta época. Inscreva-se pelo seu clube (ou no formulário de inscrição). Quando a inscrição entrar com a mesma data de nascimento, a conta fica ativa sozinha (pode demorar até 5 minutos; depois saia e entre outra vez).`
+    :e==='semdata'?'A sua inscrição ainda não tem a data de nascimento, por isso não conseguimos confirmar que é o atleta. Peça ao seu clube para a acrescentar; a conta fica ativa a seguir (pode demorar até 5 minutos; depois saia e entre outra vez).'
+    :'A data de nascimento da sua conta não é igual à da sua inscrição, por isso a conta está bloqueada. Se a inscrição estiver errada, fale com o seu clube; se a conta foi criada com a data errada, peça à ARVS para a apagar e crie-a de novo.';
+  V.sec='conta';
+  return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><p class="note" style="margin-bottom:14px">Atleta · ${esc(CAP.me||'')} · L.D. ${ld} · <b>conta ${e==='diferente'?'bloqueada':'por ativar'}</b></p>
+   ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}<div class="msg ${e==='diferente'?'err':'warn'}">${txt} Até lá vê o mesmo que o público: não pode ver os seus dados privados, inscrever-se nas etapas nem entregar pedidos com a conta.</div>
+   <div class="tabs" role="group" aria-label="Secção"><button class="tab" data-sec="conta" aria-pressed="true">Conta e contactos</button></div>${secAtlConta([])}</div></section>`; }
 function viewAtleta(){
+  if(isAthlete()&&CAP.atlEstado&&CAP.atlEstado!=='ok') return viewAtletaPendente();
   const M=minhasEnts(), A=isAthlete(), K=A?{meus:'meus',etapas:'etapas',juri:'juri'}:{meus:'eu',etapas:'eu-etapas',juri:'eu-juri'};
   const tabs=[[K.meus,'Os meus dados'],[K.etapas,'Inscrição nas etapas'],[K.juri,'Os meus pedidos']];
   if(A) tabs.push(['conta','Conta e contactos']); else tabs.unshift([V.role==='juiz'?'juri':isCoach()?'slist':'chegadas','← '+(V.role==='juiz'?'Comissões':'Área de clubes')]);
@@ -1131,7 +1145,7 @@ function secAtlPedidos(){ const L=S.stages.filter(st=>stageStarted(st)).slice(-1
 function secMeusPedidos(M){ if(!JURI.full){ loadPedidos(); return '<p class="mute">A carregar os pedidos…</p>'; }
   if(JURI.full.err) return `<div class="msg err">Não foi possível ler os pedidos (${esc(JURI.full.err)}).</div>`;
   const vel=new Set(), cl=new Set(); M.forEach(({e})=>{ cl.add(e.club); vel.add(velaN(e.sail)); Object.values(e.sailHist||{}).forEach(x=>vel.add(velaN(x))); });
-  const meu=p=>(p.de&&(String(p.de.ld||'')===String(CAP.ld)||(cl.has(p.de.club)&&vel.has(velaN(p.de.sail)))))||(p.contra||[]).some(c=>cl.has(c.club)&&vel.has(velaN(c.sail)));
+  const meu=p=>(p.de&&(ldN(p.de.ld)===ldN(CAP.ld)||(cl.has(p.de.club)&&vel.has(velaN(p.de.sail)))))||(p.contra||[]).some(c=>cl.has(c.club)&&vel.has(velaN(c.sail)));
   const L=(JURI.full.pedidos||[]).filter(meu), stN=id=>(S.stages.find(x=>x.id===id)||{}).name||id;
   if(!L.length) return '<div class="empty">Não há pedidos que o envolvam como atleta.</div>';
   return `<div class="scroll"><table><thead><tr><th>Etapa</th><th>N.º</th><th>Pedido</th><th>De</th><th>Contra</th><th>Estado</th></tr></thead><tbody>${L.map(p=>`<tr><td>${esc(stN(p.stage))}</td><td>${esc(p.n)}</td><td>${esc(PED_TIPO[p.tipo]||p.tipo)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.por?'Comissão':(p.de&&p.de.sail)||'')}</td><td>${esc((p.contra||[]).map(c=>c.sail).join(', '))}</td><td>${esc(PED_EST[p.estado]||p.estado)}${p.aud&&p.aud.dia?' · audiência '+esc(p.aud.dia)+' '+esc(p.aud.hora||''):''}</td></tr>`).join('')}</tbody></table></div><div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>`; }
@@ -1140,7 +1154,7 @@ function secAtlConta(M){ const a=ATL.conta; if(!a){ loadConta(); return '<p clas
   if(a.err) return `<div class="msg err">Não foi possível ler a conta (${esc(a.err)}).</div>`;
   const nasc=M.length?nascOf(M[0].e):'';
   return `<div class="card" style="max-width:560px"><h2>Conta e contactos</h2>
-   <div class="grid2"><div class="fld"><span>Utilizador</span><div>${esc(a.user)}</div></div><div class="fld"><span>Licença desportiva</span><div>${esc(a.ld)}</div></div>
+   <div class="grid2"><div class="fld"><span>Utilizador</span><div>${esc(a.user)}</div></div><div class="fld"><span>Licença desportiva</span><div>${esc(a.ld)}</div></div><div class="fld"><span>Estado da conta</span><div>${esc(ATL_EST[a.estado||CAP.atlEstado||'ok'])}</div></div>
     <div class="fld"><span>Data de nascimento</span><div>${nasc?esc(fmtData(nasc)):'<span class="mute">—</span>'}</div></div><div class="fld"><span>Conta criada em</span><div>${esc(a.em||'')}</div></div>
     <label class="fld"><span>Telefone (atleta ou responsável)</span><input data-ac="tel" value="${esc(a.tel)}" maxlength="30" inputmode="tel"></label>
     <label class="fld"><span>Email (atleta ou responsável)</span><input data-ac="email" value="${esc(a.email)}" maxlength="80" type="email"></label></div>
@@ -1164,7 +1178,7 @@ async function atlGravarConta(){ const f={}; document.querySelectorAll('[data-ac
 /* Grava vela e nome (o nome só se o 1.º nome ficar igual; o servidor confirma) */
 async function atlGravarDados(){ const mud=[];
   for(const i of document.querySelectorAll('[data-atl]')){ const [cid,eid]=i.dataset.atl.split('|'), e=(S.entries[cid]||[]).find(x=>x.id===eid);
-    if(!e||String(e.ld||'').trim()!==String(CAP.ld||'').trim()) continue;
+    if(!e||ldN(e.ld)!==ldN(CAP.ld)) continue;
     if(i.dataset.f==='sail'){ const v=i.value.trim(); if(v&&v!==e.sail){ mudaVela(e,v); mud.push('vela'); } }
     else if(i.dataset.f==='name'){ const v=i.value.replace(/\s+/g,' ').trim().toUpperCase(); if(!v||v===e.name) continue;
       const min=Math.min(2,String(e.name||'').trim().split(/\s+/).length);
@@ -1694,12 +1708,13 @@ async function loadAtls(){ if(atlsLoading) return; atlsLoading=true;
   try{ const r=JSON.parse(await gasCall('listarAtletas',CAP.code||'')); ATLS=r.ok?(r.atletas||[]).sort((a,b)=>String(a.nome).localeCompare(String(b.nome))):{err:r.code}; }
   catch(e){ ATLS={err:String(e&&e.message||e)}; } finally{ atlsLoading=false; render(); } }
 function cardUsrAtletas(){
-  const doLD=ld=>{ const out=[]; S.classes.forEach(c=>(S.entries[c.id]||[]).forEach(e=>{ if(String(e.ld||'').trim()===String(ld||'').trim()) out.push({c,e}); })); return out; };
+  const doLD=ld=>{ const out=[]; S.classes.forEach(c=>(S.entries[c.id]||[]).forEach(e=>{ if(ldN(e.ld)===ldN(ld)) out.push({c,e}); })); return out; };
   const corpo=ATLS===null||atlsLoading&&!Array.isArray(ATLS)?'<p class="mute">A carregar as contas de atleta…</p>':ATLS.err?`<div class="msg err">Não foi possível ler as contas de atleta (${esc(ATLS.err)}).</div>`:!ATLS.length?'<div class="empty">Ainda nenhum atleta criou conta.</div>'
-    :`<div class="scroll usrscroll"><table class="usrtab"><thead><tr><th>Nome</th><th title="Licença desportiva">L.D.</th><th>Utilizador</th><th>Classes · vela</th><th>Clube</th><th>Contactos</th><th>Criada em</th><th></th></tr></thead><tbody>${ATLS.map(a=>{ const M=doLD(a.ld);
-      return `<tr><td>${esc(M.length?M[0].e.name:a.nome)}</td><td>${esc(a.ld)}</td><td>${esc(a.user)}</td><td>${M.length?M.map(x=>esc(x.c.name)+' · '+esc(x.e.sail)).join('<br>'):'<span class="badge" title="Nenhum inscrito tem esta L.D. (a inscrição mudou?)">sem inscrição</span>'}</td><td>${esc(M.length?M[0].e.club:'')}</td><td>${esc([a.tel,a.email].filter(String).join(' · '))}</td><td>${esc(a.em)}</td><td><button class="sm ghost" data-act="atldel" data-u="${esc(a.user)}" title="Apagar a conta">✕</button></td></tr>`; }).join('')}</tbody></table></div>`;
+    :`<div class="scroll usrscroll"><table class="usrtab"><thead><tr><th>Nome</th><th title="Licença desportiva">L.D.</th><th>Utilizador</th><th>Estado</th><th>Classes · vela</th><th>Clube</th><th>Contactos</th><th>Criada em</th><th></th></tr></thead><tbody>${ATLS.map(a=>{ const M=doLD(a.ld);
+      return `<tr><td>${esc(M.length?M[0].e.name:a.nome)}</td><td>${esc(a.ld)}</td><td>${esc(a.user)}</td><td>${a.estado==='diferente'?`<b style="color:#b42318">${esc(ATL_EST[a.estado])}</b>`:esc(ATL_EST[a.estado]||'')}</td><td>${M.length?M.map(x=>esc(x.c.name)+' · '+esc(x.e.sail)).join('<br>'):'<span class="badge" title="Nenhum inscrito tem esta L.D. (a inscrição mudou?)">sem inscrição</span>'}</td><td>${esc(M.length?M[0].e.club:'')}</td><td>${esc([a.tel,a.email].filter(String).join(' · '))}</td><td>${esc(a.em)}</td><td><button class="sm ghost" data-act="atldel" data-u="${esc(a.user)}" title="Apagar a conta">✕</button></td></tr>`; }).join('')}</tbody></table></div>`;
   return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Quem tem L.D. na tabela de utilizadores é também atleta (ver abaixo). Os outros atletas criam a sua própria conta na Área de clubes («Crie a sua conta»), com a licença desportiva e a data de nascimento, que têm de ser iguais às da inscrição. Uma conta por licença. A palavra-passe só o atleta a conhece (nem a ARVS a vê). Se um atleta se esquecer da palavra-passe, ou se a conta foi criada por outra pessoa, apague a conta: ele cria uma nova. A licença e a data de nascimento corrigem-se na inscrição (clube ou ARVS), não na conta.</p>
    <div class="tabs" role="group" aria-label="Utilizadores por acesso" style="margin-bottom:8px">${USR_ABAS.map(([k,l])=>`<button class="tab" data-usrtab="${k}" aria-pressed="${k==='atleta'}">${l} (${k==='todos'?USERS.length:k==='atleta'?(Array.isArray(ATLS)?ATLS.length+USERS.filter(u=>String(u.ld||'').trim()).length:'…'):USERS.filter(u=>userAcs(u)[k]).length})</button>`).join('')}</div>
+   ${Array.isArray(ATLS)&&ATLS.some(a=>a.estado==='diferente')?'<div class="msg err">Há contas de atleta com a data de nascimento diferente da inscrição (bloqueadas). Confirme com o clube qual está certa; se a conta estiver errada, apague-a.</div>':''}
    <h3 style="margin-top:4px">Contas de atleta</h3>${corpo}${usrComLD(doLD)}<div class="row" style="margin-top:12px"><button class="ghost" data-act="atlreload">Recarregar</button></div></div>`; }
 /* Utilizadores da tabela com L.D.: são também atletas (entram com o seu utilizador; separador «Eu, atleta») */
 function usrComLD(doLD){ const L=USERS.filter(u=>String(u.ld||'').trim()); if(!L.length) return '';
@@ -1753,9 +1768,9 @@ async function saveUsers(){
     const tc=(u.classes||[]).filter(id=>S.classes.some(c=>c.id===id));
     if(!A.arvs&&!A.clube&&A.treinador&&!tc.length){ V.msg=['err','Escolha as classes que "'+k+'" treina.']; return render(); }
     const t=A.arvs?'arvs':A.clube?'clube':A.treinador?'treinador':'juiz', o={senha:u.senha,nome:u.nome||k,tipo:t,clube:t==='arvs'?'ARVS':t==='juiz'?'JURI':(u.clube&&u.clube!=='ARVS'&&u.clube!=='JURI'?u.clube:clube1())};
-    o.ld=String(u.ld||'').trim();
-    if(o.ld){ if(ldDe[o.ld]){ V.msg=['err',`A L.D. ${o.ld} está em «${ldDe[o.ld]}» e em «${k}». Cada pessoa tem uma só L.D. e um só utilizador (com os acessos que precisar): junte as duas linhas numa só.`]; return render(); } ldDe[o.ld]=k;
-      const ac=Array.isArray(ATLS)&&ATLS.find(x=>String(x.ld).trim()===o.ld); if(ac){ V.msg=['err',`A L.D. ${o.ld} («${k}») já tem conta de atleta (utilizador «${ac.user}»). Uma pessoa só pode ter um utilizador: apague primeiro essa conta na aba Atletas.`]; return render(); } }
+    o.ld=String(u.ld||'').trim(); const ldk=ldN(o.ld);
+    if(ldk){ if(ldDe[ldk]){ V.msg=['err',`A L.D. ${o.ld} está em «${ldDe[ldk]}» e em «${k}». Cada pessoa tem uma só L.D. e um só utilizador (com os acessos que precisar): junte as duas linhas numa só.`]; return render(); } ldDe[ldk]=k;
+      const ac=Array.isArray(ATLS)&&ATLS.find(x=>ldN(x.ld)===ldk); if(ac){ V.msg=['err',`A L.D. ${o.ld} («${k}») já tem conta de atleta (utilizador «${ac.user}»). Uma pessoa só pode ter um utilizador: apague primeiro essa conta na aba Atletas.`]; return render(); } }
     if(t!=='arvs') o.nomeacoes=A.oficial?(u.nomeacoes||{}):{}; if(t==='treinador') o.classes=tc; map[k]=o; }
   V.msg=['warn','A gravar utilizadores…']; render();
   try{ const r=JSON.parse(await gasCall('gravarUtilizadores',map,CAP.code||''));
