@@ -511,30 +511,28 @@ async function pedBloq(id,acao){ try{ const r=JSON.parse(await gasCall('bloqueio
   catch(e){ V.msg=['err','Não foi possível reservar o pedido: '+String(e&&e.message||e)]; } render(); }
 setInterval(()=>{ if(!CAP.code) return; Object.keys(JURI.mine).forEach(id=>{ gasCall('bloqueioPed',CAP.code,id,'pegar').catch(()=>{}); }); }, 240000);
 
-// Conflitos de interesse declarados pelos juízes que tocam nas partes deste pedido (clube ou vela).
-function conflitosPed(p){ const C=((JURI.full&&JURI.full.conf)||{})[p.stage]||{}, clubes=[p.de&&p.de.club,...(p.contra||[]).map(x=>x.club)].filter(Boolean), velas=[p.de&&p.de.sail,...(p.contra||[]).map(x=>x.sail)].filter(Boolean).map(String);
-  return Object.values(C).filter(d=>!d.nenhum).map(d=>{ const c=(d.clubes||[]).filter(x=>clubes.includes(x)), v=(d.velas||[]).filter(x=>velas.includes(String(x)));
-    return c.length||v.length?`${d.nome} (${d.cargo}) — ${[...c.map(clubName),...v.map(x=>'vela '+x)].join(', ')}`:''; }).filter(Boolean); }
-function cardConflitos(st){ const C=((JURI.full&&JURI.full.conf)||{})[st.id]||{}, eu=C[CAP.user], pode=isAdmin()||ehCP(st), L=Object.entries(C);
+// Conflitos de interesse declarados pelos juízes que tocam nas partes deste pedido (vela).
+function conflitosPed(p){ const C=((JURI.full&&JURI.full.conf)||{})[p.stage]||{}, velas=[p.de&&p.de.sail,...(p.contra||[]).map(x=>x.sail)].filter(Boolean).map(String);
+  return Object.values(C).filter(d=>!d.nenhum).map(d=>{ const v=(d.velas||[]).filter(x=>velas.includes(String(x)));
+    return v.length?`${d.nome} (${d.cargo}) — ${v.map(x=>'vela '+x).join(', ')}`:''; }).filter(Boolean); }
+function cardConflitos(st){ const C=((JURI.full&&JURI.full.conf)||{})[st.id]||{}, eu=C[CAP.user], pode=isAdmin()||isJuizDe(st), L=Object.entries(C);
   if(!(pode||orgDe(st))) return '';
-  if(!JURI.cf||JURI.cf.stage!==st.id) JURI.cf={stage:st.id,nenhum:eu?!!eu.nenhum:false,clubes:eu?[...(eu.clubes||[])]:[],velas:eu?(eu.velas||[]).join(', '):'',texto:eu?eu.texto||'':''};
-  const f=JURI.cf, linha=d=>d.nenhum?'Sem conflitos de interesse':[(d.clubes||[]).map(clubName).join(', '),(d.velas||[]).length?'velas '+d.velas.join(', '):'',d.texto].filter(Boolean).map(esc).join(' · ');
+  if(!JURI.cf||JURI.cf.stage!==st.id) JURI.cf={stage:st.id,nenhum:eu?!!eu.nenhum:false,velas:eu?(eu.velas||[]).join(', '):'',texto:eu?eu.texto||'':''};
+  const f=JURI.cf, linha=d=>d.nenhum?'Sem conflitos de interesse':[(d.velas||[]).length?'velas '+d.velas.join(', '):'',d.texto].filter(Boolean).map(esc).join(' · ');
   return `<div class="card"><h2>Conflitos de interesse · ${esc(st.name)}</h2>
-   <p class="note">Cada membro da Comissão de Protestos declara antes das audiências se tem ligação a algum clube ou atleta (familiar, treinador, dirigente…). Os pedidos que tocam nesses clubes ou velas ficam assinalados. Não é público.</p>
+   <p class="note">Cada membro da Comissão de Regatas e da Comissão de Protestos declara se tem ligação a algum atleta (familiar, treinador…). Os pedidos que tocam nessas velas ficam assinalados. Não é público.</p>
    ${L.length?`<div class="scroll"><table><thead><tr><th>Nome</th><th>Cargo</th><th>Declaração</th><th>Data</th></tr></thead><tbody>${L.map(([u,d])=>`<tr><td>${esc(d.nome)}</td><td>${esc(d.cargo)}</td><td>${linha(d)}</td><td>${esc(d.at)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Ainda ninguém declarou.</p>'}
    ${pode?`<details ${eu?'':'open'} style="margin-top:8px"><summary>${eu?'Alterar a minha declaração':'Fazer a minha declaração'}</summary>
     <label class="fld" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-cf="nenhum" ${f.nenhum?'checked':''} style="width:auto"> <span>Não tenho conflitos de interesse nesta etapa</span></label>
-    ${f.nenhum?'':`<p class="note" style="margin:6px 0 2px">Clubes com que tenho ligação:</p><div class="row" style="flex-wrap:wrap">${(S.clubs||[]).map(c=>`<label class="chip" style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" data-cfclube="${esc(c.code)}" ${f.clubes.includes(c.code)?'checked':''} style="width:auto"> ${esc(c.name||c.code)}</label>`).join('')}</div>
-    <div class="grid2"><label class="fld"><span>Velas (atletas) com que tenho ligação</span><input data-cf="velas" value="${esc(f.velas)}" maxlength="120" placeholder="ex.: 2805, 2731"></label>
-    <label class="fld"><span>Explicação (opcional)</span><input data-cf="texto" value="${esc(f.texto)}" maxlength="300" placeholder="ex.: treinador do clube; pai da vela 2805"></label></div>`}
+    ${f.nenhum?'':`<div class="grid2"><label class="fld"><span>Velas (atletas) com que tenho ligação</span><input data-cf="velas" value="${esc(f.velas)}" maxlength="120" placeholder="ex.: 2805, 2731"></label>
+    <label class="fld"><span>Explicação (opcional)</span><input data-cf="texto" value="${esc(f.texto)}" maxlength="300" placeholder="ex.: pai da vela 2805"></label></div>`}
     <div class="row"><button class="pri sm" data-act="cfgravar" data-stage="${st.id}">Gravar declaração</button>${eu?`<button class="sm ghost" data-act="cfapagar" data-stage="${st.id}">Apagar a minha declaração</button>`:''}</div></details>`:''}</div>`; }
-async function cfGravar(stId,apagar){ const f=JURI.cf||{}, d=apagar?{apagar:true}:{nenhum:!!f.nenhum,clubes:f.nenhum?[]:f.clubes,velas:f.nenhum?'':f.velas,texto:f.nenhum?'':f.texto};
+async function cfGravar(stId,apagar){ const f=JURI.cf||{}, d=apagar?{apagar:true}:{nenhum:!!f.nenhum,velas:f.nenhum?'':f.velas,texto:f.nenhum?'':f.texto};
   try{ const r=JSON.parse(await gasCall('gravarConflito',CAP.code||'',stId,d));
     if(r.ok){ JURI.full.conf=JURI.full.conf||{}; JURI.full.conf[stId]=r.conf; JURI.cf=null; V.msg=['ok',apagar?'Declaração apagada.':'Declaração de conflitos gravada.']; }
-    else V.msg=['err',r.code==='campos'?'Marque «Não tenho conflitos» ou indique clubes, velas ou explicação.':r.code==='denied'?'Só a Comissão de Protestos desta etapa (e a ARVS) faz esta declaração.':r.code==='fn'?'O servidor ainda não tem esta função (falta a nova implementação do Apps Script).':'Não foi possível gravar ('+r.code+').']; }
+    else V.msg=['err',r.code==='campos'?'Marque «Não tenho conflitos» ou indique velas ou explicação.':r.code==='denied'?'Só as comissões desta etapa (e a ARVS) fazem esta declaração.':r.code==='fn'?'O servidor ainda não tem esta função (falta a nova implementação do Apps Script).':'Não foi possível gravar ('+r.code+').']; }
   catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; } render(); }
 document.addEventListener('change', ev=>{ const t=ev.target; if(!t.dataset) return;
-  if(t.dataset.cfclube){ const L=JURI.cf.clubes, c=t.dataset.cfclube; if(t.checked){ if(!L.includes(c)) L.push(c); } else JURI.cf.clubes=L.filter(x=>x!==c); return; }
   if(t.dataset.cf==='nenhum'){ JURI.cf.nenhum=t.checked; render(); } });
 
 // Decisão completa (factos, conclusões, decisão, Comissão de Protestos)
@@ -1657,7 +1655,7 @@ function viewJuri(){
   const mine=S.stages.filter(isJuizDe);
   if(mine.length&&(!V.jIni||!mine.some(s=>s.id===V.stage))){ const nx=nextStage(); V.stage=(nx&&mine.some(s=>s.id===nx.id)?nx:mine[0]).id; V.jIni=true; }
   const st=mine.find(s=>s.id===V.stage), cp=!!st&&ehCP(st);
-  const tabs=st?[['juri','Pedidos'],...(cp?[['j_agua','Na água'],['j_conf','Conflitos de interesse']]:[]),['j_docs','Documentos'],['j_insc','Inscritos'],['j_nom','As minhas nomeações']]:[];
+  const tabs=st?[['juri','Pedidos'],...(cp?[['j_agua','Na água']]:[]),['j_conf','Conflitos de interesse'],['j_docs','Documentos'],['j_insc','Inscritos'],['j_nom','As minhas nomeações']]:[];
   if(temAtleta()) tabs.push(['eu','Eu, atleta']);
   const sec=tabs.some(([k])=>k===V.sec)?V.sec:'juri';
   let body='';
