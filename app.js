@@ -1496,13 +1496,14 @@ function secUsers(){
     const nomSel=st=>{ const v=(u.nomeacoes||{})[st.id]||'';
       return `<label class="usrnom" title="${esc(st.name)}"><span>${esc(nomeCurto(st.name))}</span><select class="usrsel" data-usr="${i}" data-f="nom" data-st="${st.id}"><option value="">—</option>${Object.keys(CARGOS).map(k=>`<option value="${k}" ${v===k?'selected':''} title="${esc(CARGOS[k])}">${k}</option>`).join('')}</select></label>`; };
     return `<tr><td><input data-usr="${i}" data-f="nome" value="${esc(u.nome)}" style="width:12em" placeholder="Nome"></td>
+     <td><input data-usr="${i}" data-f="ld" value="${esc(u.ld||'')}" style="width:5.5em" inputmode="numeric" placeholder="L.D." title="Licença desportiva"></td>
      <td><input data-usr="${i}" data-f="user" value="${esc(u.user)}" style="width:8.5em" autocomplete="off"></td>
      <td><input data-usr="${i}" data-f="senha" value="${esc(u.senha)}" style="width:6.5em" autocomplete="off"> <button class="sm ghost" data-act="usrgen" data-i="${i}" title="Gerar nova palavra-passe">↻</button></td>
      ${USR_ACESSO.map(cx).join('')}
      <td><button class="sm ghost" data-act="usrdel" data-i="${i}" title="Retirar utilizador">✕</button></td></tr>
-     ${A.oficial&&!A.arvs?`<tr class="usrsub"><td colspan="${4+USR_ACESSO.length}"><div class="usrnoms"><span class="mute">Cargo de oficial<br>em cada etapa:</span>${S.stages.map(nomSel).join('')}<label class="usrnom"><span>L.D.</span><input class="usrsel" data-usr="${i}" data-f="ld" value="${esc(u.ld||'')}" style="width:5.5em"></label></div></td></tr>`:''}`; };
+     ${A.oficial&&!A.arvs?`<tr class="usrsub"><td colspan="${5+USR_ACESSO.length}"><div class="usrnoms"><span class="mute">Cargo de oficial<br>em cada etapa:</span>${S.stages.map(nomSel).join('')}</div></td></tr>`:''}`; };
   return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Só a ARVS vê esta lista. Cada linha é uma pessoa; marque os acessos que ela tem (pode ter mais do que um: por exemplo, o gestor de um clube que também é PCR fica com «Clube» e «Oficial»). «ARVS» já inclui tudo. O oficial tem um cargo por etapa e é esse cargo que lhe dá os acessos nessa etapa (pode ser PCR numa etapa e MCP noutra). Cargos: ${Object.entries(CARGOS).map(([k,v])=>`<b>${k}</b> ${esc(v)}`).join(' · ')}. Ao mudar a palavra-passe ou retirar um utilizador, a sessão dele termina na ação seguinte.</p>
-   <div class="scroll usrscroll"><table class="usrtab"><thead><tr><th>Nome</th><th>Utilizador</th><th>Palavra-passe</th>${USR_ACESSO.map(([k,l,futuro])=>`<th class="rad"${futuro?' title="Ainda não disponível"':''}>${esc(l).replace(' (','<br>(')}${futuro?'<br><span class="mute" style="font-weight:400">em breve</span>':''}</th>`).join('')}<th></th></tr></thead><tbody>${USERS.map(row).join('')}</tbody></table></div>
+   <div class="scroll usrscroll"><table class="usrtab"><thead><tr><th>Nome</th><th title="Licença desportiva">L.D.</th><th>Utilizador</th><th>Palavra-passe</th>${USR_ACESSO.map(([k,l,futuro])=>`<th class="rad"${futuro?' title="Ainda não disponível"':''}>${esc(l).replace(' (','<br>(')}${futuro?'<br><span class="mute" style="font-weight:400">em breve</span>':''}</th>`).join('')}<th></th></tr></thead><tbody>${USERS.map(row).join('')}</tbody></table></div>
    <div class="row" style="margin-top:12px"><button data-act="usradd">+ Novo utilizador</button><button class="pri" data-act="usrsave">Gravar utilizadores</button><button class="ghost" data-act="usrreload">Recarregar</button></div></div>`;
 }
 function readUsers(){ if(!Array.isArray(USERS)) return;
@@ -1521,7 +1522,7 @@ async function saveUsers(){
     if(String(u.senha||'').length<4){ V.msg=['err','A palavra-passe de "'+k+'" tem de ter pelo menos 4 caracteres.']; return render(); }
     const A=userAcs(u); if(!A.arvs&&!A.clube&&!A.oficial){ V.msg=['err','Marque pelo menos um acesso para "'+k+'".']; return render(); }
     const t=A.arvs?'arvs':A.clube?'clube':'juiz', o={senha:u.senha,nome:u.nome||k,tipo:t,clube:t==='arvs'?'ARVS':t==='juiz'?'JURI':(u.clube&&u.clube!=='ARVS'&&u.clube!=='JURI'?u.clube:clube1())};
-    if(t!=='arvs'){ o.ld=u.ld||''; o.nomeacoes=A.oficial?(u.nomeacoes||{}):{}; } map[k]=o; }
+    o.ld=u.ld||''; if(t!=='arvs') o.nomeacoes=A.oficial?(u.nomeacoes||{}):{}; map[k]=o; }
   V.msg=['warn','A gravar utilizadores…']; render();
   try{ const r=JSON.parse(await gasCall('gravarUtilizadores',map,CAP.code||''));
     V.msg=r.ok?['ok','Utilizadores gravados.']:['err',r.code==='lockout'?'Tem de ficar pelo menos um utilizador ARVS (e o seu).':'Não foi possível gravar ('+r.code+').'];
