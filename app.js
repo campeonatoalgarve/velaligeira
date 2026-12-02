@@ -99,7 +99,7 @@ V.stage = (S.stages.find(s=>S.races.some(r=>r.stage===s.id))||S.stages[0]).id;
 /* ---------- vistas públicas ---------- */
 function header(){
   const items=[['inicio','Início'],['etapas','Etapas'],['ranking','Ranking'],['historico','Histórico'],['documentos','Documentos']];
-  if(V.role!=='public'||CAP.gas) items.push(['clubes','Área de clubes']);
+  if(V.role!=='public'||CAP.gas) items.push(['clubes','Área reservada']);
   return `<header class="top"><div class="wrap"><a class="home" href="#inicio" title="Página inicial" onclick="if((location.hash||'#inicio')==='#inicio')window.scrollTo(0,0)"><img src="${S.logo}" alt="ARVS"><div class="brand">Campeonato do Algarve<small>Associação Regional de Vela do Sul</small></div></a>
   <nav>${items.map(([h,t])=>`<a href="#${h}" ${V.route===h?'aria-current="page"':''}>${t}</a>`).join('')}</nav>${CAP.gas&&CAP.code&&V.role!=='public'?`<div class="sess"><span>${esc(CAP.me||'')}</span><button type="button" data-act="gassair">Terminar sessão</button></div>`:''}</div></header>`;
 }
@@ -178,7 +178,7 @@ function gasFootLink(){ return CAP.gas&&V.role!=='public'?` · Sessão: ${esc(CA
 function loginBox(){ return ''; }
 function viewLogin(){
   if(V.atlNova) return viewCriarConta();
-  return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><div class="card" style="max-width:440px;margin-top:14px"><h2>Entrar</h2><p class="note">Acesso da ARVS, dos clubes, dos treinadores, dos oficiais e dos atletas. Clubes, treinadores e oficiais: peça os dados de acesso à ARVS.</p>${V.loginMsg?`<div class="msg err">${esc(V.loginMsg)}</div>`:''}
+  return `<section class="band"><div class="wrap"><h1>Área reservada</h1><div class="card" style="max-width:440px;margin-top:14px"><h2>Entrar</h2><p class="note">Acesso da ARVS, dos clubes, dos treinadores, dos oficiais e dos atletas. Clubes, treinadores e oficiais: peça os dados de acesso à ARVS.</p>${V.loginMsg?`<div class="msg err">${esc(V.loginMsg)}</div>`:''}
    <label class="f" style="margin-top:8px">Utilizador<input id="gasUser" autocomplete="username" autocapitalize="off"></label>
    <label class="f" style="margin-top:8px">Palavra-passe<input id="gasPass" type="password" autocomplete="current-password"></label>
    <div class="row" style="margin-top:12px"><button class="pri" type="button" data-act="gasentrar">Entrar</button></div>
@@ -186,7 +186,7 @@ function viewLogin(){
 /* Atleta: cria a sua conta. A L.D. e a data de nascimento têm de ser iguais às da inscrição (uma conta por L.D.). */
 function viewCriarConta(){ const f=ATL.nova||{}, v=k=>esc(f[k]||'');
   const inp=(k,lab,extra='')=>`<label class="f" style="margin-top:8px">${lab}<input data-an="${k}" value="${v(k)}" ${extra}></label>`;
-  return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><div class="card" style="max-width:480px;margin-top:14px"><h2>Criar conta de atleta</h2>
+  return `<section class="band"><div class="wrap"><h1>Área reservada</h1><div class="card" style="max-width:480px;margin-top:14px"><h2>Criar conta de atleta</h2>
    <p class="note">Pode criar a conta mesmo antes de se inscrever. A conta fica <b>ativa</b> quando houver uma inscrição sua no Campeonato do Algarve com a mesma licença desportiva e a mesma data de nascimento; até lá vê o mesmo que o público. Se já está inscrito, a data tem de ser igual à da inscrição (se não estiver certa, fale com o seu clube). Cada licença só pode ter uma conta. Com a conta vê os seus dados e resultados, corrige a vela e os contactos, inscreve-se nas etapas e entrega pedidos aos oficiais sem pôr a data de nascimento.</p>
    ${ATL.err?`<div class="msg err">${esc(ATL.err)}</div>`:''}
    ${inp('ld','Licença desportiva *','maxlength="20" inputmode="numeric" autocomplete="off"')}
@@ -309,7 +309,7 @@ function cardJuriPublico(st,modo){
    ${modo==='quadro'?`<div class="row" style="margin-top:12px"><button class="ghost sm" data-act="quadroreload">Atualizar</button><button class="sm" data-etab="pedidos">Entregar pedido ou pergunta →</button></div></div>`:`<div class="row" style="margin-top:12px"><button class="${V.pedForm?'ghost':'pri'}" data-act="pedform">${V.pedForm?'Fechar formulário':'Entregar pedido ou pergunta'}</button><button class="ghost sm" data-act="quadroreload">Atualizar</button></div>
    ${V.pedForm?formPedido(st):''}${JURI.sent?`<div class="msg ok" style="margin-top:12px">${esc(JURI.sent)}</div>`:''}</div>`}`;
 }
-function formPedido(st){ if(isAthlete()&&!minhasEnts().length) return '<div class="msg warn" style="margin-top:14px">A sua conta de atleta ainda não está ativa, por isso não pode entregar pedidos com ela. Veja a Área de clubes.</div>';
+function formPedido(st){ if(isAthlete()&&!minhasEnts().length) return '<div class="msg warn" style="margin-top:14px">A sua conta de atleta ainda não está ativa, por isso não pode entregar pedidos com ela. Veja a Área reservada.</div>';
   const f=JURI.form, v=k=>esc(f[k]||''), eu=temAtleta()?(f._eu||'1'):'', A=(isAthlete()||eu==='1')?atlPrefill(f):null, C=A||S.classes, g=f.tipo?pedGrupo(f.tipo):'', ro=A?' readonly':'';
   const inp=(k,lab,extra='')=>`<label class="fld"><span>${lab}</span><input data-pf="${k}" value="${v(k)}" ${extra}></label>`;
   const area=(k,lab,rows=3,extra='')=>`<label class="fld"><span>${lab}</span><textarea data-pf="${k}" rows="${rows}" ${extra}>${v(k)}</textarea></label>`;
@@ -619,7 +619,7 @@ function tvArrancar(){ if(TV.tick) return; TV.i=0; clearInterval(TV.ler);
   ler(); TV.ler=setInterval(()=>{ if(V.route!=='tv'){ clearInterval(TV.ler); return; } ler(); }, 60000); }
 function viewTV(){
   // Por agora só com a sessão da ARVS (o ecrã abre num separador novo a partir da gestão, com a mesma sessão).
-  if(!(CAP.code&&isAdmin())) return `<div class="tvw"><h1>Ecrã para TV</h1><p class="tvvazio">Disponível só com a sessão da ARVS. Inicie sessão na Área de clubes e abra o ecrã a partir da gestão da Comissão de Protestos da etapa.</p><p><a class="tvbtn" href="#inicio">Voltar à página</a></p></div>`;
+  if(!(CAP.code&&isAdmin())) return `<div class="tvw"><h1>Ecrã para TV</h1><p class="tvvazio">Disponível só com a sessão da ARVS. Inicie sessão na Área reservada e abra o ecrã a partir da gestão da Comissão de Protestos da etapa.</p><p><a class="tvbtn" href="#inicio">Voltar à página</a></p></div>`;
   const st=S.stages.find(s=>s.id===V.tvStage);
   if(!st) return `<div class="tvw"><h1>Ecrã para TV</h1><p>Escolha a etapa:</p><p>${S.stages.map(s=>`<a class="tvbtn" href="#tv-${esc(s.id)}">${esc(s.name)}</a>`).join(' ')}</p></div>`;
   tvArrancar();
@@ -943,7 +943,7 @@ function listaInscritos(st,clsId){
   const yr=stageYear(st); let L=stageList(st.id,clsId).slice().sort(bySailClub);
   if(V.cat) L=L.filter(e=>entCats(clsId,e,yr).includes(V.cat));
   if(!L.length) return '<div class="empty">Ainda não há inscritos nesta classe.</div>';
-  return `<div class="notebar"><p class="note"><b>Lista de inscritos</b> · ${L.length} atleta(s). Os treinadores podem corrigir na Área de clubes, em "Inscritos na etapa", até começar a primeira regata.</p></div>
+  return `<div class="notebar"><p class="note"><b>Lista de inscritos</b> · ${L.length} atleta(s). Os treinadores podem corrigir na Área reservada, em "Inscritos na etapa", até começar a primeira regata.</p></div>
    <div class="scroll"><table><thead><tr><th class="n">#</th><th>Vela</th><th class="stick">Atleta</th><th>Clube</th><th>Cat.</th></tr></thead><tbody>${L.map((e,i)=>`<tr><td class="n">${i+1}</td><td>${esc(e.sail)}</td><td class="stick big">${esc(e.name)}</td><td>${esc(e.club)}</td><td>${esc(entCats(clsId,e,yr).join(' · '))}</td></tr>`).join('')}</tbody></table></div>`;
 }
 const canStageList = st => isAdmin() || (V.role==='club' && (st.club===V.club || !stageStarted(st)));
@@ -1008,7 +1008,7 @@ function viewHistorico(){
    <div class="tabs" role="group" aria-label="Classe">${tabs.map(t=>`<button class="tab" data-hcls="${t.id}" aria-pressed="${t.id===V.hcls}">${esc(t.name)}</button>`).join('')}</div>${body}</div></section>`;
 }
 
-/* ---------- área de clubes ---------- */
+/* ---------- área reservada ---------- */
 const isAdmin = () => V.role==='admin';
 const canStage = st => isAdmin() || (V.role==='club' && st.club===V.club);
 const canEntry = e => isAdmin() || (V.role==='club' && e.club===V.club) || (isCoach() && e.club===V.club && (CAP.tcls||[]).includes(V.cls));
@@ -1028,7 +1028,7 @@ function viewClubes(){
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
   let body='';
   if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsPriv(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin();
-  return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${fotoOn()?'':' · leitura de fotografias indisponível nesta vista'}</p>
+  return `<section class="band"><div class="wrap"><h1>Área reservada</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${fotoOn()?'':' · leitura de fotografias indisponível nesta vista'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
    <div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${body}</div></section>`;
 }
@@ -1041,7 +1041,7 @@ function viewTreinador(){
   let body='';
   if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='atletas') body=secAtletasTr(); else if(V.sec==='docsp') body=secDocsPriv(isJuizDe);
   else body=`<p class="note" style="margin-bottom:10px">Aqui aparecem os pedidos (protestos, reparações, revisões, perguntas, declarações, substituições de equipamento) que envolvem os atletas do ${esc(clubName(V.club))} nas classes que treina, com o estado, as audiências e as decisões. O contacto aparece quando o pedido foi entregue por um atleta seu. Os pedidos dos atletas continuam a ser entregues por eles no formulário da página da etapa.</p>`+cardNomeacoes(true)+secJuriGest(()=>true);
-  return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><p class="note" style="margin-bottom:14px">Treinador · ${esc(CAP.me||'')} · ${esc(clubName(V.club))} · ${cs.length?cs.map(c=>esc(c.name)).join(', '):'sem classes atribuídas'}</p>
+  return `<section class="band"><div class="wrap"><h1>Área reservada</h1><p class="note" style="margin-bottom:14px">Treinador · ${esc(CAP.me||'')} · ${esc(clubName(V.club))} · ${cs.length?cs.map(c=>esc(c.name)).join(', '):'sem classes atribuídas'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
    <div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${body}</div></section>`;
 }
@@ -1094,20 +1094,20 @@ function viewAtletaPendente(){ const e=CAP.atlEstado, ld=esc(CAP.ldConta||'');
     :e==='semdata'?'A sua inscrição ainda não tem a data de nascimento, por isso não conseguimos confirmar que é o atleta. Peça ao seu clube para a acrescentar; a conta fica ativa a seguir (pode demorar até 5 minutos; depois saia e entre outra vez).'
     :'A data de nascimento da sua conta não é igual à da sua inscrição, por isso a conta está bloqueada. Se a inscrição estiver errada, fale com o seu clube; se a conta foi criada com a data errada, peça à ARVS para a apagar e crie-a de novo.';
   V.sec='conta';
-  return `<section class="band"><div class="wrap"><h1>Área de clubes</h1><p class="note" style="margin-bottom:14px">Atleta · ${esc(CAP.me||'')} · L.D. ${ld} · <b>conta ${e==='diferente'?'bloqueada':'por ativar'}</b></p>
+  return `<section class="band"><div class="wrap"><h1>Área reservada</h1><p class="note" style="margin-bottom:14px">Atleta · ${esc(CAP.me||'')} · L.D. ${ld} · <b>conta ${e==='diferente'?'bloqueada':'por ativar'}</b></p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}<div class="msg ${e==='diferente'?'err':'warn'}">${txt} Até lá vê o mesmo que o público: não pode ver os seus dados privados, inscrever-se nas etapas nem entregar pedidos com a conta.</div>
    <div class="tabs" role="group" aria-label="Secção"><button class="tab" data-sec="conta" aria-pressed="true">Conta e contactos</button></div>${secAtlConta([])}</div></section>`; }
 function viewAtleta(){
   if(isAthlete()&&CAP.atlEstado&&CAP.atlEstado!=='ok') return viewAtletaPendente();
   const M=minhasEnts(), A=isAthlete(), K=A?{meus:'meus',etapas:'etapas',juri:'juri'}:{meus:'eu',etapas:'eu-etapas',juri:'eu-juri'};
   const tabs=[[K.meus,'Os meus dados'],[K.etapas,'Inscrição nas etapas'],[K.juri,'Os meus pedidos']];
-  if(A) tabs.push(['conta','Conta e contactos']); else tabs.unshift([V.role==='juiz'?'juri':isCoach()?'slist':'chegadas','← '+(V.role==='juiz'?'Comissões':'Área de clubes')]);
+  if(A) tabs.push(['conta','Conta e contactos']); else tabs.unshift([V.role==='juiz'?'juri':isCoach()?'slist':'chegadas','← '+(V.role==='juiz'?'Comissões':'Área reservada')]);
   if(!tabs.some(([k])=>k===V.sec)) V.sec=K.meus;
   let body='';
   if(V.sec==='conta') body=secAtlConta(M);
   else if(!M.length) body=`<div class="empty">Não encontrámos nenhuma inscrição com a sua licença desportiva (${esc(CAP.ld||'')}). Fale com o seu clube.</div>`;
   else if(V.sec===K.etapas) body=secAtlEtapas(M); else if(V.sec===K.juri) body=secAtlPedidos(); else body=secAtlDados(M);
-  return `<section class="band"><div class="wrap"><h1>${A?'Área de clubes':'Eu, atleta'}</h1><p class="note" style="margin-bottom:14px">Atleta · ${esc(M.length?M[0].e.name:(CAP.me||''))} · L.D. ${esc(CAP.ld||'')}${M.length?' · '+esc(clubName(M[0].e.club)):''}</p>
+  return `<section class="band"><div class="wrap"><h1>${A?'Área reservada':'Eu, atleta'}</h1><p class="note" style="margin-bottom:14px">Atleta · ${esc(M.length?M[0].e.name:(CAP.me||''))} · L.D. ${esc(CAP.ld||'')}${M.length?' · '+esc(clubName(M[0].e.club)):''}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
    <div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${body}</div></section>`;
 }
@@ -1200,7 +1200,7 @@ async function atlGravarInscricao(){ const nx=nextStage(); if(!nx||stageStarted(
   const nm=(minhasEnts()[0]||{}).e; await save(`${nx.name}: inscrição atualizada pelo atleta ${nm?nm.name:''}`); }
 function viewPedido(){
   const p=S.pending?.[CAP.me];
-  return `<section class="band"><div class="wrap"><h1>Área de clubes</h1>${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
+  return `<section class="band"><div class="wrap"><h1>Área reservada</h1>${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
    ${p?`<div class="msg warn">Pedido de acesso enviado para ${esc(clubName(p.club))}. A ARVS vai aprovar.</div>`:`<div class="card"><h2>Pedir acesso</h2><p>Escolha o clube que representa. A ARVS aprova o pedido e passa a poder gerir inscrições, presenças e chegadas.</p>
    <div class="row"><select id="reqClub">${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}">${esc(c.name)}</option>`).join('')}</select><button class="pri" data-act="request">Pedir acesso</button></div></div>`}</div></section>`;
 }
@@ -1717,7 +1717,7 @@ function cardUsrAtletas(){
   const corpo=ATLS===null||atlsLoading&&!Array.isArray(ATLS)?'<p class="mute">A carregar as contas de atleta…</p>':ATLS.err?`<div class="msg err">Não foi possível ler as contas de atleta (${esc(ATLS.err)}).</div>`:!ATLS.length?'<div class="empty">Ainda nenhum atleta criou conta.</div>'
     :`<div class="scroll usrscroll"><table class="usrtab"><thead><tr><th>Nome</th><th title="Licença desportiva">L.D.</th><th>Utilizador</th><th>Estado</th><th>Classes · vela</th><th>Clube</th><th>Contactos</th><th>Criada em</th><th></th></tr></thead><tbody>${ATLS.map(a=>{ const M=doLD(a.ld);
       return `<tr><td>${esc(M.length?M[0].e.name:a.nome)}</td><td>${esc(a.ld)}</td><td>${esc(a.user)}</td><td>${a.estado==='diferente'?`<b style="color:#b42318">${esc(ATL_EST[a.estado])}</b>`:esc(ATL_EST[a.estado]||'')}</td><td>${M.length?M.map(x=>esc(x.c.name)+' · '+esc(x.e.sail)).join('<br>'):'<span class="badge" title="Nenhum inscrito tem esta L.D. (a inscrição mudou?)">sem inscrição</span>'}</td><td>${esc(M.length?M[0].e.club:'')}</td><td>${esc([a.tel,a.email].filter(String).join(' · '))}</td><td>${esc(a.em)}</td><td><button class="sm ghost" data-act="atldel" data-u="${esc(a.user)}" title="Apagar a conta">✕</button></td></tr>`; }).join('')}</tbody></table></div>`;
-  return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Quem tem L.D. na tabela de utilizadores é também atleta (ver abaixo). Os outros atletas criam a sua própria conta na Área de clubes («Crie a sua conta»), com a licença desportiva e a data de nascimento, que têm de ser iguais às da inscrição. Uma conta por licença. A palavra-passe só o atleta a conhece (nem a ARVS a vê). Se um atleta se esquecer da palavra-passe, ou se a conta foi criada por outra pessoa, apague a conta: ele cria uma nova. A licença e a data de nascimento corrigem-se na inscrição (clube ou ARVS), não na conta.</p>
+  return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Quem tem L.D. na tabela de utilizadores é também atleta (ver abaixo). Os outros atletas criam a sua própria conta na Área reservada («Crie a sua conta»), com a licença desportiva e a data de nascimento, que têm de ser iguais às da inscrição. Uma conta por licença. A palavra-passe só o atleta a conhece (nem a ARVS a vê). Se um atleta se esquecer da palavra-passe, ou se a conta foi criada por outra pessoa, apague a conta: ele cria uma nova. A licença e a data de nascimento corrigem-se na inscrição (clube ou ARVS), não na conta.</p>
    <div class="tabs" role="group" aria-label="Utilizadores por acesso" style="margin-bottom:8px">${USR_ABAS.map(([k,l])=>`<button class="tab" data-usrtab="${k}" aria-pressed="${k==='atleta'}">${l} (${k==='todos'?USERS.length:k==='atleta'?(Array.isArray(ATLS)?ATLS.length+USERS.filter(u=>String(u.ld||'').trim()).length:'…'):USERS.filter(u=>userAcs(u)[k]).length})</button>`).join('')}</div>
    ${Array.isArray(ATLS)&&ATLS.some(a=>a.estado==='diferente')?'<div class="msg err">Há contas de atleta com a data de nascimento diferente da inscrição (bloqueadas). Confirme com o clube qual está certa; se a conta estiver errada, apague-a.</div>':''}
    <h3 style="margin-top:4px">Contas de atleta</h3>${corpo}${usrComLD(doLD)}<div class="row" style="margin-top:12px"><button class="ghost" data-act="atlreload">Recarregar</button></div></div>`; }
@@ -1735,7 +1735,7 @@ function secUsers(){
   const row=(u,i)=>{ const A=userAcs(u);
     if(!usrVisivel(u,tab)) return '';
     const tambem=tab==='todos'?'':USR_ACESSO.filter(([k,,f])=>!f&&k!==tab&&A[k]).map(([,l])=>l.replace(/ \(.*\)/,''));
-    const cx=([k,l,futuro])=>`<td class="rad"><input type="checkbox" data-usr="${i}" data-f="ac" value="${k}" ${(k==='atleta'?!!String(u.ld||'').trim():A[k])?'checked':''} ${futuro?'disabled title="Fica marcado quando tem L.D.: é também atleta (separador «Eu, atleta»). Os outros atletas criam a sua conta na Área de clubes."':`title="${esc(l)}"`} aria-label="${esc(l)}">${(k==='clube'&&A.clube)||(k==='treinador'&&A.treinador)?`<br><select class="usrsel" data-usr="${i}" data-f="clube" style="margin-top:4px">${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}" ${c.code===u.clube?'selected':''}>${esc(c.code)}</option>`).join('')}</select>`:''}</td>`;
+    const cx=([k,l,futuro])=>`<td class="rad"><input type="checkbox" data-usr="${i}" data-f="ac" value="${k}" ${(k==='atleta'?!!String(u.ld||'').trim():A[k])?'checked':''} ${futuro?'disabled title="Fica marcado quando tem L.D.: é também atleta (separador «Eu, atleta»). Os outros atletas criam a sua conta na Área reservada."':`title="${esc(l)}"`} aria-label="${esc(l)}">${(k==='clube'&&A.clube)||(k==='treinador'&&A.treinador)?`<br><select class="usrsel" data-usr="${i}" data-f="clube" style="margin-top:4px">${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}" ${c.code===u.clube?'selected':''}>${esc(c.code)}</option>`).join('')}</select>`:''}</td>`;
     const nomSel=st=>{ const v=(u.nomeacoes||{})[st.id]||'';
       return `<label class="usrnom" title="${esc(st.name)}"><span>${esc(nomeCurto(st.name))}</span><select class="usrsel" data-usr="${i}" data-f="nom" data-st="${st.id}"><option value="">—</option>${Object.keys(CARGOS).map(k=>`<option value="${k}" ${v===k?'selected':''} title="${esc(CARGOS[k])}">${k}</option>`).join('')}</select></label>`; };
     return `<tr data-usrrow="${i}"><td><input data-usr="${i}" data-f="nome" value="${esc(u.nome)}" style="width:12em" placeholder="Nome">${tambem.length?`<div class="mute" style="font-size:12px;margin-top:2px">também ${esc(tambem.join(' + '))}</div>`:''}</td>
@@ -1748,7 +1748,7 @@ function secUsers(){
   return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Só a ARVS vê esta lista. Cada linha é uma pessoa; marque os acessos que ela tem (pode ter mais do que um: por exemplo, o gestor de um clube que também é PCR fica com «Clube» e «Oficial»). «ARVS» já inclui tudo. O oficial tem um cargo por etapa e é esse cargo que lhe dá os acessos nessa etapa (pode ser PCR numa etapa e MCP noutra). Cargos: ${Object.entries(CARGOS).map(([k,v])=>`<b>${k}</b> ${esc(v)}`).join(' · ')}. O treinador tem um clube e as classes que treina: inscreve e retira os atletas do seu clube nessas classes, vê os dados deles e os pedidos que os envolvem (não acumula com «Clube», que já tem tudo isso). Ao mudar a palavra-passe ou retirar um utilizador, a sessão dele termina na ação seguinte.</p>
    <div class="tabs" role="group" aria-label="Utilizadores por acesso" style="margin-bottom:8px">${USR_ABAS.map(([k,l])=>`<button class="tab" data-usrtab="${k}" aria-pressed="${tab===k}">${l} (${k==='todos'?USERS.length:k==='atleta'?(Array.isArray(ATLS)?ATLS.length+USERS.filter(u=>String(u.ld||'').trim()).length:'…'):USERS.filter(u=>userAcs(u)[k]).length})</button>`).join('')}</div>
    <div class="row" style="margin-bottom:10px;gap:8px"><input id="usrq" type="search" value="${esc(V.usrQ||'')}" placeholder="Procurar nome, utilizador, L.D. ou clube" style="flex:1;min-width:14em;max-width:28em">${tab==='arvs'?'':`<select id="usrclube" title="Mostrar só um clube"><option value="">Todos os clubes</option>${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}" ${V.usrClube===c.code?'selected':''}>${esc(c.code)}</option>`).join('')}</select>`}</div>
-   <div class="scroll usrscroll"><table class="usrtab"><thead><tr><th>Nome</th><th title="Licença desportiva">L.D.</th><th>Utilizador</th><th>Palavra-passe</th>${USR_ACESSO.map(([k,l,futuro])=>`<th class="rad"${futuro?' title="Os atletas criam a sua conta na Área de clubes (ver a aba Atletas)"':''}>${esc(l).replace(' (','<br>(')}${futuro?'<br><span class="mute" style="font-weight:400">conta própria</span>':''}</th>`).join('')}<th></th></tr></thead><tbody>${USERS.map(row).join('')}</tbody></table></div>
+   <div class="scroll usrscroll"><table class="usrtab"><thead><tr><th>Nome</th><th title="Licença desportiva">L.D.</th><th>Utilizador</th><th>Palavra-passe</th>${USR_ACESSO.map(([k,l,futuro])=>`<th class="rad"${futuro?' title="Os atletas criam a sua conta na Área reservada (ver a aba Atletas)"':''}>${esc(l).replace(' (','<br>(')}${futuro?'<br><span class="mute" style="font-weight:400">conta própria</span>':''}</th>`).join('')}<th></th></tr></thead><tbody>${USERS.map(row).join('')}</tbody></table></div>
    <div class="row" style="margin-top:12px"><button data-act="usradd"${tab==='atleta'?' disabled':''}>+ ${({clube:'Novo clube',oficial:'Novo oficial',treinador:'Novo treinador',arvs:'Novo utilizador ARVS'})[tab]||'Novo utilizador'}</button><button class="pri" data-act="usrsave">Gravar utilizadores</button><button class="ghost" data-act="usrreload">Recarregar</button></div></div>`;
 }
 function readUsers(){ if(!Array.isArray(USERS)) return;
