@@ -1075,8 +1075,10 @@ const ldN = v => String(v==null?'':v).replace(/\D/g,'').replace(/^0+(?=\d)/,'');
 const minhasEnts = () => { const ld=ldN(CAP.ld), out=[]; if(!ld) return out;
   S.classes.forEach(c=>(S.entries[c.id]||[]).forEach(e=>{ if(ldN(e.ld)===ld) out.push({c,e}); })); return out; };
 const primeiroNome = n => norm(String(n||'').trim().split(/\s+/)[0]);
+/* Nome mostrado na sessão (topo e rodapé): o da inscrição, ou o da conta enquanto não há inscrição; guardado também na sessão do navegador */
+function nomeSessao(nm){ if(!nm||nm===CAP.me) return; CAP.me=nm; try{ const s1=JSON.parse(sessionStorage.getItem('ca_ses')||'{}'); s1.nome=nm; sessionStorage.setItem('ca_ses',JSON.stringify(s1)); }catch(e){} }
 async function loadConta(){ if(ATL.busy||!CAP.code) return; ATL.busy=true;
-  try{ const r=JSON.parse(await gasCall('minhaConta',CAP.code)); ATL.conta=r.ok?r:{err:r.code}; }
+  try{ const r=JSON.parse(await gasCall('minhaConta',CAP.code)); ATL.conta=r.ok?r:{err:r.code}; if(r.ok) nomeSessao(((minhasEnts()[0]||{}).e||{}).name||r.nome); }
   catch(e){ ATL.conta={err:String(e&&e.message||e)}; } finally{ ATL.busy=false; render(); } }
 /* Formulário de pedido com a conta: só as suas classes; vela, L.D. e nome vêm da inscrição; contactos da conta. */
 function atlPrefill(f){ const M=minhasEnts(), cs=[...new Map(M.map(x=>[x.c.id,x.c])).values()];
@@ -1099,6 +1101,7 @@ function viewAtletaPendente(){ const e=CAP.atlEstado, ld=esc(CAP.ldConta||'');
    <div class="tabs" role="group" aria-label="Secção"><button class="tab" data-sec="conta" aria-pressed="true">Conta e contactos</button></div>${secAtlConta([])}</div></section>`; }
 function viewAtleta(){
   if(isAthlete()&&CAP.atlEstado&&CAP.atlEstado!=='ok') return viewAtletaPendente();
+  if(isAthlete()){ const m0=minhasEnts()[0]; if(m0) nomeSessao(m0.e.name); }
   const M=minhasEnts(), A=isAthlete(), K=A?{meus:'meus',etapas:'etapas',juri:'juri'}:{meus:'eu',etapas:'eu-etapas',juri:'eu-juri'};
   const tabs=[[K.meus,'Os meus dados'],[K.etapas,'Inscrição nas etapas'],[K.juri,'Os meus pedidos']];
   if(A) tabs.push(['conta','Conta e contactos']); else tabs.unshift([V.role==='juiz'?'juri':isCoach()?'slist':'chegadas','← '+(V.role==='juiz'?'Comissões':'Área reservada')]);
@@ -1174,11 +1177,11 @@ async function atlGravarConta(){ const f={}; document.querySelectorAll('[data-ac
   delete f.senhaNova2; V.msg=['warn','A gravar…']; render();
   try{ const r=JSON.parse(await gasCall('gravarConta',CAP.code,f));
     if(r.ok){ ATL.conta=Object.assign({},ATL.conta,{tel:f.tel,email:f.email},f.nome?{nome:f.nome}:{});
-      if(f.nome){ CAP.me=f.nome; try{ const s1=JSON.parse(sessionStorage.getItem('ca_ses')||'{}'); s1.nome=f.nome; sessionStorage.setItem('ca_ses',JSON.stringify(s1)); }catch(e){} }
+      if(f.nome) nomeSessao(f.nome);
       if(r.token){ CAP.code=r.token; try{ const s0=JSON.parse(sessionStorage.getItem('ca_ses')||'{}'); s0.token=r.token; sessionStorage.setItem('ca_ses',JSON.stringify(s0)); }catch(e){} }
       DIRTY=false; V.msg=['ok',r.token?'Gravado. A palavra-passe foi mudada (as sessões noutros dispositivos terminaram).':'Gravado.']; }
     else V.msg=['err',ATL_ERR[r.code]||(r.code==='denied'?'A sessão expirou. Saia e entre outra vez.':'Não foi possível gravar ('+r.code+').')]; }
-  catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; }
+  catch(e){ ATL.conta=null; V.msg=['warn',e&&e.code==='tempo'?'O servidor não respondeu a tempo, mas pode ter gravado: os dados abaixo foram lidos outra vez do servidor. Confirme-os.':'Não foi possível gravar: '+String(e&&e.message||e)]; }
   render(); }
 /* Grava vela e nome (o nome só se o 1.º nome ficar igual; o servidor confirma) */
 async function atlGravarDados(){ const mud=[];
