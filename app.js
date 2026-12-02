@@ -1879,7 +1879,7 @@ document.addEventListener('click', async ev=>{
   if(a==='up'||a==='down'){ const L=E.lines, i=L.findIndex(l=>l.k===t.dataset.k), j=a==='up'?i-1:i+1; if(j>=0&&j<L.length){ [L[i],L[j]]=[L[j],L[i]]; } stash({race:editorToRace(E,true)}); render(); return; }
   if(a==='rmline'){ E.lines=E.lines.filter(l=>l.k!==t.dataset.k); render(); return; }
   if(a==='addline'){ const sail=$('#addSail').value.trim(); if(!sail) return; const m=S.entries[E.cls].filter(e=>normSail(e.sail)===normSail(sail));
-    const fins=E.lines.filter(l=>!l.code||l.code==='SCP').length; E.lines.splice(fins,0,{k:uid(),sail,e:m.length===1?m[0].id:'',code:'',tie:false,doubt:m.length!==1}); render(); return; }
+    const fins=E.lines.filter(l=>!l.code||l.code==='SCP').length; E.lines.splice(fins,0,{k:uid(),sail,e:m.length===1?m[0].id:'',code:'',tie:false,doubt:m.length!==1}); render(); $('#addSail')?.focus(); return; }
   if(a==='addcode'){ const e=entryById(E.cls,t.dataset.e); const l={k:uid(),sail:e.sail,e:e.id,code:t.dataset.code,tie:false};
     if(l.code) E.lines.push(l); else { const fins=E.lines.filter(x=>!x.code||x.code==='SCP').length; E.lines.splice(fins,0,l); } render(); return; }
   if(a==='colarlista'){ if(!isAdmin()) return; const txt=$('#listaVelas').value, l=lerListaColada(txt);
@@ -1980,6 +1980,8 @@ route();
 try{ const sv=JSON.parse(sessionStorage.getItem('ca_view')||'null'); if(sv){ sessionStorage.removeItem('ca_view'); Object.assign(V,{sec:sv.sec,cls:sv.cls,stage:sv.stage}); V.backTo=sv.route; } }catch(e){}
 if(window.GAS){ CAP.gas=true;
   CAP.downloads={save:async({filename,data})=>{ const u=URL.createObjectURL(data); const a=document.createElement('a'); a.href=u; a.download=filename; a.target='_blank'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(u); a.remove(); },60000); }};
+  // Chegadas à mão: «Enter» na caixa da vela faz o mesmo que «+ Acrescentar chegada».
+  document.addEventListener('keydown',ev=>{ if(ev.key==='Enter'&&ev.target&&ev.target.id==='addSail'){ ev.preventDefault(); document.querySelector('[data-act="addline"]')?.click(); } });
   document.addEventListener('keydown',ev=>{ if(ev.key==='Enter'&&ev.target&&(ev.target.id==='gasPass'||ev.target.id==='gasUser')){ ev.preventDefault(); const u=($('#gasUser')||{}).value||'', pw=($('#gasPass')||{}).value||''; if(u.trim()&&pw) gasEntrar(u.trim(),pw); } });
   try{ const r0=JSON.parse(sessionStorage.getItem('ca_ses')||'null'); if(r0&&r0.token) gasSessao(r0); }catch(e){}
   render();
