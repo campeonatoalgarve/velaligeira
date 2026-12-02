@@ -1039,7 +1039,7 @@ function viewClubes(){
   const myStages=S.stages.filter(canStage);
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
   let body='';
-  if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsPriv(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin();
+  if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsDaEtapa(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin();
   return `<section class="band"><div class="wrap"><h1>Área reservada</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${fotoOn()?'':' · leitura de fotografias indisponível nesta vista'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
    <div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${body}</div></section>`;
@@ -1051,7 +1051,7 @@ function viewTreinador(){
   if(temAtleta()) tabs.push(['eu','Eu, atleta']);
   if(!tabs.some(([k])=>k===V.sec)) V.sec='slist';
   let body='';
-  if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='atletas') body=secAtletasTr(); else if(V.sec==='docsp') body=secDocsPriv(isJuizDe);
+  if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='atletas') body=secAtletasTr(); else if(V.sec==='docsp') body=secDocsDaEtapa(isJuizDe);
   else body=`<p class="note" style="margin-bottom:10px">Aqui aparecem os pedidos (protestos, reparações, revisões, perguntas, declarações, substituições de equipamento) que envolvem os atletas do ${esc(clubName(V.club))} nas classes que treina, com o estado, as audiências e as decisões. O contacto aparece quando o pedido foi entregue por um atleta seu. Os pedidos dos atletas continuam a ser entregues por eles no formulário da página da etapa.</p>`+cardNomeacoes(true)+secJuriGest(()=>true);
   return `<section class="band"><div class="wrap"><h1>Área reservada</h1><p class="note" style="margin-bottom:14px">Treinador · ${esc(CAP.me||'')} · ${esc(clubName(V.club))} · ${cs.length?cs.map(c=>esc(c.name)).join(', '):'sem classes atribuídas'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
@@ -1646,7 +1646,7 @@ function editorToRace(E,draft){ return {id:E.id,stage:E.stage,cls:E.cls,n:E.n,ph
 function openEditor(r){ const lines=r.results.map(x=>({k:uid(),sail:x.sail||entryById(r.cls,x.e).sail,e:x.e,code:x.code||'',tie:!!x.tie,doubt:false,pts:x.pts,pct:x.pct,jury:x.jury}));
   V.editor={id:r.id,stage:r.stage,cls:r.cls,n:r.n,photo:r.photo,photoUrl:r.photo?'/_blob/'+r.photo:null,lines,careful:false,dia:r.dia||'',ult:r.ult||''}; }
 
-/* ---------- Júri, documentos privados das etapas e utilizadores (servidor Google) ---------- */
+/* ---------- Júri, documentos das etapas e utilizadores (servidor Google) ---------- */
 const CARGOS={PCR:'Presidente da Comissão de Regatas',MCR:'Membro da Comissão de Regatas',PCP:'Presidente da Comissão de Protestos',MCP:'Membro da Comissão de Protestos'};
 const isJuizDe = st => !!(CAP.nom||{})[st.id]; // oficial ou clube com cargo acumulado nessa etapa
 const canDocs = st => canStage(st) || isJuizDe(st);
@@ -1663,7 +1663,7 @@ function viewJuri(){
   let body='';
   if(!st) body=cardNomeacoes();
   else if(sec==='j_agua'||sec==='j_conf') body=!JURI.full?(loadPedidos(),'<p class="mute">A carregar…</p>'):JURI.full.err?`<div class="msg err">Não foi possível ler os dados (${esc(JURI.full.err)}).</div>`:(sec==='j_agua'?cardOTW(st):cardConflitos(st))+'<div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>';
-  else if(sec==='j_docs') body=secDocsPriv(s=>s.id===st.id,true);
+  else if(sec==='j_docs') body=secDocsDaEtapa(s=>s.id===st.id,true);
   else if(sec==='j_insc') body=`<div class="card"><h2>Atletas inscritos</h2><p class="note">Só para consulta. A data de nascimento completa só se vê com sessão iniciada.</p>${clsTabs(V.cls)}${tabAtletasLeitura(V.cls)}</div>`;
   else if(sec==='j_nom') body=cardNomeacoes();
   else body=secJuriGest(s=>s.id===st.id,true);
@@ -1672,28 +1672,14 @@ function viewJuri(){
    ${mine.length>1?`<div class="tabs" role="group" aria-label="Etapa">${mine.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${esc(s.name)} · ${esc(cargoEm(s))}</button>`).join('')}</div>`:st?`<h2>${esc(st.name)}</h2>`:''}
    ${tabs.length?`<div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${k===sec}">${t}</button>`).join('')}</div>`:''}${body}</div></section>`;
 }
-const DOCS_P={}; let docsLoading={};
-async function loadDocs(stId){ if(docsLoading[stId]) return; docsLoading[stId]=true;
-  try{ const r=JSON.parse(await gasCall('docsEtapa',stId,CAP.code||'')); DOCS_P[stId]=r.ok?r.docs:{err:r.code}; }
-  catch(e){ DOCS_P[stId]={err:String(e&&e.message||e)}; } finally{ docsLoading[stId]=false; render(); } }
 const fmtSize = b => b>1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';
-function secDocsPriv(filt,semTabs){
+function secDocsDaEtapa(filt,semTabs){
   const list=S.stages.filter(filt); if(!list.length) return '<div class="empty">Não tem etapas atribuídas.</div>';
   if(!list.some(s=>s.id===V.stage)) V.stage=list[0].id;
-  const st=stage(V.stage), d=DOCS_P[st.id]; if(d===undefined) loadDocs(st.id);
+  const st=stage(V.stage);
   return `${semTabs?'':`<div class="tabs" role="group" aria-label="Etapa">${list.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${esc(s.name)}</button>`).join('')}</div>`}
-   <div class="card"><h2>Documentos privados · ${esc(st.name)}</h2><p class="note">Só veem estes documentos a ARVS, o clube organizador e os juízes nomeados para esta etapa.</p>
-   ${d===undefined?'<p class="mute">A carregar…</p>':d.err?`<div class="msg err">Não foi possível abrir a lista (${esc(d.err)}).</div>`:d.length?`<div class="scroll"><table><thead><tr><th>Documento</th><th>Tamanho</th><th>Carregado</th><th></th></tr></thead><tbody>${d.map(f=>`<tr><td><b>${esc(f.name)}</b></td><td>${fmtSize(f.size||0)}</td><td>${esc(fmtAt(f.at))}${f.by?' · '+esc(f.by):''}</td><td class="row" style="gap:6px"><button class="sm" data-act="docopen" data-id="${esc(f.id)}">Abrir</button>${f.del?`<button class="sm ghost" data-act="docdel" data-id="${esc(f.id)}">Apagar</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Ainda não há documentos nesta etapa.</p>'}
-   <div class="row" style="margin-top:12px"><label class="f">Carregar documento (até 20 MB)<input type="file" id="docUp"></label></div></div>`;
+   <div class="card"><h2>Documentos da etapa · ${esc(st.name)}</h2>${cardDocsEtapa(st)||'<p class="mute">Ainda não há documentos nesta etapa.</p>'}</div>`;
 }
-async function docUpload(file){
-  const st=stage(V.stage); if(!st||!file) return; if(file.size>20*1048576){ V.msg=['err','O ficheiro tem mais de 20 MB.']; render(); return; }
-  V.msg=['warn','A carregar '+file.name+'…']; render();
-  try{ const b64=u8b64(new Uint8Array(await file.arrayBuffer()));
-    const r=JSON.parse(await gasCall('carregarDoc',st.id,file.name,file.type||'application/octet-stream',b64,CAP.code||''));
-    V.msg=r.ok?['ok','Documento carregado.']:['err','Não foi possível carregar ('+r.code+').']; }
-  catch(e){ V.msg=['err','Não foi possível carregar: '+String(e&&e.message||e)]; }
-  delete DOCS_P[st.id]; render(); }
 async function docOpen(id,btn){
   const st=stage(V.stage), w=window.open('','_blank'); const label=btn.textContent; btn.disabled=true; btn.textContent='A abrir…';
   try{ const r=JSON.parse(await gasCall('abrirDoc',st.id,id,CAP.code||'')); if(!r.ok) throw new Error(r.code);
@@ -1832,7 +1818,6 @@ document.addEventListener('click', async ev=>{
   if(a==='pdfdrive'){ publicarPdfsDrive(); return; }
   if(a==='saveslist'){ readStageList(); const st=nextStage(); await save(`Inscritos na etapa ${st?st.name:''} · ${cls(V.cls).name} (${CAP.me||V.club||''})`); return; }
   if(a==='docopen'){ docOpen(t.dataset.id,t); return; }
-  if(a==='docdel'){ askConfirm('Apagar este documento da etapa?',async()=>{ const st=stage(V.stage); try{ const r=JSON.parse(await gasCall('apagarDoc',st.id,t.dataset.id,CAP.code||'')); V.msg=r.ok?['ok','Documento apagado.']:['err','Não foi possível apagar ('+r.code+').']; }catch(e){ V.msg=['err','Não foi possível apagar.']; } delete DOCS_P[st.id]; render(); }); return; }
   if(a==='usradd'){ readUsers(); const tb=V.usrTab||'todos', ac=['arvs','clube','treinador'].includes(tb)?tb:'oficial';
     USERS.push({user:'',senha:genPass(),nome:'',tipo:'juiz',clube:ac==='arvs'?'ARVS':ac==='oficial'?'JURI':clube1(),nomeacoes:{},classes:[],acs:{[ac]:true},_fica:tb}); render();
     const r=[...document.querySelectorAll('tr[data-usrrow]')].pop(); if(r){ r.scrollIntoView({block:'nearest'}); r.querySelector('input')?.focus(); } return; }
@@ -1956,7 +1941,6 @@ document.addEventListener('click', async ev=>{
 document.addEventListener('change', ev=>{
   const t=ev.target;
   if((t.id==='photoIn'||t.id==='photoCam')&&t.files?.[0]){ readPhoto(t.files[0]); return; }
-  if(t.id==='docUp'&&t.files?.[0]){ docUpload(t.files[0]); return; }
   if(t.dataset&&t.dataset.docnew&&t.files?.[0]){ const st=stage(V.stage); const f=JURI.docf||{}; docOfEnviar(st,t.files[0],{type:f.type||(docsEtapa(st).some(d=>d.type==='Instruções de Regata')?'Aditamento':'Instruções de Regata'),title:f.title||''}); return; }
   if(t.dataset&&t.dataset.docrep&&t.files?.[0]){ docOfEnviar(stage(V.stage),t.files[0],{replaceId:t.dataset.docrep}); return; }
   if(t.dataset.usr&&t.dataset.f==='ac'){ usrAcMudou(t); return; }
