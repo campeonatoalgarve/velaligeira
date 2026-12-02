@@ -886,7 +886,7 @@ if(window.__CA_EXPORT) window.__caExport=async()=>{ await loadHistorico(); const
 function u8b64(u){ let b=''; for(let i=0;i<u.length;i+=8192) b+=String.fromCharCode(...u.subarray(i,i+8192)); return btoa(b); }
 let pdfTimer=null, pdfBusy=false, pdfAgain=false;
 function pdfStatus(t){ V.pdfStatus=t; document.querySelectorAll('.pdfst').forEach(el=>el.textContent=t?' · '+t:''); }
-function agendarPdfs(){ if(!CAP.gas||!CAP.code||V.role==='coach') return; clearTimeout(pdfTimer); pdfTimer=setTimeout(()=>publicarPdfsDrive(),4000); }
+function agendarPdfs(){ if(!CAP.gas||!CAP.code||(V.role==='coach'&&!S.stages.some(ehCR))) return; clearTimeout(pdfTimer); pdfTimer=setTimeout(()=>publicarPdfsDrive(),4000); }
 async function publicarPdfsDrive(){
   if(!CAP.gas||!CAP.code) return; if(pdfBusy){ pdfAgain=true; return; } pdfBusy=true; pdfStatus('A atualizar os PDFs no Drive…');
   try{
@@ -1021,6 +1021,7 @@ function viewHistorico(){
 /* ---------- área reservada ---------- */
 const isAdmin = () => V.role==='admin';
 const canStage = st => isAdmin() || (V.role==='club' && st.club===V.club);
+const canRes = st => canStage(st) || ehCR(st); // chegadas: ARVS, clube organizador e Comissão de Regatas da etapa
 const canEntry = e => isAdmin() || (V.role==='club' && e.club===V.club) || (isCoach() && e.club===V.club && (CAP.tcls||[]).includes(V.cls));
 function viewClubes(){
   if(V.role==='public') return CAP.gas?viewLogin():viewInicio();
@@ -1034,7 +1035,7 @@ function viewClubes(){
   if(CAP.gas) tabs.push(['docsp','Documentos das etapas'],['juri','Comissões e pedidos']);
   if(isAdmin()){ tabs.push(['admin','Administração']); if(CAP.gas) tabs.push(['users','Utilizadores']); }
   if(temAtleta()) tabs.push(['eu','Eu, atleta']);
-  const myStages=S.stages.filter(canStage);
+  const myStages=S.stages.filter(canRes);
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
   let body='';
   if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsDaEtapa(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin();
@@ -1046,10 +1047,11 @@ function viewTreinador(){
   const cs=coachCls(), temNom=Object.keys(CAP.nom||{}).length>0;
   const tabs=[['slist','Inscritos na etapa'],['atletas','Os meus atletas'],['juri','Pedidos e comissões']];
   if(temNom) tabs.push(['docsp','Documentos das etapas']);
+  if(S.stages.some(ehCR)) tabs.push(['chegadas','Chegadas']);
   if(temAtleta()) tabs.push(['eu','Eu, atleta']);
   if(!tabs.some(([k])=>k===V.sec)) V.sec='slist';
   let body='';
-  if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='atletas') body=secAtletasTr(); else if(V.sec==='docsp') body=secDocsDaEtapa(isJuizDe);
+  if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='chegadas') body=draftBanner()+secChegadas(); else if(V.sec==='atletas') body=secAtletasTr(); else if(V.sec==='docsp') body=secDocsDaEtapa(isJuizDe);
   else body=`<p class="note" style="margin-bottom:10px">Aqui aparecem os pedidos (protestos, reparações, revisões, perguntas, declarações, substituições de equipamento) que envolvem os atletas do ${esc(clubName(V.club))} nas classes que treina, com o estado, as audiências e as decisões. O contacto aparece quando o pedido foi entregue por um atleta seu. Os pedidos dos atletas continuam a ser entregues por eles no formulário da página da etapa.</p>`+cardNomeacoes(true)+secJuriGest(()=>true);
   return `<section class="band"><div class="wrap"><h1>Área reservada</h1><p class="note" style="margin-bottom:14px">Treinador · ${esc(CAP.me||'')} · ${esc(clubName(V.club))} · ${cs.length?cs.map(c=>esc(c.name)).join(', '):'sem classes atribuídas'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
@@ -1219,12 +1221,12 @@ function viewPedido(){
 }
 function stageSelect(filterFn){ const list=S.stages.filter(filterFn); if(!list.length) return '<div class="empty">Não tem etapas atribuídas.</div>';
   return `<div class="tabs" role="group" aria-label="Etapa">${list.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${esc(s.name)}</button>`).join('')}</div>`; }
-function secChegadas(){
-  const st=stage(V.stage); if(!canStage(st)) return stageSelect(canStage);
+function secChegadas(semTabs){
+  const st=stage(V.stage); if(!canRes(st)) return stageSelect(canRes);
   if(V.editor) return raceEditor();
   const rs=racesOf(V.cls,V.stage);
   const conf=S.races.filter(r=>r.stage===st.id); const allConf=conf.length&&conf.every(r=>r.status==='confirmada');
-  return `${stageSelect(canStage)}${clsTabs(V.cls)}
+  return `${semTabs?'':stageSelect(canRes)}${clsTabs(V.cls)}
    <div class="row" style="margin:6px 0 14px"><button class="pri" data-act="newrace">+ Nova regata ${esc(cls(V.cls).name)} (R${rs.length+1})</button></div>
    ${rs.length?`<div class="scroll"><table><thead><tr><th>Regata</th><th>Estado</th><th class="n">Linhas</th><th>Publicada</th><th></th></tr></thead><tbody>${rs.map(r=>`<tr><td><b>R${r.n}</b> · ${esc(raceLabel(r))}</td><td><span class="badge ${r.status==='confirmada'?'b-conf':'b-prov'}">${r.status==='confirmada'?'Confirmada':'Provisória'}</span></td><td class="n">${r.results.length}</td><td>${esc(r.at||'')}</td><td><button class="sm" data-act="editrace" data-id="${r.id}">Editar</button> <button class="sm ghost" data-act="delrace" data-id="${r.id}">Apagar</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Ainda não há regatas desta classe nesta etapa.</div>'}
    <div class="card" style="margin-top:18px"><h3 style="margin-top:0">Fim do dia</h3><p>Depois de protestos e correções, confirme a etapa. As classificações passam de provisórias a confirmadas.</p>
@@ -1654,13 +1656,14 @@ function cardNomeacoes(soSeTiver){ const nom=CAP.nom||{}, mine=S.stages.filter(s
 function viewJuri(){
   const mine=S.stages.filter(isJuizDe);
   if(mine.length&&(!V.jIni||!mine.some(s=>s.id===V.stage))){ const nx=nextStage(); V.stage=(nx&&mine.some(s=>s.id===nx.id)?nx:mine[0]).id; V.jIni=true; }
-  const st=mine.find(s=>s.id===V.stage), cp=!!st&&ehCP(st);
-  const tabs=st?[['juri','Pedidos'],...(cp?[['j_agua','Na água']]:[]),['j_conf','Conflitos de interesse'],['j_docs','Documentos'],['j_insc','Inscritos'],['j_nom','As minhas nomeações']]:[];
+  const st=mine.find(s=>s.id===V.stage), cp=!!st&&ehCP(st), cr=!!st&&ehCR(st);
+  const tabs=st?[['juri','Pedidos'],...(cr?[['chegadas','Chegadas']]:[]),...(cp?[['j_agua','Na água']]:[]),['j_conf','Conflitos de interesse'],['j_docs','Documentos'],['j_insc','Inscritos'],['j_nom','As minhas nomeações']]:[];
   if(temAtleta()) tabs.push(['eu','Eu, atleta']);
   const sec=tabs.some(([k])=>k===V.sec)?V.sec:'juri';
   let body='';
   if(!st) body=cardNomeacoes();
   else if(sec==='j_agua'||sec==='j_conf') body=!JURI.full?(loadPedidos(),'<p class="mute">A carregar…</p>'):JURI.full.err?`<div class="msg err">Não foi possível ler os dados (${esc(JURI.full.err)}).</div>`:(sec==='j_agua'?cardOTW(st):cardConflitos(st))+'<div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>';
+  else if(sec==='chegadas') body=draftBanner()+secChegadas(true);
   else if(sec==='j_docs') body=secDocsDaEtapa(s=>s.id===st.id,true);
   else if(sec==='j_insc') body=`<div class="card"><h2>Atletas inscritos</h2><p class="note">Só para consulta. A data de nascimento completa só se vê com sessão iniciada.</p>${clsTabs(V.cls)}${tabAtletasLeitura(V.cls)}</div>`;
   else if(sec==='j_nom') body=cardNomeacoes();
