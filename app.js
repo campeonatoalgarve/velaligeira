@@ -564,9 +564,20 @@ function pedPdfPub(id){ const p=(JURI.q&&JURI.q.pedidos||[]).find(x=>x.id===id);
 const otwKey=x=>(x.dia||'')+' '+(x.hora||'99:99')+' '+(x.at||'');
 function otwOrd(list,x){ const v=normSail(x.sail); return list.filter(y=>y.stage===x.stage&&normSail(y.sail)===v&&otwKey(y)<=otwKey(x)).length; }
 const ordTxt=n=>n+'.ª';
+/* Cumpriu / não cumpriu → código sugerido (a comissão pode mudar) */
+const OTW_CUMP={'':'Por confirmar',sim:'Cumpriu',nao:'Não cumpriu'}, OTW_COD={'':'Sem alteração',RET:'RET · retirou-se',DSQ:'DSQ · desclassificado',DNE:'DNE · não descartável'};
+const otwSugere=(n,c)=>!c?'':c==='sim'?(n>=2?'RET':''):(n>=2?'DNE':'DSQ');
+const otwOpts=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${k}" ${(v||'')===k?'selected':''}>${t}</option>`).join('');
+/* Já está na classificação? (a regata pode ainda não ter sido inserida) */
+function otwFeito(x){ const n=+(String(x.race).match(/\d+/)||[])[0], v=normSail(x.sail);
+  return S.races.some(r=>r.stage===x.stage&&+r.n===n&&(r.results||[]).some(l=>l.code===x.code&&(S.entries[r.cls]||[]).some(e=>e.id===l.e&&normSail(e.sail)===v))); }
+const otwEstadoTxt=x=>x.code?(otwFeito(x)?'<div class="note">nas classificações</div>':'<div class="note">pendente: aplica-se quando a regata for inserida</div>'):'';
+function otwNOrd(f){ const L=((JURI.full&&JURI.full.otw)||[]), v=normSail(f.sail||''); return v?L.filter(y=>y.stage===V.stage&&normSail(y.sail)===v).length+1:1; }
 function otwTabela(list,todos,comApagar){ const L=list.slice().sort((a,b)=>otwKey(b).localeCompare(otwKey(a)));
-  return `<div class="scroll"><table><thead><tr><th>Dia</th><th>Hora</th><th>Classe · regata</th><th>Vela</th><th>Regra</th><th>Penalização</th>${comApagar?'<th></th>':''}</tr></thead><tbody>${L.map(x=>{ const n=otwOrd(todos,x);
-    return `<tr><td>${esc(fmtDia(x.dia))}</td><td>${esc(x.hora||'')}</td><td>${esc(cls(x.cls)?.name||x.cls||'')}${x.race?' · '+esc(x.race):''}</td><td><b>${esc(x.sail)}</b></td><td>${esc(x.regra||'42')}</td><td><b${n>=2?' style="color:#b91c1c"':''}>${ordTxt(n)}</b>${x.obs?`<div class="note">${esc(x.obs)}</div>`:''}</td>${comApagar?`<td><button class="sm ghost" data-act="otwdel" data-id="${esc(x.id)}">Apagar</button></td>`:''}</tr>`; }).join('')}</tbody></table></div>`; }
+  return `<div class="scroll"><table><thead><tr><th>Dia</th><th>Hora</th><th>Classe · regata</th><th>Vela</th><th>Regra</th><th>Penalização</th><th>Cumpriu</th><th>Classificação</th>${comApagar?'<th></th>':''}</tr></thead><tbody>${L.map(x=>{ const n=otwOrd(todos,x);
+    return `<tr><td>${esc(fmtDia(x.dia))}</td><td>${esc(x.hora||'')}</td><td>${esc(cls(x.cls)?.name||x.cls||'')}${x.race?' · '+esc(x.race):''}</td><td><b>${esc(x.sail)}</b></td><td>${esc(x.regra||'42')}</td><td><b${n>=2?' style="color:#b91c1c"':''}>${ordTxt(n)}</b>${x.obs?`<div class="note">${esc(x.obs)}</div>`:''}</td>${comApagar
+      ?`<td><select data-otwr="${esc(x.id)}" data-k="cumpriu" aria-label="Cumpriu">${otwOpts(OTW_CUMP,x.cumpriu)}</select></td><td><select data-otwr="${esc(x.id)}" data-k="code" aria-label="Código na classificação">${otwOpts(OTW_COD,x.code)}</select>${otwEstadoTxt(x)}</td>`
+      :`<td>${x.cumpriu?OTW_CUMP[x.cumpriu]:'—'}</td><td>${x.code?esc(x.code):'—'}${otwEstadoTxt(x)}</td>`}${comApagar?`<td><button class="sm ghost" data-act="otwdel" data-id="${esc(x.id)}">Apagar</button></td>`:''}</tr>`; }).join('')}</tbody></table></div>`; }
 function otwPublico(st){ const todos=(JURI.q&&JURI.q.otw)||[], L=todos.filter(x=>x.stage===st.id); if(!L.length) return '';
   return `<h3 style="margin-top:14px">Penalizações na água (Apêndice P)</h3><p class="note">Penalizações dadas pelos juízes na água. A coluna «Penalização» conta, por vela, as penalizações nesta etapa.</p>${otwTabela(L,todos,false)}`; }
 function cardOTW(st){ if(!(isAdmin()||ehCP(st))) return ''; const todos=(JURI.full&&JURI.full.otw)||[], L=todos.filter(x=>x.stage===st.id), f=JURI.otwf||{}, v=k=>esc(f[k]||'');
@@ -578,13 +589,25 @@ function cardOTW(st){ if(!(isAdmin()||ehCP(st))) return ''; const todos=(JURI.fu
     <label class="fld"><span>Vela *</span><input data-otw="sail" value="${v('sail')}" maxlength="12" inputmode="numeric"></label>
     <label class="fld"><span>Hora</span><input type="time" data-otw="hora" value="${v('hora')}"></label>
     <label class="fld"><span>Regra</span><input data-otw="regra" value="${esc(f.regra||'42')}" maxlength="40"></label></div>
+   <div class="grid2"><label class="fld"><span>Cumpriu a penalização?</span><select data-otw="cumpriu">${otwOpts(OTW_CUMP,f.cumpriu)}</select></label>
+    <label class="fld"><span>Nas classificações</span><select data-otw="code">${otwOpts(OTW_COD,f.code!==undefined?f.code:otwSugere(otwNOrd(f),f.cumpriu))}</select></label></div>
+   <p class="note">Sugestão: 1.ª não cumprida → DSQ. 2.ª ou seguinte: retirou-se → RET; não se retirou → DNE.</p>
    <label class="fld"><span>Observações (opcional)</span><input data-otw="obs" value="${v('obs')}" maxlength="200" placeholder="ex.: bombar; penalização não cumprida"></label>
    <div class="row"><button class="pri" data-act="otwadd">Registar penalização</button>${JURI.otwerr?`<span class="bad">${esc(JURI.otwerr)}</span>`:''}</div>
    ${L.length?`<h3 style="margin-top:14px">Registadas nesta etapa (${L.length}${hoje.length?', '+hoje.length+' hoje':''})</h3>${otwTabela(L,todos,true)}`:'<p class="mute" style="margin-top:10px">Ainda não há penalizações registadas nesta etapa.</p>'}</div>`; }
+async function otwMudar(id,k,val){ const L=(JURI.full&&JURI.full.otw)||[], x=L.find(y=>y.id===id); if(!x) return;
+  const f={id,cumpriu:x.cumpriu||'',code:x.code||''}; f[k]=val; if(k==='cumpriu') f.code=otwSugere(otwOrd(L,x),val);
+  V.msg=['warn','A gravar…']; render();
+  try{ const r=JSON.parse(await gasCall('gravarOTW',CAP.code||'',x.stage,f));
+    if(r.ok){ JURI.full.otw=r.otw; JURI.q=null; if(r.aplicado) await recarregarEstado(); V.msg=['ok','Penalização gravada.'+(r.aplicado?' Classificações alteradas.':'')]; }
+    else V.msg=['err','Não gravado ('+r.code+').']; }
+  catch(e){ V.msg=['err','Não gravado: '+String(e&&e.message||e)]; } render(); }
+document.addEventListener('change',ev=>{ const t=ev.target; if(t.dataset&&t.dataset.otwr) otwMudar(t.dataset.otwr,t.dataset.k,t.value); });
 async function otwGravar(){ const f=Object.assign({dia:hojeISO(),regra:'42'},JURI.otwf||{}); JURI.otwerr=null;
   if(!f.cls||!String(f.race||'').trim()||!String(f.sail||'').trim()){ JURI.otwerr='Preencha classe, regata e vela.'; render(); return; }
+  if(f.code===undefined) f.code=otwSugere(otwNOrd(f),f.cumpriu);
   try{ const r=JSON.parse(await gasCall('gravarOTW',CAP.code||'',V.stage,f));
-    if(r.ok){ JURI.full.otw=r.otw; JURI.q=null; JURI.otwf={dia:f.dia,cls:f.cls,race:f.race,regra:f.regra}; V.msg=['ok',`Penalização registada: vela ${r.item.sail}, ${ordTxt(otwOrd(r.otw,r.item))} nesta etapa.`]; }
+    if(r.ok){ JURI.full.otw=r.otw; JURI.q=null; JURI.otwf={dia:f.dia,cls:f.cls,race:f.race,regra:f.regra}; V.msg=['ok',`Penalização registada: vela ${r.item.sail}, ${ordTxt(otwOrd(r.otw,r.item))} nesta etapa.`+(r.item.code?(r.aplicado?` ${r.item.code} aplicado nas classificações.`:` ${r.item.code} fica pendente até a regata ser inserida.`):'')]; if(r.aplicado) await recarregarEstado(); }
     else JURI.otwerr=r.code==='vela'?'Essa vela não está inscrita em nenhuma classe.':r.code==='denied'?'Só a Comissão de Protestos desta etapa (ou a ARVS) pode registar.':'Não gravado ('+r.code+').'; }
   catch(e){ JURI.otwerr='Não gravado: '+String(e&&e.message||e); } render(); }
 
@@ -668,7 +691,7 @@ document.addEventListener('input', ev=>{ const t=ev.target;
     if(t.dataset.pf==='tipo'||t.dataset.pf==='cls'||t.dataset.pf==='_eu') render(); return; }
   if(t.dataset&&t.dataset.ed&&V.editor){ V.editor[t.dataset.ed]=t.value; return; }
   if(t.dataset&&t.dataset.docf){ JURI.docf=JURI.docf||{}; JURI.docf[t.dataset.docf]=t.value; return; }
-  if(t.dataset&&t.dataset.otw){ JURI.otwf=JURI.otwf||{}; JURI.otwf[t.dataset.otw]=t.value; return; }
+  if(t.dataset&&t.dataset.otw){ JURI.otwf=JURI.otwf||{}; const k=t.dataset.otw; JURI.otwf[k]=t.value; if(k==='cumpriu'||k==='sail'){ delete JURI.otwf.code; const c=document.querySelector('[data-otw="code"]'); if(c) c.value=otwSugere(otwNOrd(JURI.otwf),JURI.otwf.cumpriu); } return; }
   if(t.dataset&&t.dataset.po){ JURI.of=JURI.of||{}; JURI.of[t.dataset.po]=t.value; return; }
   if(t.dataset&&(t.dataset.cf==='velas'||t.dataset.cf==='texto')){ JURI.cf[t.dataset.cf]=t.value; return; }
   if(t.dataset&&t.dataset.ped){ const id=t.dataset.ped; (JURI.edit[id]=JURI.edit[id]||{})[t.dataset.f]=t.value; rascAgendar(id); } });
@@ -1520,7 +1543,7 @@ async function saveGas(){
     for(let tent=0; tent<4; tent++){
       const txt=JSON.stringify(S,semPrivados);
       const r=JSON.parse(await gasCall('guardarEstado', txt, S.rev||0, CAP.code||''));
-      if(r.ok){ S.rev=r.rev; DIRTY=false; BASE_TXT=JSON.stringify(Object.assign(JSON.parse(txt),{rev:r.rev})); V.msg=['ok','Gravado. Já está visível na página pública.']; render(); agendarPdfs(); return true; }
+      if(r.ok){ S.rev=r.rev; DIRTY=false; BASE_TXT=JSON.stringify(Object.assign(JSON.parse(txt),{rev:r.rev})); V.msg=['ok','Gravado. Já está visível na página pública.']; if(r.otw){ await recarregarEstado(); V.msg=['ok','Gravado. As penalizações na água foram aplicadas a esta classificação.']; } render(); agendarPdfs(); return true; }
       if(r.code==='busy'){ await new Promise(ok=>setTimeout(ok,1500+tent*1500)); continue; }
       if(r.code!=='conflict'){ V.msg=['err', r.code==='denied'?'A sessão expirou ou não tem permissão. Saia e entre outra vez.':'Não foi possível gravar ('+r.code+').']; render(); return false; }
       // Outra pessoa gravou entretanto: vai buscar o estado atual, junta as duas alterações e grava outra vez.
@@ -1852,7 +1875,7 @@ document.addEventListener('click', async ev=>{
   if(a==='blw'){ if(!podeBlw({stage:t.dataset.bstage||null})) return; try{ await exportBlw(t.dataset.bcls,t.dataset.bstage||null,!!t.dataset.bpar); }catch(e){ V.msg=['err','Não foi possível criar o ficheiro Sailwave: '+String(e&&e.message||e)]; render(); } return; }
   if(a==='docofdel'){ const id=t.dataset.id; askConfirm('Apagar este documento? Deixa de aparecer na página (o ficheiro vai para o lixo do Drive).',async()=>{ try{ const r=JSON.parse(await gasCall('apagarDocEtapa',CAP.code||'',id)); if(r.ok){ await recarregarEstado(); V.msg=['ok','Documento apagado.']; } else V.msg=['err','Não apagado ('+r.code+').']; }catch(e){ V.msg=['err','Não apagado: '+String(e&&e.message||e)]; } render(); }); return; }
   if(a==='otwadd'){ await otwGravar(); return; }
-  if(a==='otwdel'){ const id=t.dataset.id; askConfirm('Apagar esta penalização na água?',async()=>{ try{ const r=JSON.parse(await gasCall('apagarOTW',CAP.code||'',id)); if(r.ok){ JURI.full.otw=r.otw; JURI.q=null; V.msg=['ok','Penalização apagada.']; } else V.msg=['err','Não apagada ('+r.code+').']; }catch(e){ V.msg=['err','Não apagada: '+String(e&&e.message||e)]; } render(); }); return; }
+  if(a==='otwdel'){ const id=t.dataset.id; askConfirm('Apagar esta penalização na água?',async()=>{ try{ const r=JSON.parse(await gasCall('apagarOTW',CAP.code||'',id)); if(r.ok){ JURI.full.otw=r.otw; JURI.q=null; V.msg=['ok','Penalização apagada.']; if(r.aplicado) await recarregarEstado(); } else V.msg=['err','Não apagada ('+r.code+').']; }catch(e){ V.msg=['err','Não apagada: '+String(e&&e.message||e)]; } render(); }); return; }
   if(a==='alertaok'){ const id=t.dataset.id; try{ const r=JSON.parse(await gasCall('arquivarAlerta',CAP.code||'',id)); if(r.ok){ if(JURI.full) JURI.full.alertas=(JURI.full.alertas||[]).filter(x=>x.id!==id); } else V.msg=['err','Não foi possível arquivar o alerta ('+r.code+').']; }catch(e){ V.msg=['err','Não foi possível arquivar o alerta: '+String(e&&e.message||e)]; } render(); return; }
   if(a==='rascdel'){ const id=t.dataset.id; try{ await gasCall('rascunho',CAP.code,'ped:'+id,null); }catch(e){} if(JURI.rasc) delete JURI.rasc['ped:'+id]; render(); return; }
   if(a==='sairmesmo'){ closeDlg(); await terminarSessao(); return; }
