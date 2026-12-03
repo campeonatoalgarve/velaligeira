@@ -388,7 +388,9 @@ function secJuriGest(stFilt,semTabs){
    ${podePedirOficial(st)?formOficial(st):''}
    ${!list.length?'<div class="empty">Sem pedidos nesta etapa.</div>':pend.length?cartoes(pend):'<div class="empty">Nada por tratar.</div>'}
    ${feitos.length?`<div class="row" style="margin:14px 0 6px"><button class="ghost sm" data-act="vertrat" aria-expanded="${!!V.verTrat}">${V.verTrat?'Esconder':'Mostrar'} pedidos já tratados (${feitos.length})</button></div>${V.verTrat?cartoes(feitos):''}`:''}
-   <div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>`; }
+   <div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>${cardAvisosWa(st)}`; }
+function cardAvisosWa(st){ const l=podeWa(st.id)?sortedNotices(n=>n.stage===st.id):[];
+  return l.length?`<div class="card noticecard"><h2>Avisos publicados · ${esc(st.name)}</h2>${noticeList(l,false)}</div>`:''; }
 const anexosHtml=p=>(p.anexos||[]).length?`<p class="note">Anexos: ${p.anexos.map(x=>`<button class="sm ghost" data-act="docopen" data-id="${esc(x.id)}">📎 ${esc(x.name)}</button>`).join(' ')}</p>`:'';
 /* Pedidos feitos pelos oficiais: protesto/reparação pela CR, júri ou comissão técnica; reabertura pelo júri */
 const PED_POR={cr:'Comissão de regatas',juri:'Comissão de Protestos',ct:'Comissão técnica'};
@@ -633,6 +635,7 @@ function cardDocsEtapa(st){ const L=docsEtapa(st), pode=podeDocEtapa(st), f=JURI
   const temIR=L.some(d=>d.type==='Instruções de Regata');
   return `<div class="docsof"><h3 style="margin:0 0 6px">📌 Documentos oficiais da etapa</h3>
    ${L.length?`<ul class="docs">${L.map(d=>`<li class="doc"><a href="${esc(d.url)}" target="_blank" rel="noopener"><span class="dt">${esc(d.type)}${d.n?' n.º '+d.n:''}</span><b>${esc(d.title)}</b><span class="note" style="margin:0">${d.at?'publicado '+esc(quandoTxt(d.at)):''}${d.v>1?' · versão '+d.v:''}</span>${novo(d)?'<span class="badge b-prov">novo</span>':''}<span class="go">Abrir PDF ↗</span></a>
+     ${podeWa(st.id)?`<div style="margin:0 0 6px">${waLink(st.id,[d.type+(d.n?' n.º '+d.n:'')+': '+d.title,'Documento: '+d.url],'quadro')}</div>`:''}
      ${pode&&d.fileId?`<div class="row" style="gap:6px;margin:4px 0 8px"><label class="btn sm ghost" style="cursor:pointer">Substituir PDF<input type="file" accept="application/pdf" data-docrep="${esc(d.id)}" style="display:none"></label><button class="sm ghost" data-act="docofdel" data-id="${esc(d.id)}">Apagar</button></div>`:''}</li>`).join('')}</ul>`:'<p class="mute" style="margin:0">Ainda não foram publicadas as Instruções de Regata.</p>'}
    ${pode?`<details style="margin-top:8px"${JURI.docbusy?' open':''}><summary>Publicar documento (PDF)</summary>
      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><select data-docf="type">${DOC_OF.map(t=>`<option ${((f.type||(temIR?'Aditamento':'Instruções de Regata'))===t)?'selected':''}>${t}</option>`).join('')}</select>
@@ -1259,6 +1262,7 @@ function secChegadas(semTabs){
   return `${semTabs?'':stageSelect(canRes)}${clsTabs(V.cls)}
    <div class="row" style="margin:6px 0 14px"><button class="pri" data-act="newrace">+ Nova regata ${esc(cls(V.cls).name)} (R${rs.length+1})</button></div>
    ${rs.length?`<div class="scroll"><table><thead><tr><th>Regata</th><th>Estado</th><th class="n">Linhas</th><th>Publicada</th><th></th></tr></thead><tbody>${rs.map(r=>`<tr><td><b>R${r.n}</b> · ${esc(raceLabel(r))}</td><td><span class="badge ${r.status==='confirmada'?'b-conf':'b-prov'}">${r.status==='confirmada'?'Confirmada':'Provisória'}</span></td><td class="n">${r.results.length}</td><td>${esc(r.at||'')}</td><td><button class="sm" data-act="editrace" data-id="${r.id}">Editar</button> <button class="sm ghost" data-act="delrace" data-id="${r.id}">Apagar</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Ainda não há regatas desta classe nesta etapa.</div>'}
+   ${conf.length&&podeWa(st.id)?`<p style="margin-top:10px">${waLink(st.id,['Classificações ('+stageStatusTxt(st).toLowerCase()+') disponíveis.'],'resultados','Enviar classificações para o WhatsApp')}</p>`:''}
    <div class="card" style="margin-top:18px"><h3 style="margin-top:0">Fim do dia</h3><p>Depois de protestos e correções, confirme a etapa. As classificações passam de provisórias a confirmadas.</p>
    ${conf.length?(allConf?`<button data-act="unconfirm">Reabrir etapa</button>`:`<button class="warn" data-act="confirm">Confirmar todas as regatas de ${esc(st.name)} (${conf.length})</button>`):'<p class="mute">Sem regatas para confirmar.</p>'}</div>`;
 }
