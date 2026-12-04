@@ -136,9 +136,15 @@ a.wabtn,.doc a.wabtn,.doc a.wabtn:hover{display:inline-block;margin-top:4px;padd
 .loginband{padding-top:20px;padding-bottom:0}
 
 .loading{min-height:60vh;display:grid;place-items:center;font:600 18px Barlow,system-ui,sans-serif;color:#0b4a6e}
+/* resposta visual ao carregar em qualquer botão */
+button,.btnlink,nav a{-webkit-tap-highlight-color:transparent;transition:transform .12s,filter .12s,box-shadow .12s}
+button:not(:disabled):active,.btnlink:active,nav a:active{transform:scale(.94);filter:brightness(.8);box-shadow:inset 0 3px 8px rgba(0,0,0,.35);transition:none}
 </style>
 </head>
 <body>
+<script>
+document.addEventListener('touchstart',function(){},{passive:true}); /* necessário para o :active no iPhone */
+</script>
 <div id="root"><div class="loading">A carregar o Campeonato do Algarve…</div></div>
 <script>
 window.GAS = { modo: 'publico', api: 'https://script.google.com/macros/s/AKfycbzvX3U4sCaQrNhnQx5_oWqD-aSc7asEa3oZ8SXG_VVMo3feyjeriha7wPIUAaNEcgS_wg/exec',
