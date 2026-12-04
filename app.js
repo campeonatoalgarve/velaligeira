@@ -220,18 +220,18 @@ async function atlCriar(){ const f={}; document.querySelectorAll('[data-an]').fo
 async function gasEntrar(user, pass){
   V.loginMsg=''; 
   try{ const r=JSON.parse(await gasCall('entrar', user, pass));
-    if(r.ok){ r.user=String(user||'').trim().toLowerCase(); gasSessao(r); try{ sessionStorage.setItem('ca_ses',JSON.stringify(r)); }catch(e){} trazerRascunho(); V.sec=r.tipo==='juiz'?'juri':r.tipo==='treinador'?'slist':r.tipo==='atleta'?'meus':r.clube==='ARVS'?'admin':'chegadas'; render(); return true; }
+    if(r.ok){ r.user=String(user||'').trim().toLowerCase(); gasSessao(r); try{ sessionStorage.setItem('ca_ses',JSON.stringify(r)); }catch(e){} trazerRascunho(); V.sec=r.tipo==='chegadas'?'chegadas':r.tipo==='juiz'?'juri':r.tipo==='treinador'?'slist':r.tipo==='atleta'?'meus':r.clube==='ARVS'?'admin':'chegadas'; render(); return true; }
     V.loginMsg='Utilizador ou palavra-passe errados.'; render();
   }catch(e){ V.loginMsg='Não foi possível entrar: '+String(e&&e.message||e); render(); }
   return false; }
-function gasSessao(r){ NASC.m=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.nom=r.nomeacoes||{}; CAP.tcls=r.classes||[]; CAP.ldConta=r.ld||''; CAP.atlEstado=r.estado||''; CAP.ld=(r.tipo==='atleta'&&r.estado&&r.estado!=='ok')?'':(r.ld||''); ATL.conta=null; if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.tipo==='atleta'){ V.role='athlete'; V.club=null; } else if(r.tipo==='treinador'){ V.role='coach'; V.club=r.clube; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
+function gasSessao(r){ NASC.m=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.etapa=r.etapa||''; CAP.nom=r.nomeacoes||{}; CAP.tcls=r.classes||[]; CAP.ldConta=r.ld||''; CAP.atlEstado=r.estado||''; CAP.ld=(r.tipo==='atleta'&&r.estado&&r.estado!=='ok')?'':(r.ld||''); ATL.conta=null; if(r.tipo==='chegadas'){ V.role='chegadas'; V.club=null; V.sec='chegadas'; V.stage=CAP.etapa; } else if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.tipo==='atleta'){ V.role='athlete'; V.club=null; } else if(r.tipo==='treinador'){ V.role='coach'; V.club=r.clube; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
 /* Datas de nascimento completas: só com sessão iniciada (nascimentos.json na pasta privada do Drive).
    O estado público (estado.json) só tem o ano. Chave: licença desportiva; sem licença, 'id:'+id do inscrito. */
 const NASC={m:null,busy:false};
 const nascKey = e => String(e.ld||'').trim() || 'id:'+e.id;
 const nascOf = e => NASC.m ? (NASC.m[String(e.ld||'').trim()] || NASC.m['id:'+e.id] || '') : '';
 const fmtData = d => /^\d{4}-\d{2}-\d{2}$/.test(d||'') ? d.slice(8)+'/'+d.slice(5,7)+'/'+d.slice(0,4) : '';
-async function loadNasc(){ if(NASC.busy||!CAP.code) return; NASC.busy=true;
+async function loadNasc(){ if(NASC.busy||!CAP.code||V.role==='chegadas') return; NASC.busy=true;
   try{ const r=JSON.parse(await gasCall('nascimentos',CAP.code)); NASC.m=r.ok?(r.nasc||{}):{}; }catch(e){ NASC.m={}; } finally{ NASC.busy=false; render(); } }
 async function saveNasc(list){
   try{ const r=JSON.parse(await gasCall('gravarNascimentos',CAP.code||'',list));
@@ -947,7 +947,7 @@ if(window.__CA_EXPORT) window.__caExport=async()=>{ await loadHistorico(); const
 function u8b64(u){ let b=''; for(let i=0;i<u.length;i+=8192) b+=String.fromCharCode(...u.subarray(i,i+8192)); return btoa(b); }
 let pdfTimer=null, pdfBusy=false, pdfAgain=false;
 function pdfStatus(t){ V.pdfStatus=t; document.querySelectorAll('.pdfst').forEach(el=>el.textContent=t?' · '+t:''); }
-function agendarPdfs(){ if(!CAP.gas||!CAP.code||(V.role==='coach'&&!S.stages.some(ehCR))) return; clearTimeout(pdfTimer); pdfTimer=setTimeout(()=>publicarPdfsDrive(),4000); }
+function agendarPdfs(){ if(!CAP.gas||!CAP.code||V.role==='chegadas'||(V.role==='coach'&&!S.stages.some(ehCR))) return; clearTimeout(pdfTimer); pdfTimer=setTimeout(()=>publicarPdfsDrive(),4000); }
 async function publicarPdfsDrive(){
   if(!CAP.gas||!CAP.code) return; if(pdfBusy){ pdfAgain=true; return; } pdfBusy=true; pdfStatus('A atualizar os PDFs no Drive…');
   try{
@@ -1082,12 +1082,14 @@ function viewHistorico(){
 /* ---------- área reservada ---------- */
 const isAdmin = () => V.role==='admin';
 const canStage = st => isAdmin() || (V.role==='club' && st.club===V.club);
-const canRes = st => canStage(st) || ehCR(st); // chegadas: ARVS, clube organizador e Comissão de Regatas da etapa
+const isChegadas = () => V.role==='chegadas';
+const canRes = st => canStage(st) || ehCR(st) || (isChegadas() && st.id===CAP.etapa); // chegadas: ARVS, clube organizador e Comissão de Regatas da etapa
 const canEntry = e => isAdmin() || (V.role==='club' && e.club===V.club) || (isCoach() && e.club===V.club && (CAP.tcls||[]).includes(V.cls));
 function viewClubes(){
   if(V.role==='public') return CAP.gas?viewLogin():viewInicio();
   if(V.role==='pending'||V.role==='editor') return viewPedido();
   if(temAtleta()&&/^eu/.test(V.sec||'')) return viewAtleta();
+  if(isChegadas()) return viewChegadas();
   if(V.role==='juiz') return viewJuri();
   if(isCoach()) return viewTreinador();
   if(isAthlete()) return viewAtleta();
@@ -1282,6 +1284,30 @@ function viewPedido(){
 }
 function stageSelect(filterFn){ const list=S.stages.filter(filterFn); if(!list.length) return '<div class="empty">Não tem etapas atribuídas.</div>';
   return `<div class="tabs" role="group" aria-label="Etapa">${list.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${esc(s.name)}</button>`).join('')}</div>`; }
+/* Utilizador «Chegadas»: só insere/altera as regatas da sua etapa (o servidor impõe o mesmo). */
+function viewChegadas(){ V.stage=CAP.etapa; const st=stage(CAP.etapa);
+  return `<section class="band"><div class="wrap"><h1>Chegadas</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')} · ${esc(st?st.name:'etapa não encontrada')}. As regatas gravadas ficam logo públicas como provisórias; quem confirma é a Comissão de Regatas.</p>
+   ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${st?draftBanner()+secChegadas(true):''}</div></section>`; }
+/* Criar e retirar utilizadores «Chegadas»: ARVS e clube organizador; o PCR vê e retira. */
+const CHG={lista:null,busy:false};
+const podeCriarChg = st => !!CAP.gas&&!!CAP.code&&(isAdmin()||(V.role==='club'&&st.club===V.club));
+const podeVerChg = st => !!CAP.code&&(podeCriarChg(st)||(CAP.nom||{})[st.id]==='PCR');
+async function loadChg(){ if(CHG.busy) return; CHG.busy=true;
+  try{ const r=JSON.parse(await gasCall('listarChegadas',CAP.code||'')); CHG.lista=r.ok?r.lista:[]; CHG.erro=!r.ok; }catch(e){ CHG.lista=[]; CHG.erro=true; } finally{ CHG.busy=false; render(); } }
+function cardChegadas(st){ if(!podeVerChg(st)) return ''; if(CHG.lista===null){ loadChg(); return '<p class="mute">A carregar utilizadores de chegadas…</p>'; }
+  const L=CHG.lista.filter(u=>u.etapa===st.id);
+  return `<div class="card" style="margin-top:18px"><h3 style="margin-top:0">Utilizadores «Chegadas» · ${esc(st.name)}</h3><p class="note">Voluntário que só insere, corrige e fotografa as chegadas desta etapa. Não confirma nem apaga regatas.</p>
+   ${CHG.erro?'<div class="msg err">Não foi possível ler a lista.</div>':''}
+   ${L.length?`<div class="scroll"><table><thead><tr><th>Nome</th><th>Utilizador</th><th>Criado por</th><th></th></tr></thead><tbody>${L.map(u=>`<tr><td>${esc(u.nome)}</td><td>${esc(u.user)}</td><td>${esc(u.por||'')}</td><td><button class="sm ghost" data-act="chgdel" data-id="${esc(u.user)}">Retirar</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Ainda não há.</p>'}
+   ${podeCriarChg(st)?`<div class="grid2"><label class="fld"><span>Nome da pessoa</span><input id="chgNome" maxlength="60"></label><label class="fld"><span>Utilizador (sem espaços nem acentos)</span><input id="chgUser" maxlength="30" autocapitalize="off" autocomplete="off"></label><label class="fld"><span>Palavra-passe (6 ou mais)</span><input id="chgPass" type="password" autocomplete="new-password"></label></div><button class="pri" type="button" data-act="chgnovo">Criar utilizador</button>`:''}</div>`; }
+async function chgCriar(){ const val=id=>((document.getElementById(id)||{}).value||'');
+  const d={nome:val('chgNome').trim(),user:val('chgUser').trim().toLowerCase(),senha:val('chgPass'),etapa:V.stage};
+  if(!d.nome||!/^[a-z0-9._-]{3,30}$/.test(d.user)||d.senha.length<6){ V.msg=['err','Preencha o nome, um utilizador com 3 a 30 letras sem acentos ou números, e uma palavra-passe com 6 ou mais caracteres.']; render(); return; }
+  try{ const r=JSON.parse(await gasCall('criarChegadas',d,CAP.code||''));
+    V.msg=r.ok?['ok',`Utilizador «${d.user}» criado. Entregue-lhe o nome de utilizador e a palavra-passe.`]:['err',r.code==='existe'?'Esse nome de utilizador já existe.':r.code==='denied'?'Só a ARVS e o clube organizador podem criar. Se a sessão expirou, entre outra vez.':'Não foi possível criar ('+r.code+').'];
+    if(r.ok) CHG.lista=null; }catch(e){ V.msg=['err','Não foi possível criar: '+String(e&&e.message||e)]; } render(); }
+function chgApagar(user){ askConfirm(`Retirar o utilizador «${user}»? Deixa de poder entrar.`, async()=>{
+  try{ const r=JSON.parse(await gasCall('apagarChegadas',user,CAP.code||'')); V.msg=r.ok?['ok','Utilizador retirado.']:['err','Não foi possível retirar ('+r.code+').']; CHG.lista=null; }catch(e){ V.msg=['err','Não foi possível retirar.']; } render(); }); }
 function secChegadas(semTabs){
   const st=stage(V.stage); if(!canRes(st)) return stageSelect(canRes);
   if(V.editor) return raceEditor();
@@ -1289,10 +1315,10 @@ function secChegadas(semTabs){
   const conf=S.races.filter(r=>r.stage===st.id); const allConf=conf.length&&conf.every(r=>r.status==='confirmada');
   return `${semTabs?'':stageSelect(canRes)}${clsTabs(V.cls)}
    <div class="row" style="margin:6px 0 14px"><button class="pri" data-act="newrace">+ Nova regata ${esc(cls(V.cls).name)} (R${rs.length+1})</button></div>
-   ${rs.length?`<div class="scroll"><table><thead><tr><th>Regata</th><th>Estado</th><th class="n">Linhas</th><th>Publicada</th><th></th></tr></thead><tbody>${rs.map(r=>`<tr><td><b>R${r.n}</b> · ${esc(raceLabel(r))}</td><td><span class="badge ${r.status==='confirmada'?'b-conf':'b-prov'}">${r.status==='confirmada'?'Confirmada':'Provisória'}</span></td><td class="n">${r.results.length}</td><td>${esc(r.at||'')}</td><td><button class="sm" data-act="editrace" data-id="${r.id}">Editar</button> <button class="sm ghost" data-act="delrace" data-id="${r.id}">Apagar</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Ainda não há regatas desta classe nesta etapa.</div>'}
-   ${conf.length&&podeWa(st.id)?`<p style="margin-top:10px">${waLink(st.id,['Classificações ('+stageStatusTxt(st).toLowerCase()+') disponíveis.'],'resultados','Enviar classificações para o WhatsApp')}</p>`:''}
+   ${rs.length?`<div class="scroll"><table><thead><tr><th>Regata</th><th>Estado</th><th class="n">Linhas</th><th>Publicada</th><th></th></tr></thead><tbody>${rs.map(r=>`<tr><td><b>R${r.n}</b> · ${esc(raceLabel(r))}</td><td><span class="badge ${r.status==='confirmada'?'b-conf':'b-prov'}">${r.status==='confirmada'?'Confirmada':'Provisória'}</span></td><td class="n">${r.results.length}</td><td>${esc(r.at||'')}</td><td>${isChegadas()&&r.status==='confirmada'?'':`<button class="sm" data-act="editrace" data-id="${r.id}">Editar</button>`} ${isChegadas()?'':`<button class="sm ghost" data-act="delrace" data-id="${r.id}">Apagar</button>`}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Ainda não há regatas desta classe nesta etapa.</div>'}
+   ${isChegadas()?'':`${conf.length&&podeWa(st.id)?`<p style="margin-top:10px">${waLink(st.id,['Classificações ('+stageStatusTxt(st).toLowerCase()+') disponíveis.'],'resultados','Enviar classificações para o WhatsApp')}</p>`:''}
    <div class="card" style="margin-top:18px"><h3 style="margin-top:0">Fim do dia</h3><p>Depois de protestos e correções, confirme a etapa. As classificações passam de provisórias a confirmadas.</p>
-   ${conf.length?(allConf?`<button data-act="unconfirm">Reabrir etapa</button>`:`<button class="warn" data-act="confirm">Confirmar todas as regatas de ${esc(st.name)} (${conf.length})</button>`):'<p class="mute">Sem regatas para confirmar.</p>'}</div>`;
+   ${conf.length?(allConf?`<button data-act="unconfirm">Reabrir etapa</button>`:`<button class="warn" data-act="confirm">Confirmar todas as regatas de ${esc(st.name)} (${conf.length})</button>`):'<p class="mute">Sem regatas para confirmar.</p>'}</div>${cardChegadas(st)}`}`;
 }
 function raceEditor(){
   const E=V.editor, c=cls(E.cls), ents=S.entries[E.cls];
@@ -1540,7 +1566,7 @@ function gasCallT(ms,fn,...args){
       .catch(e=>{ throw e&&e.name==='AbortError'?Object.assign(new Error('tempo'),{code:'tempo'}):e; })
       .finally(()=>clearTimeout(lim)); };
   const p=GAS_FILA.then(run,run); GAS_FILA=p.catch(()=>{}); return p; }
-const GAS_LEITURAS=['minhaConta','listarAtletas','pedidosJuri','nascimentos','quadroJuri','pdfsAssinaturas','listarUtilizadores','docsEtapa'];
+const GAS_LEITURAS=['listarChegadas','minhaConta','listarAtletas','pedidosJuri','nascimentos','quadroJuri','pdfsAssinaturas','listarUtilizadores','docsEtapa'];
 function gasCall(fn,...args){
   if(window.GAS&&GAS.api){
     const leitura=GAS_LEITURAS.includes(fn)||(fn==='rascunho'&&args.length<3);
@@ -1877,6 +1903,8 @@ document.addEventListener('click', async ev=>{
   if(a==='pdfzip'){ exportZip(t); return; }
   if(a==='adddoc'){ const u=$('#dUrl').value.trim(), ti=$('#dTitle').value.trim(); if(!ti||!okUrl(u)){ V.msg=['err','Indica o título e um link que comece por https://']; render(); return; }
     S.docs=S.docs||[]; S.docs.push({id:'d'+Date.now().toString(36),type:$('#dType').value,title:ti,stage:$('#dStage').value,url:u}); await save('Documento publicado: '+ti); return; }
+  if(a==='chgnovo'){ await chgCriar(); return; }
+  if(a==='chgdel'){ chgApagar(t.dataset.id); return; }
   if(a==='gasentrar'){ const u=($('#gasUser')||{}).value||'', pw=($('#gasPass')||{}).value||''; if(u.trim()&&pw) await gasEntrar(u.trim(),pw); return; }
   if(a==='pdfdrive'){ publicarPdfsDrive(); return; }
   if(a==='saveslist'){ readStageList(); const st=nextStage(); await save(`Inscritos na etapa ${st?st.name:''} · ${cls(V.cls).name} (${CAP.me||V.club||''})`); return; }
