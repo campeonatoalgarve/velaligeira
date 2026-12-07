@@ -685,9 +685,25 @@ async function docOfEnviar(st,file,meta){
 
 /* ---------- Sinais em terra (painel «Sinais da CR» no topo da etapa) ----------
    Lista S.sinais = [{id,stage,at,cod,text,by,fim}]. Içar = publicar; arriar = marcar o fim. Publicam: ARVS, clube organizador e membros nomeados da CR (PCR/MCR). */
-const SIN_PRE=[['AP','Regatas adiadas. Aguardar em terra.'],['AP sobre H','Regatas adiadas. Novos sinais em terra em breve.'],['AP sobre A','Regatas adiadas. Não há mais regatas hoje.'],
+const SIN_PRE=[['Delta','Sair para a água.'],['AP','Regatas adiadas. Aguardar em terra.'],['AP sobre H','Regatas adiadas. Novos sinais em terra em breve.'],['AP sobre A','Regatas adiadas. Não há mais regatas hoje.'],
   ['N','Regatas anuladas.'],['N sobre H','Regatas anuladas. Regressar à zona de partida; novos sinais em terra em breve.'],['N sobre A','Regatas anuladas. Não há mais regatas hoje.'],
   ['L','Há um aviso novo no Quadro Oficial de Avisos.'],['Y','Uso obrigatório de colete salva-vidas (regra 40).'],['Outro','']];
+
+/* Bandeiras do Código Internacional de Sinais desenhadas em SVG (A, D, H, L, N, Y e o galhardete de resposta AP). */
+let SIN_ID=0;
+const COR={r:'#d52b1e',b:'#0a3a8c',y:'#ffd500',k:'#111',w:'#fff'};
+function bandeiraSvg(l,h){ const W=44,H=32,id='sf'+(++SIN_ID); l=String(l||'').toUpperCase(); let c='', w=W, hh=H;
+  if(l==='AP'){ w=64; hh=28; const t=w/5; c=`<clipPath id="${id}"><polygon points="0,0 ${w},${hh/2} 0,${hh}"/></clipPath><g clip-path="url(#${id})"><rect width="${w}" height="${hh}" fill="${COR.w}"/>${[0,2,4].map(i=>`<rect x="${i*t}" width="${t}" height="${hh}" fill="${COR.r}"/>`).join('')}</g>`; }
+  else if(l==='A'){ c=`<clipPath id="${id}"><polygon points="0,0 ${W},0 ${W-11},${H/2} ${W},${H} 0,${H}"/></clipPath><g clip-path="url(#${id})"><rect width="${W/2}" height="${H}" fill="${COR.w}"/><rect x="${W/2}" width="${W/2}" height="${H}" fill="${COR.b}"/></g>`; }
+  else if(l==='H'){ c=`<rect width="${W/2}" height="${H}" fill="${COR.w}"/><rect x="${W/2}" width="${W/2}" height="${H}" fill="${COR.r}"/>`; }
+  else if(l==='D'){ c=`<rect width="${W}" height="${H}" fill="${COR.y}"/><rect y="${H/4}" width="${W}" height="${H/2}" fill="${COR.b}"/>`; }
+  else if(l==='L'){ c=`<rect width="${W}" height="${H}" fill="${COR.k}"/><rect width="${W/2}" height="${H/2}" fill="${COR.y}"/><rect x="${W/2}" y="${H/2}" width="${W/2}" height="${H/2}" fill="${COR.y}"/>`; }
+  else if(l==='N'){ const cw=W/4, ch=H/4; c=`<rect width="${W}" height="${H}" fill="${COR.w}"/>`+[0,1,2,3].map(i=>[0,1,2,3].filter(j=>(i+j)%2===0).map(j=>`<rect x="${j*cw}" y="${i*ch}" width="${cw}" height="${ch}" fill="${COR.b}"/>`).join('')).join(''); }
+  else if(l==='Y'){ const d=14; c=`<clipPath id="${id}"><rect width="${W}" height="${H}"/></clipPath><g clip-path="url(#${id})"><rect width="${W}" height="${H}" fill="${COR.y}"/>${[-2,0,2,4,6].map(k=>`<polygon points="${k*d-H},0 ${k*d-H+d},0 ${k*d+d},${H} ${k*d},${H}" fill="${COR.r}"/>`).join('')}</g>`; }
+  else return '';
+  return `<svg class="sinfl" viewBox="0 0 ${w} ${hh}" height="${h}" width="${Math.round(h*w/hh)}" role="img" aria-label="Bandeira ${esc(l)}">${c}${l==='AP'?`<polygon points="0,0 ${w},${hh/2} 0,${hh}" fill="none" stroke="rgba(0,0,0,.4)"/>`:l==='A'?`<polygon points="0,0 ${W},0 ${W-11},${H/2} ${W},${H} 0,${H}" fill="none" stroke="rgba(0,0,0,.4)"/>`:`<rect x=".5" y=".5" width="${w-1}" height="${hh-1}" fill="none" stroke="rgba(0,0,0,.35)"/>`}</svg>`; }
+// "AP sobre H" → duas bandeiras, a primeira por cima; "Delta" → D; "Outro" → nada
+function sinBandeiras(cod,h){ h=h||34; const L={DELTA:'D'}; const ps=String(cod||'').split(/\s+sobre\s+/i).map(x=>{ x=x.trim().toUpperCase(); return L[x]||x; }); const sv=ps.map(x=>bandeiraSvg(x,h)).filter(Boolean); return sv.length?`<span class="sinfls">${sv.join('')}</span>`:''; }
 const podeSinal=st=>!!CAP.code&&!!st&&(isAdmin()||orgDe(st)||ehCR(st));
 const sinDaEtapa=st=>(S.sinais||[]).filter(x=>x.stage===st.id).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
 const sinHoje=x=>new Date(x.at).toDateString()===new Date().toDateString();
@@ -695,11 +711,11 @@ const sinHora=iso=>{ try{ return new Date(iso).toLocaleTimeString('pt-PT',{hour:
 function cardSinais(st){ const L=sinDaEtapa(st), at=L.filter(x=>!x.fim), pode=podeSinal(st), hist=L.filter(x=>x.fim&&sinHoje(x)), f=SIN.f||{};
   if(!at.length&&!hist.length&&!pode) return '';
   return `<div class="sinais${at.length?' ativo':''}"><h2>🚩 Sinais da CR</h2>
-   ${at.length?at.map(x=>`<div class="sin"><span class="sin-cod">${esc(x.cod)}</span><div><b>${esc(x.text||'')}</b><div class="note" style="margin:2px 0 0">Içado às ${esc(sinHora(x.at))}${x.by?' · '+esc(x.by):''}</div></div>${pode?`<button class="sm ghost" data-act="sinarriar" data-id="${esc(x.id)}">Arriar</button>`:''}</div>`).join(''):'<p class="mute" style="margin:4px 0">Sem sinais em terra neste momento.</p>'}
-   ${hist.length?`<details style="margin-top:6px"><summary>Histórico de hoje (${hist.length})</summary><ul class="sinhis">${hist.map(x=>`<li><b>${esc(x.cod)}</b> ${esc(x.text||'')} <span class="mute">· das ${esc(sinHora(x.at))} às ${esc(sinHora(x.fim))}</span></li>`).join('')}</ul></details>`:''}
+   ${at.length?at.map(x=>`<div class="sin"><div class="sin-fl">${sinBandeiras(x.cod,34)}<span class="sin-cod">${esc(x.cod)}</span></div><div><b>${esc(x.text||'')}</b><div class="note" style="margin:2px 0 0">Içado às ${esc(sinHora(x.at))}${x.by?' · '+esc(x.by):''}</div></div>${pode?`<button class="sm ghost" data-act="sinarriar" data-id="${esc(x.id)}">Arriar</button>`:''}</div>`).join(''):'<p class="mute" style="margin:4px 0">Sem sinais em terra neste momento.</p>'}
+   ${hist.length?`<details style="margin-top:6px"><summary>Histórico de hoje (${hist.length})</summary><ul class="sinhis">${hist.map(x=>`<li>${sinBandeiras(x.cod,16)} <b>${esc(x.cod)}</b> ${esc(x.text||'')} <span class="mute">· das ${esc(sinHora(x.at))} às ${esc(sinHora(x.fim))}</span></li>`).join('')}</ul></details>`:''}
    ${pode?`<details style="margin-top:8px"${SIN.busy?' open':''}><summary>Içar um sinal</summary>
-    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><select data-sinf="cod">${SIN_PRE.map(([c])=>`<option ${((f.cod||'AP')===c)?'selected':''}>${esc(c)}</option>`).join('')}</select>
-     <input data-sinf="text" value="${esc(f.text!==undefined?f.text:(SIN_PRE.find(x=>x[0]===(f.cod||'AP'))||[])[1]||'')}" placeholder="Mensagem curta" maxlength="160" style="min-width:18em;flex:1">
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><span class="sin-prev">${sinBandeiras(f.cod||SIN_PRE[0][0],30)}</span><select data-sinf="cod">${SIN_PRE.map(([c])=>`<option ${((f.cod||SIN_PRE[0][0])===c)?'selected':''}>${esc(c)}</option>`).join('')}</select>
+     <input data-sinf="text" value="${esc(f.text!==undefined?f.text:(SIN_PRE.find(x=>x[0]===(f.cod||SIN_PRE[0][0]))||[])[1]||'')}" placeholder="Mensagem curta" maxlength="160" style="min-width:18em;flex:1">
      <button class="pri" data-act="sinicar" ${SIN.busy?'disabled':''}>${SIN.busy?'A gravar…':'Içar'}</button></div>
     <p class="note">Aparece logo na página da etapa, com a hora. Se o sinal tiver valor formal (alteração às IR, por exemplo), publique também no Quadro de avisos.</p></details>`:''}</div>`; }
 const SIN={f:{},busy:false};
@@ -734,7 +750,7 @@ function viewTV(){
     ...pag('Decisões da Comissão de Protestos',dec,p=>`<tr><td class="tvn">${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${velas(p)}</td><td><b>${esc(p.dec||PED_EST[p.estado]||p.estado)}</b></td></tr>`,['N.º','Classe · regata','Velas','Decisão'])];
   const otwT=((JURI.q&&JURI.q.otw)||[]), otwL=otwT.filter(x=>x.stage===st.id).sort((a,b)=>otwKey(b).localeCompare(otwKey(a)));
   if(otwL.length) slides.push(...pag('Penalizações na água (Apêndice P)',otwL,x=>{ const n=otwOrd(otwT,x); return `<tr><td>${x.dia===hojeISO()?'Hoje':esc(fmtDia(x.dia))} ${esc(x.hora||'')}</td><td>${esc(cls(x.cls)?.name||x.cls||'')}${x.race?' · '+esc(x.race):''}</td><td class="tvn">${esc(x.sail)}</td><td>${esc(x.regra||'42')}</td><td class="tvh"${n>=2?' style="color:#f87171"':''}>${ordTxt(n)}</td></tr>`; },['Quando','Classe · regata','Vela','Regra','Penalização']));
-  { const sa=sinDaEtapa(st).filter(x=>!x.fim); if(sa.length) slides.unshift({tit:'Sinais em terra',html:sa.map(x=>`<div class="tvav"><div class="tvl">Içado às ${esc(sinHora(x.at))}</div><b style="font-size:1.6em">${esc(x.cod)}</b> · ${esc(x.text||'')}</div>`).join('')}); }
+  { const sa=sinDaEtapa(st).filter(x=>!x.fim); if(sa.length) slides.unshift({tit:'Sinais em terra',html:sa.map(x=>`<div class="tvav"><div class="tvl">Içado às ${esc(sinHora(x.at))}</div>${sinBandeiras(x.cod,110)}<div><b style="font-size:1.6em">${esc(x.cod)}</b> · ${esc(x.text||'')}</div></div>`).join('')}); }
   if(pen.length) slides.push(...pag('Penalizações declaradas',pen,p=>`<tr><td class="tvn">${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de)}</td><td>${esc(PED_PEN[p.pen]||'')}</td></tr>`,['N.º','Classe · regata','Vela','Penalização']));
   if(avs.length) slides.push({tit:'Quadro de avisos',html:avs.map(n=>`<div class="tvav"><div class="tvl">${esc(new Date(n.at).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))}</div><b>${esc(n.title)}</b>${n.text?`<div style="white-space:pre-wrap">${esc(n.text)}</div>`:''}</div>`).join('')});
   const s=slides[TV.i%slides.length], prz=prazosHoje(JURI.q&&JURI.q.prazos,st.id), prazo=prz.length?prz.map(x=>(prz.length>1||x.txt!=='todas as classes'?x.txt+' ':'')+x.h).join(' · '):'';
@@ -1949,7 +1965,7 @@ document.addEventListener('click', async ev=>{
   if(a==='adddoc'){ const u=$('#dUrl').value.trim(), ti=$('#dTitle').value.trim(); if(!ti||!okUrl(u)){ V.msg=['err','Indica o título e um link que comece por https://']; render(); return; }
     S.docs=S.docs||[]; S.docs.push({id:'d'+Date.now().toString(36),type:$('#dType').value,title:ti,stage:$('#dStage').value,url:u}); await save('Documento publicado: '+ti); return; }
   if(a==='chgnovo'){ await chgCriar(); return; }
-  if(a==='sinicar'){ const st=stage(V.stage); if(!st) return; const cod=(document.querySelector('[data-sinf="cod"]')||{}).value||'AP', tx=((document.querySelector('[data-sinf="text"]')||{}).value||'').trim(); if(!tx){ V.msg=['err','Escreva uma mensagem curta.']; render(); return; } SIN.f={}; await sinCall('publicarSinal',st.id,cod,tx); return; }
+  if(a==='sinicar'){ const st=stage(V.stage); if(!st) return; const cod=(document.querySelector('[data-sinf="cod"]')||{}).value||SIN_PRE[0][0], tx=((document.querySelector('[data-sinf="text"]')||{}).value||'').trim(); if(!tx){ V.msg=['err','Escreva uma mensagem curta.']; render(); return; } SIN.f={}; await sinCall('publicarSinal',st.id,cod,tx); return; }
   if(a==='sinarriar'){ const st=stage(V.stage); if(!st) return; await sinCall('arriarSinal',st.id,t.dataset.id); return; }
   if(a==='chgdel'){ chgApagar(t.dataset.id); return; }
   if(a==='gasentrar'){ const u=($('#gasUser')||{}).value||'', pw=($('#gasPass')||{}).value||''; if(u.trim()&&pw) await gasEntrar(u.trim(),pw); return; }
