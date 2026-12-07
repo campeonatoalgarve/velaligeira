@@ -163,6 +163,12 @@ function drawAlgarveMap(box,S,M){
 function drawCoast(){ drawAlgarveMap(document.getElementById('coast'),S,MAP); }
 const coastRO = new ResizeObserver(()=>drawCoast());
 const fmtAt = iso => { try{ return new Date(iso).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); }catch(e){ return String(iso||''); } };
+const fmtAt2 = iso => { try{ const d=new Date(iso), h=hojeISO(), k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'), ont=new Date(Date.now()-864e5), ko=ont.getFullYear()+'-'+String(ont.getMonth()+1).padStart(2,'0')+'-'+String(ont.getDate()).padStart(2,'0'), hr=d.toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}); return (k===h?'Hoje':k===ko?'Ontem':d.toLocaleDateString('pt-PT',{day:'2-digit',month:'2-digit',year:'numeric'}))+' '+hr; }catch(e){ return fmtAt(iso); } };
+/* «Lido/novo»: guardado só neste dispositivo (sem login). Novo = publicado depois da última vez que abriu o quadro da etapa (máx. 24 h). */
+const LIDO={};
+function lidoRef(stId){ const k=stId||'geral'; if(LIDO[k]==null){ let g=0; try{ g=+localStorage.getItem('ca_lido_'+k)||0; }catch(e){} LIDO[k]=Math.max(g,Date.now()-864e5); } return LIDO[k]; }
+function lidoMarca(stId){ try{ localStorage.setItem('ca_lido_'+(stId||'geral'),String(Date.now())); }catch(e){} }
+const ehNovo = n => new Date(n.at||0).getTime()>lidoRef(n.stage);
 const sortedNotices = f => (S.notices||[]).filter(f).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
 /* ---------- Partilhar no WhatsApp (abre o WhatsApp com o texto escrito; quem envia escolhe o grupo) ---------- */
 const podeWa = stId => { const st=stId&&stage(stId); return isAdmin() || !!(st&&(orgDe(st)||isJuizDe(st))); };
@@ -171,7 +177,7 @@ function waLink(stId, linhas, destino, rotulo){ const st=stId&&stage(stId), base
   const txt=['*Campeonato do Algarve'+(st?' · '+st.name:'')+'*',...linhas.filter(Boolean),'Ver: '+url].join('\n');
   return `<a class="wabtn" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">${rotulo||'Enviar para o WhatsApp'}</a>`; }
 function waAviso(n){ const t=String(n.text||''); return waLink(n.stage,[n.title, t.length>800?t.slice(0,800)+'…':t, okUrl(n.url)?'Documento: '+n.url:''],'quadro'); }
-function noticeList(list, withStage){ return list.length?`<ul class="notices">${list.map(n=>`<li><div class="nt-meta">${esc(fmtAt(n.at))}${withStage?' · '+esc(n.stage?((stage(n.stage)||{}).name||''):'Geral'):''}</div><b>${esc(n.title)}</b>${n.text?`<p>${esc(n.text).replace(/\n/g,'<br>')}</p>`:''}${okUrl(n.url)?`<a href="${esc(n.url)}" target="_blank" rel="noopener">Abrir documento ↗</a>`:''}${podeWa(n.stage)?`<div>${waAviso(n)}</div>`:''}</li>`).join('')}</ul>`:'<p class="mute">Ainda não há avisos.</p>'; }
+function noticeList(list, withStage){ return list.length?`<ul class="notices">${list.map(n=>`<li${ehNovo(n)?' class="nt-novo"':''}><div class="nt-meta">${ehNovo(n)?'<span class="nt-tag">NOVO</span> ':''}${esc(fmtAt2(n.at))}${withStage?' · '+esc(n.stage?((stage(n.stage)||{}).name||''):'Geral'):''}</div><b>${esc(n.title)}</b>${n.text?`<p>${esc(n.text).replace(/\n/g,'<br>')}</p>`:''}${okUrl(n.url)?`<a href="${esc(n.url)}" target="_blank" rel="noopener">Abrir documento ↗</a>`:''}${podeWa(n.stage)?`<div>${waAviso(n)}</div>`:''}</li>`).join('')}</ul>`:'<p class="mute">Ainda não há avisos.</p>'; }
 function noticeBand(){ const l=sortedNotices(()=>true).slice(0,5); if(!l.length) return '';
   return `<section class="band"><div class="wrap"><h2>Quadro de avisos</h2>${noticeList(l,true)}</div></section>`; }
 function secNotices(){ const l=sortedNotices(()=>true);
@@ -1131,13 +1137,13 @@ function viewEtapas(){
    <p class="note">${esc(clubName(st.club))} · ${esc(st.dates||'datas a definir')} ${st.par?'· conta como PAR (Optimist Infantil e Juvenil)':''} · <span class="badge ${stageStatus(st)}">${esc(stageStatusTxt(st))}</span></p></div>${logoBox}</div>
    ${cardSinais(st)}
    ${(()=>{ if(V.etabStage!==st.id){ V.etabStage=st.id; V.etab=V.etabPedido||etabInicial(st); V.etabPedido=null; } const nv=novosQuadro(st);
-     return `<div class="tabs etabs" role="tablist" aria-label="Secções da etapa">${[['class','Classificações'],['quadro','Quadro Oficial de Avisos'+(nv?` · ${nv} novo${nv>1?'s':''}`:'')],['pedidos','Pedidos']].map(([k,n])=>`<button class="tab" role="tab" data-etab="${k}" aria-pressed="${V.etab===k}">${n}</button>`).join('')}</div>`; })()}
-   ${V.etab==='quadro'?`<div class="card noticecard"><h2>Quadro Oficial de Avisos · ${esc(st.name)}</h2>${cardDocsEtapa(st)}<h3 style="margin-top:4px">Avisos</h3>${noticeList(sortedNotices(n=>n.stage===st.id||!n.stage),false)}</div>${cardJuriPublico(st,'quadro')}`
+     return `<div class="tabs etabs" role="tablist" aria-label="Secções da etapa">${[['class','Classificações'],['quadro','Quadro Oficial de Avisos'+(nv&&V.etab!=='quadro'?` · ${nv} novo${nv>1?'s':''}`:'')],['pedidos','Pedidos']].map(([k,n])=>`<button class="tab" role="tab" data-etab="${k}" aria-pressed="${V.etab===k}">${n}</button>`).join('')}</div>`; })()}
+   ${V.etab==='quadro'?`${(()=>{ setTimeout(()=>lidoMarca(st.id),0); return ''; })()}<div class="card noticecard"><h2>Quadro Oficial de Avisos · ${esc(st.name)}</h2>${cardDocsEtapa(st)}<h3 style="margin-top:4px">Avisos</h3>${noticeList(sortedNotices(n=>n.stage===st.id||!n.stage),false)}</div>${cardJuriPublico(st,'quadro')}`
     :V.etab==='pedidos'?cardPedidosEtapa(st)
     :`${clsTabs(V.cls)}${catChips(V.cls)}${T&&podeWa(st.id)?`<p>${waLink(st.id,['Classificações ('+stageStatusTxt(st).toLowerCase()+') disponíveis.'],'resultados','Enviar classificações para o WhatsApp')}</p>`:''}${T?`<div class="notebar"><p class="note">${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).</p>${pdfBtn({title:`Etapa ${si} · ${st.name} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)`,file:`Etapa ${si} ${st.name} ${c.name} ${V.cat}`,key:`et:${st.id}:${c.id}:${V.cat}`})}${blwBtn({cls:V.cls,stage:st.id})}</div>${resultTable(V.cls,T,r=>'R'+r.n)}`:!stageStarted(st)?listaInscritos(st,V.cls):`<div class="empty">${esc(st.note||'Sem resultados desta classe nesta etapa.')}</div>`}`}</div></section>`;
 }
 /* Separadores da etapa: abre no «Quadro Oficial de Avisos» quando há novidades de hoje (dia de prova), senão nas classificações. */
-function novosQuadro(st){ const lim=Date.now()-864e5, rec=x=>{ const t=new Date(x||0).getTime(); return t>lim; };
+function novosQuadro(st){ const lim=lidoRef(st.id), rec=x=>{ const t=new Date(x||0).getTime(); return t>lim; };
   return sortedNotices(n=>n.stage===st.id).filter(n=>rec(n.at)).length+docsEtapa(st).filter(d=>rec(d.at)).length; }
 function etabInicial(st){ const hoje=hojeISO(); return (novosQuadro(st)||prazosHoje(JURI.q&&JURI.q.prazos,st.id).length||S.races.some(r=>r.stage===st.id&&r.dia===hoje))?'quadro':'class'; }
 function viewHistorico(){
@@ -1988,7 +1994,7 @@ document.addEventListener('click', async ev=>{
   if(t.dataset.cat!==undefined&&t.classList.contains('chip')){ V.cat=t.dataset.cat; render(); return; }
   if(t.dataset.rk){ V.rk=t.dataset.rk; render(); return; }
   if(t.dataset.stage){ V.stage=t.dataset.stage; render(); return; }
-  if(t.dataset.etab){ V.etab=t.dataset.etab; V.etabStage=V.stage; if(V.etab==='pedidos'){ JURI.sent=null; } const id=V.stage; history.replaceState(null,'',location.pathname+location.search+'#'+({class:'resultados',quadro:'quadro',pedidos:'pedidos'}[V.etab])+'-'+id); render(); return; }
+  if(t.dataset.etab){ if(V.etab==='quadro'&&t.dataset.etab!=='quadro') delete LIDO[V.stage]; V.etab=t.dataset.etab; V.etabStage=V.stage; if(V.etab==='pedidos'){ JURI.sent=null; } const id=V.stage; history.replaceState(null,'',location.pathname+location.search+'#'+({class:'resultados',quadro:'quadro',pedidos:'pedidos'}[V.etab])+'-'+id); render(); return; }
   if(t.dataset.hseason){ V.hseason=+t.dataset.hseason; V.hcls=null; render(); return; }
   if(t.dataset.hcls){ V.hcls=t.dataset.hcls; render(); return; }
   if(t.dataset.sec){ V.sec=t.dataset.sec; V.msg=null; V.editor=null; render(); return; }
