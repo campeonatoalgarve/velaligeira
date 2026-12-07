@@ -701,7 +701,7 @@ async function docOfEnviar(st,file,meta){
 /* ---------- Sinais em terra (painel «Sinais da CR» no topo da etapa) ----------
    Lista S.sinais = [{id,stage,at,cod,text,by,fim}]. Içar = publicar; arriar = marcar o fim. Publicam: ARVS, clube organizador e membros nomeados da CR (PCR/MCR). */
 const SIN_PRE=[['Delta','Sair para a água.'],['AP','Regatas adiadas. Aguardar em terra.'],['AP sobre nº','Regatas adiadas por 1 hora. Aguardar em terra.'],['AP sobre H','Regatas adiadas. Novos sinais em terra em breve.'],['AP sobre A','Regatas adiadas. Não há mais regatas hoje.'],
-  ['N','Regatas anuladas.'],['N sobre H','Regatas anuladas. Regressar à zona de partida; novos sinais em terra em breve.'],['N sobre A','Regatas anuladas. Não há mais regatas hoje.'],
+  ['N','Regatas anuladas.'],['N sobre H','Regatas anuladas. Novos sinais em terra em breve.'],['N sobre A','Regatas anuladas. Não há mais regatas hoje.'],
   ['L','Há um aviso novo no Quadro Oficial de Avisos.'],['Y','Uso obrigatório de colete salva-vidas (regra 40).'],['Outro','']];
 
 /* Bandeiras do Código Internacional de Sinais desenhadas em SVG (A, D, H, L, N, Y e o galhardete de resposta AP). */
