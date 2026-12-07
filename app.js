@@ -312,6 +312,14 @@ function cardPedidosEtapa(st){
   if(!JURI.q){ loadQuadro(); }
   return `<div class="card">${JURI.q?prazosTxt(JURI.q.prazos,st.id):''}<p class="note">O estado de cada pedido (audiência, decisão, resposta) aparece no separador «Quadro Oficial de Avisos».</p>
    ${JURI.sent?`<div class="msg ok" style="margin-top:12px">${esc(JURI.sent)}</div>`:''}${formPedido(st)}</div>`; }
+/* Agenda pública de audiências: marcadas e ainda sem decisão, por dia e hora */
+function agendaAud(st,A){
+  const ord=p=>(p.aud.dia||'9999')+(p.aud.hora||'99'), velas=p=>(p.por?PED_COM[p.por]||p.por:p.de)+((p.contra||[]).length||p.contraCom?' × '+[...(p.contra||[]),...(p.contraCom?[PED_COM[p.contraCom]]:[])].join(', '):'');
+  const L=A.filter(p=>p.aud&&(p.aud.dia||p.aud.hora)&&['recebido','agendado'].includes(p.estado)).sort((x,y)=>ord(x).localeCompare(ord(y))||x.n-y.n);
+  if(!L.length) return '';
+  const hoje=hojeISO(), por={}; L.forEach(p=>{ (por[p.aud.dia||'']=por[p.aud.dia||'']||[]).push(p); });
+  const wa=podeWa(st.id)?`<p style="margin:8px 0 0">${waLink(st.id,['Audiências da Comissão de Protestos:',...L.map(p=>'*'+(p.aud.dia?fmtDia(p.aud.dia)+' ':'')+(p.aud.hora||'')+'*'+(p.aud.local?' · '+p.aud.local:'')+' — '+velas(p)+' (pedido n.º '+p.n+')')],'quadro','Enviar agenda para o WhatsApp')}</p>`:'';
+  return `<div class="agenda"><h3>Agenda de audiências</h3>${Object.keys(por).sort().map(d=>`<p class="ag-dia">${d===hoje?'Hoje · ':''}${esc(d?fmtDia(d):'Data a confirmar')}</p><ul class="ag-l">${por[d].map(p=>`<li><span class="ag-h">${esc(p.aud.hora||'—')}</span><span class="ag-s">${p.aud.local?esc(p.aud.local):'Sala a indicar'}</span><span class="ag-v"><b>${esc(velas(p))}</b><small>${esc(PED_TIPO[p.tipo]||p.tipo)} · ${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''} · n.º ${p.n}</small></span></li>`).join('')}</ul>`).join('')}${wa}</div>`; }
 /* Quadro público (separador Etapas) */
 function cardJuriPublico(st,modo){
   if(!CAP.gas) return '';
@@ -321,6 +329,7 @@ function cardJuriPublico(st,modo){
   const rows=A.map(p=>`<tr><td>${p.n}</td><td>${esc(PED_TIPO[p.tipo]||p.tipo)}${p.fora?` <span class="badge" title="${p.prazo?'Prazo '+esc(p.prazo)+' · entregue '+esc(String(p.at).slice(11,16)):''}">fora de prazo</span>`:''}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de||PED_DEST[p.por]||'')}${p.contra.length||p.contraCom?' × '+esc([...p.contra,...(p.contraCom?[PED_COM[p.contraCom]]:[])].join(', ')):''}</td><td>${audTxt(p.aud)}</td><td>${p.dec?`<b>${esc(p.dec)}</b>`:esc(PED_EST[p.estado]||p.estado)}</td></tr>`).join('');
   const rRows=R.map(p=>`<tr><td>${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de)}</td><td>${esc(PED_EST[p.estado]||p.estado)}</td><td>${esc(p.resposta||'')}</td></tr>`).join('');
   return `<div class="card"><h2>${tit}</h2>${JURI.q.err?'<div class="msg warn">Não foi possível carregar os pedidos (o servidor demorou a responder). <button class="sm" data-act="quadroreload">Tentar de novo</button></div>':''}${prazosTxt(JURI.q.prazos,st.id)}
+   ${agendaAud(st,A)}
    <h3>Audiências da Comissão de Protestos</h3>
    ${JURI.q.err?'':A.length?`<div class="scroll"><table><thead><tr><th>N.º</th><th>Pedido</th><th>Classe · regata</th><th>Velas</th><th>Audiência</th><th>Decisão</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="mute">Ainda não há pedidos nesta etapa.</p>'}
    ${A.some(p=>p.decTxt)?`<h3 style="margin-top:14px">Decisões publicadas</h3>${A.filter(p=>p.decTxt).map(p=>`<details class="qa"><summary>Pedido n.º ${p.n} · ${esc(p.dec||'')}</summary>${decTxtHtml(p.decTxt)}<button class="sm ghost" data-act="pedpdfpub" data-id="${p.id}">PDF da decisão</button></details>`).join('')}`:''}
