@@ -1778,13 +1778,19 @@ async function lerFotoServidor(file,prompt,careful){
   catch(e){ if(e?.code==='denied'||e?.code==='sem_chave'||e?.code==='chave_invalida') throw e;
     if(E){ E.reading='a primeira tentativa '+(e?.code==='tempo'?'demorou demasiado':'falhou')+'; a tentar outra vez'; render(); }
     return await tentar(false,25000); } }
+/* Folhas com só os últimos dígitos (ex.: «4567» para a vela 214567): se não há vela igual, procura inscritas cujo número termina nesses dígitos */
+function velaFim(e){ return (normSail(e.sail).match(/\d+$/)||[''])[0]; }
+function achaVelas(ids,sail){ const n=normSail(sail);
+  const ex=ids.map(id=>({id,m:(S.entries[id]||[]).filter(e=>normSail(e.sail)===n)})).filter(h=>h.m.length);
+  if(ex.length||!/^\d{3,6}$/.test(n)) return {hits:ex,fim:false};
+  return {hits:ids.map(id=>({id,m:(S.entries[id]||[]).filter(e=>{ const f=velaFim(e); return f.length>n.length&&f.endsWith(n); })})).filter(h=>h.m.length),fim:true}; }
 /* distribui as linhas lidas (foto ou lista colada) pelas classes da família, pelo número de vela inscrito */
 function separarLinhas(E,lista){
   const fam=familia(E.cls), usadas=new Set(), todas=lista.map(x=>{ const sail=String(x.vela??'').trim();
       let code=String(x.codigo||'').trim(); code=CODES.find(k=>k.toUpperCase()===code.toUpperCase())||'';
       let nota=String(x.nota||'').slice(0,140);
       /* classe de cada barco pelo número de vela inscrito; se a vela existir em mais de uma classe, usa a indicação da folha */
-      const hits=fam.map(id=>({id,m:S.entries[id].filter(e=>normSail(e.sail)===normSail(sail))})).filter(h=>h.m.length);
+      const ach=achaVelas(fam,sail), hits=ach.hits;
       let h=hits.length===1?hits[0]:null;
       /* vela inscrita em duas classes: usa a indicação da folha; senão a 1.ª vez vai para a classe aberta e uma 2.ª vez para a outra. Sem aviso. */
       if(hits.length>1){ const ind=String(x.classe||'').toLowerCase().trim(), quais=ind?hits.filter(z=>clsCorresponde(z.id,ind)):[];
@@ -1792,7 +1798,8 @@ function separarLinhas(E,lista){
         h=quais.length===1?quais[0]:(livres.find(z=>z.id===E.cls)||livres[0]||hits.find(z=>z.id===E.cls)||hits[0]); }
       if(h) usadas.add(h.id+'|'+normSail(sail));
       const m=h?h.m:[];
-      return {cls:h?h.id:E.cls,k:uid(),sail,e:m.length===1?m[0].id:'',code,doubt:!!x.duvida||m.length!==1,nota,tie:false}; });
+      const compl=ach.fim&&m.length===1; if(compl) nota=(nota?nota+' · ':'')+'completada: a folha tinha só «'+sail+'»';
+      return {cls:h?h.id:E.cls,k:uid(),sail:compl?m[0].sail:sail,e:m.length===1?m[0].id:'',code,doubt:!!x.duvida||m.length!==1,nota,tie:false}; });
     /* o mesmo número duas vezes na folha: marca as duas com ? para conferir */
     const vezes={}; todas.forEach(l=>{ const n=normSail(l.sail); if(n) vezes[n]=(vezes[n]||0)+1; });
     todas.forEach(l=>{ if(vezes[normSail(l.sail)]>1){ l.doubt=true; l.nota=(l.nota?l.nota+' · ':'')+'vela repetida na folha'; } });
@@ -1800,7 +1807,7 @@ function separarLinhas(E,lista){
     E.outras=fam.filter(id=>id!==E.cls).map(id=>({cls:id,lines:todas.filter(l=>l.cls===id).map(({cls,...l})=>l)})).filter(o=>o.lines.length);
   /* a folha é de outra frota? conta quantas velas lidas estão inscritas em cada classe */
   E.bruto=lista; E.sugestao=null;
-  const conta=id=>lista.filter(x=>(S.entries[id]||[]).some(e=>normSail(e.sail)===normSail(String(x.vela??'')))).length;
+  const conta=id=>lista.filter(x=>achaVelas([id],String(x.vela??'')).hits.length).length;
   const naFam=todas.filter(l=>l.e).length, melhor=S.classes.filter(c=>!fam.includes(c.id)).map(c=>({cls:c.id,n:conta(c.id)})).sort((a,b)=>b.n-a.n)[0];
   if(melhor&&melhor.n>naFam&&melhor.n>=Math.max(2,Math.ceil(lista.length*0.4))) E.sugestao={...melhor,total:lista.length,publicada:S.races.some(r=>r.id===E.id)};
   return todas; }
@@ -1822,6 +1829,7 @@ ${multi?`Estas classes partem muitas vezes juntas e a folha pode ter barcos de $
 Se a folha tiver várias regatas, lê só a regata indicada, se a conseguires distinguir; caso contrário lê tudo e explica em "notas".`:`Se a folha tiver várias classes ou regatas, lê só a da classe e regata indicadas, se as conseguires distinguir; caso contrário lê tudo e explica em "notas".`}
 Números de vela inscritos (usa-os só para desfazer dúvidas de leitura, nunca para acrescentar barcos que não estão na folha):
 ${list}
+Atenção: em classes com números de vela compridos (por exemplo ILCA) a folha costuma ter só os últimos 4 dígitos. Nesse caso escreve em "vela" exatamente os dígitos que estão na folha (não acrescentes dígitos); a associação ao barco inscrito é feita depois.
 Se um número não estiver na lista, ou se a leitura for incerta, escreve-o como o lês e marca "duvida": true. Não inventes linhas.
 Se a folha tiver escrita a hora de chegada do último barco (por exemplo «último 15:42», «fim 15h42», ou a hora ao lado da última chegada), escreve-a em "ultimo" no formato HH:MM (24 horas); se houver horas para várias classes, usa a da classe ${c.name}; se não houver, deixa "ultimo" vazio. Não inventes horas.
 Responde só com JSON neste formato: {"linhas":[{"vela":"2805","codigo":"",${multi?'"classe":"",':''}"duvida":false,"nota":""}],"ultimo":"","notas":""}`;
