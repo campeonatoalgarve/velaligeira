@@ -685,14 +685,26 @@ async function docOfEnviar(st,file,meta){
 
 /* ---------- Sinais em terra (painel «Sinais da CR» no topo da etapa) ----------
    Lista S.sinais = [{id,stage,at,cod,text,by,fim}]. Içar = publicar; arriar = marcar o fim. Publicam: ARVS, clube organizador e membros nomeados da CR (PCR/MCR). */
-const SIN_PRE=[['Delta','Sair para a água.'],['AP','Regatas adiadas. Aguardar em terra.'],['AP sobre H','Regatas adiadas. Novos sinais em terra em breve.'],['AP sobre A','Regatas adiadas. Não há mais regatas hoje.'],
+const SIN_PRE=[['Delta','Sair para a água.'],['AP','Regatas adiadas. Aguardar em terra.'],['AP sobre nº','Regatas adiadas por 1 hora. Aguardar em terra.'],['AP sobre H','Regatas adiadas. Novos sinais em terra em breve.'],['AP sobre A','Regatas adiadas. Não há mais regatas hoje.'],
   ['N','Regatas anuladas.'],['N sobre H','Regatas anuladas. Regressar à zona de partida; novos sinais em terra em breve.'],['N sobre A','Regatas anuladas. Não há mais regatas hoje.'],
   ['L','Há um aviso novo no Quadro Oficial de Avisos.'],['Y','Uso obrigatório de colete salva-vidas (regra 40).'],['Outro','']];
 
 /* Bandeiras do Código Internacional de Sinais desenhadas em SVG (A, D, H, L, N, Y e o galhardete de resposta AP). */
 let SIN_ID=0;
 const COR={r:'#d52b1e',b:'#0a3a8c',y:'#fbee3b',k:'#111',w:'#fff'};
+
+const NUMF={'0':'<path fill="#ffd100" d="M0,0L157.5,17.5V162.5L0,180Z"/><path fill="#c8102e" d="M157.5,17.5L315,35V145L157.5,162.5Z"/><path fill="#ffd100" d="M315,35L540,60V120L315,145Z"/>',
+ '1':'<path fill="#f5f5f5" d="M0,0L540,60V120L0,180Z"/><circle fill="#c8102e" cx="135" cy="90" r="45"/>',
+ '2':'<path fill="#005eb8" d="M0,0L540,60V120L0,180Z"/><circle fill="#f5f5f5" cx="135" cy="90" r="45"/>',
+ '3':'<path fill="#c8102e" d="M0,0L157.5,17.5V162.5L0,180Z"/><path fill="#f5f5f5" d="M157.5,17.5L315,35V145L157.5,162.5Z"/><path fill="#005eb8" d="M315,35L540,60V120L315,145Z"/>',
+ '4':'<path fill="#f5f5f5" d="M198,22V158L162,162V18ZM0,72H540V108H0Z"/><path fill="#c8102e" d="M0,0V72H162V18ZM198,22V72H540V60ZM198,158V108H540V120ZM0,180V108H162V162Z"/>',
+ '5':'<path fill="#ffd100" d="M0,0L225,25V155L0,180Z"/><path fill="#005eb8" d="M225,25L540,60V120L225,155Z"/>',
+ '6':'<path fill="#2d2926" d="M0,0V90H540V60Z"/><path fill="#f5f5f5" d="M0,180V90H540V120Z"/>',
+ '7':'<path fill="#ffd100" d="M0,0V90H540V60Z"/><path fill="#c8102e" d="M0,180V90H540V120Z"/>',
+ '8':'<path fill="#c8102e" d="M198,22V158L162,162V18ZM0,72H540V108H0Z"/><path fill="#f5f5f5" d="M0,0V72H162V18ZM198,22V72H540V60ZM198,158V108H540V120ZM0,180V108H162V162Z"/>',
+ '9':'<path fill="#f5f5f5" d="M0,0V90H225V25Z"/><path fill="#2d2926" d="M225,25V90H540V60Z"/><path fill="#ffd100" d="M225,155V90H540V120Z"/><path fill="#c8102e" d="M0,180V90H225V155Z"/>'};
 function bandeiraSvg(l,h){ const W=44,H=32,id='sf'+(++SIN_ID); l=String(l||'').toUpperCase(); let c='', w=W, hh=H;
+  if(NUMF[l]) return `<svg class="sinfl" viewBox="0 0 540 180" height="${Math.round(h*.8)}" width="${Math.round(h*.8*3)}" role="img" aria-label="Galhardete ${esc(l)}">${NUMF[l]}<path d="M0,0L540,60V120L0,180Z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width="4"/></svg>`;
   if(l==='AP'){ w=64; hh=28; const t=w/5; c=`<clipPath id="${id}"><polygon points="0,0 ${w},${hh*.36} ${w},${hh*.64} 0,${hh}"/></clipPath><g clip-path="url(#${id})"><rect width="${w}" height="${hh}" fill="${COR.w}"/>${[0,2,4].map(i=>`<rect x="${i*t}" width="${t}" height="${hh}" fill="${COR.r}"/>`).join('')}</g>`; }
   else if(l==='A'){ c=`<clipPath id="${id}"><polygon points="0,0 ${W},0 ${W-11},${H/2} ${W},${H} 0,${H}"/></clipPath><g clip-path="url(#${id})"><rect width="${W/2}" height="${H}" fill="${COR.w}"/><rect x="${W/2}" width="${W/2}" height="${H}" fill="${COR.b}"/></g>`; }
   else if(l==='H'){ c=`<rect width="${W/2}" height="${H}" fill="${COR.w}"/><rect x="${W/2}" width="${W/2}" height="${H}" fill="${COR.r}"/>`; }
@@ -709,13 +721,14 @@ const sinDaEtapa=st=>(S.sinais||[]).filter(x=>x.stage===st.id).sort((a,b)=>Strin
 const sinHoje=x=>new Date(x.at).toDateString()===new Date().toDateString();
 const sinHora=iso=>{ try{ return new Date(iso).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } };
 function cardSinais(st){ const L=sinDaEtapa(st), at=L.filter(x=>!x.fim), pode=podeSinal(st), hist=L.filter(x=>x.fim&&sinHoje(x)), f=SIN.f||{};
+  const cod0=f.cod||SIN_PRE[0][0], isN=cod0==='AP sobre nº', nh=f.n||'1', codEf=isN?'AP sobre '+nh:cod0, txtDef=isN?`Regatas adiadas por ${nh} ${nh==='1'?'hora':'horas'}. Aguardar em terra.`:((SIN_PRE.find(x=>x[0]===cod0)||[])[1]||'');
   if(!at.length&&!hist.length&&!pode) return '';
   return `<div class="sinais${at.length?' ativo':''}"><h2>🚩 Sinais da CR</h2>
    ${at.length?at.map(x=>`<div class="sin"><div class="sin-fl">${sinBandeiras(x.cod,34)}<span class="sin-cod">${esc(x.cod)}</span></div><div><b>${esc(x.text||'')}</b><div class="note" style="margin:2px 0 0">Içado às ${esc(sinHora(x.at))}${x.by?' · '+esc(x.by):''}</div></div>${pode?`<button class="sm ghost" data-act="sinarriar" data-id="${esc(x.id)}">Arriar</button>`:''}</div>`).join(''):'<p class="mute" style="margin:4px 0">Sem sinais em terra neste momento.</p>'}
    ${hist.length?`<details style="margin-top:6px"><summary>Histórico de hoje (${hist.length})</summary><ul class="sinhis">${hist.map(x=>`<li>${sinBandeiras(x.cod,16)} <b>${esc(x.cod)}</b> ${esc(x.text||'')} <span class="mute">· das ${esc(sinHora(x.at))} às ${esc(sinHora(x.fim))}</span></li>`).join('')}</ul></details>`:''}
-   ${pode?`<details style="margin-top:8px"${SIN.busy?' open':''}><summary>Içar um sinal</summary>
-    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><span class="sin-prev">${sinBandeiras(f.cod||SIN_PRE[0][0],30)}</span><select data-sinf="cod">${SIN_PRE.map(([c])=>`<option ${((f.cod||SIN_PRE[0][0])===c)?'selected':''}>${esc(c)}</option>`).join('')}</select>
-     <input data-sinf="text" value="${esc(f.text!==undefined?f.text:(SIN_PRE.find(x=>x[0]===(f.cod||SIN_PRE[0][0]))||[])[1]||'')}" placeholder="Mensagem curta" maxlength="160" style="min-width:18em;flex:1">
+   ${pode?`<details style="margin-top:8px"${SIN.busy||SIN.open?' open':''}><summary>Içar um sinal</summary>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><span class="sin-prev">${sinBandeiras(codEf,30)}</span><select data-sinf="cod">${SIN_PRE.map(([c])=>`<option ${((f.cod||SIN_PRE[0][0])===c)?'selected':''}>${esc(c)}</option>`).join('')}</select>
+     ${isN?`<select data-sinf="n" aria-label="Horas de adiamento">${[1,2,3,4,5,6,7,8,9].map(k=>`<option value="${k}" ${String(nh)===String(k)?'selected':''}>${k} h</option>`).join('')}</select>`:''}<input data-sinf="text" value="${esc(f.text!==undefined?f.text:txtDef)}" placeholder="Mensagem curta" maxlength="160" style="min-width:18em;flex:1">
      <button class="pri" data-act="sinicar" ${SIN.busy?'disabled':''}>${SIN.busy?'A gravar…':'Içar'}</button></div>
     <p class="note">Aparece logo na página da etapa, com a hora. Se o sinal tiver valor formal (alteração às IR, por exemplo), publique também no Quadro de avisos.</p></details>`:''}</div>`; }
 const SIN={f:{},busy:false};
@@ -772,7 +785,7 @@ document.addEventListener('input', ev=>{ const t=ev.target;
   if(t.dataset&&t.dataset.pf){ JURI.form[t.dataset.pf]=t.value; if(t.dataset.pf==='_eu'){ ['cls','sail','ld','nome','_acls'].forEach(k=>delete JURI.form[k]); }
     if(t.dataset.pf==='tipo'||t.dataset.pf==='cls'||t.dataset.pf==='_eu') render(); return; }
   if(t.dataset&&t.dataset.ed&&V.editor){ V.editor[t.dataset.ed]=t.value; return; }
-  if(t.dataset&&t.dataset.sinf){ SIN.f=SIN.f||{}; if(t.dataset.sinf==='cod'){ SIN.f={cod:t.value}; render(); } else SIN.f.text=t.value; return; }
+  if(t.dataset&&t.dataset.sinf){ SIN.f=SIN.f||{}; if(t.dataset.sinf==='cod'){ SIN.f={cod:t.value}; SIN.open=true; render(); } else if(t.dataset.sinf==='n'){ SIN.f={cod:'AP sobre nº',n:t.value}; SIN.open=true; render(); } else SIN.f.text=t.value; return; }
   if(t.dataset&&t.dataset.docf){ JURI.docf=JURI.docf||{}; JURI.docf[t.dataset.docf]=t.value; return; }
   if(t.dataset&&t.dataset.otw){ JURI.otwf=JURI.otwf||{}; const k=t.dataset.otw; JURI.otwf[k]=t.value; if(k==='cumpriu'||k==='sail'){ delete JURI.otwf.code; const c=document.querySelector('[data-otw="code"]'); if(c) c.value=otwSugere(otwNOrd(JURI.otwf),JURI.otwf.cumpriu); } return; }
   if(t.dataset&&t.dataset.po){ JURI.of=JURI.of||{}; JURI.of[t.dataset.po]=t.value; return; }
@@ -1965,7 +1978,7 @@ document.addEventListener('click', async ev=>{
   if(a==='adddoc'){ const u=$('#dUrl').value.trim(), ti=$('#dTitle').value.trim(); if(!ti||!okUrl(u)){ V.msg=['err','Indica o título e um link que comece por https://']; render(); return; }
     S.docs=S.docs||[]; S.docs.push({id:'d'+Date.now().toString(36),type:$('#dType').value,title:ti,stage:$('#dStage').value,url:u}); await save('Documento publicado: '+ti); return; }
   if(a==='chgnovo'){ await chgCriar(); return; }
-  if(a==='sinicar'){ const st=stage(V.stage); if(!st) return; const cod=(document.querySelector('[data-sinf="cod"]')||{}).value||SIN_PRE[0][0], tx=((document.querySelector('[data-sinf="text"]')||{}).value||'').trim(); if(!tx){ V.msg=['err','Escreva uma mensagem curta.']; render(); return; } SIN.f={}; await sinCall('publicarSinal',st.id,cod,tx); return; }
+  if(a==='sinicar'){ const st=stage(V.stage); if(!st) return; let cod=(document.querySelector('[data-sinf="cod"]')||{}).value||SIN_PRE[0][0]; if(cod==='AP sobre nº') cod='AP sobre '+((document.querySelector('[data-sinf="n"]')||{}).value||'1'); const tx=((document.querySelector('[data-sinf="text"]')||{}).value||'').trim(); if(!tx){ V.msg=['err','Escreva uma mensagem curta.']; render(); return; } SIN.f={}; SIN.open=false; await sinCall('publicarSinal',st.id,cod,tx); return; }
   if(a==='sinarriar'){ const st=stage(V.stage); if(!st) return; await sinCall('arriarSinal',st.id,t.dataset.id); return; }
   if(a==='chgdel'){ chgApagar(t.dataset.id); return; }
   if(a==='gasentrar'){ const u=($('#gasUser')||{}).value||'', pw=($('#gasPass')||{}).value||''; if(u.trim()&&pw) await gasEntrar(u.trim(),pw); return; }
