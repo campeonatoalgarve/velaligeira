@@ -385,26 +385,28 @@ const ehCR = st => /^[PM]CR$/.test(cargoEm(st));
 const orgDe = st => V.role==='club'&&st.club===V.club;
 const COMISSAO = st => ehCP(st)?'Comissão de Protestos':ehCR(st)?'Comissão de Regatas':'Comissões';
 const PED_TRATADO=['decidido','respondido','corrigido','sem_alteracao','registado','aprovado','recusado','retirado','invalido'];
-function secJuriGest(stFilt,semTabs){
+/* com: 'cr' (comissão de regatas) ou 'cp' (Comissão de Protestos) separa os pedidos por competência; sem com mostra tudo (clubes). */
+const comDe=p=>{ const g=pedGrupo(p.tipo); return (g==='d'||g==='r'||g==='e'||(g==='q'&&p.dest!=='juri'))?'cr':'cp'; };
+function secJuriGest(stFilt,semTabs,com){
   if(!JURI.full){ loadPedidos(); return '<p class="mute">A carregar os pedidos…</p>'; }
   if(JURI.full.err) return `<div class="msg err">Não foi possível ler os pedidos (${esc(JURI.full.err)}).</div>`;
   if(!JURI.q) loadQuadro();
   const sts=S.stages.filter(stFilt); if(!sts.length) return '<div class="empty">Não tem etapas atribuídas.</div>';
   if(!sts.some(s=>s.id===V.stage)) V.stage=sts[0].id;
-  const st=juriStage(V.stage), ORD={d:-1,a:0,r:1,e:2,q:3,p:4}, list=JURI.full.pedidos.filter(p=>p.stage===st.id).sort((a,b)=>ORD[pedGrupo(a.tipo)]-ORD[pedGrupo(b.tipo)]||a.n-b.n);
+  const st=juriStage(V.stage), ORD={d:-1,a:0,r:1,e:2,q:3,p:4}, list=JURI.full.pedidos.filter(p=>p.stage===st.id&&(!com||comDe(p)===com)).sort((a,b)=>ORD[pedGrupo(a.tipo)]-ORD[pedGrupo(b.tipo)]||a.n-b.n);
   let gAnt=''; const feitos=list.filter(p=>PED_TRATADO.includes(p.estado)), pend=list.filter(p=>!PED_TRATADO.includes(p.estado));
   const cartoes=L=>{ gAnt=''; return L.map(p=>{ const g=pedGrupo(p.tipo), h=g!==gAnt?`<h3 style="margin:18px 0 6px">${{d:'Avisos de desistência (comissão de regatas)',a:'Audiências (Comissão de Protestos)',r:'Revisões da classificação (comissão de regatas)',e:'Substituições de equipamento (comissão de regatas)',q:'Perguntas aos oficiais',p:'Declarações de penalização'}[g]}</h3>`:''; gAnt=g; return h+cardPedido(p); }).join(''); };
-  const pp=(JURI.full.prazos||{})[st.id]||{}, podePrazo=isAdmin()||isJuizDe(st)||orgDe(st);
+  const pp=(JURI.full.prazos||{})[st.id]||{}, podePrazo=isAdmin()||isJuizDe(st)||orgDe(st), cpOk=!com||com==='cp', crOk=!com||com==='cr';
   return `${semTabs?'':`<div class="tabs" role="group" aria-label="Etapa">${sts.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===st.id}">${esc(s.name)}</button>`).join('')}</div>`}
    ${pend.some(p=>pedGrupo(p.tipo)==='d')?`<h3 style="margin:12px 0 6px;color:#b91c1c">⚠ Desistências por tratar</h3>${pend.filter(p=>pedGrupo(p.tipo)==='d').map(cardPedido).join('')}`:''}
-   <div class="card"><h2>Prazo para pedidos · ${esc(st.name)}</h2>${prazosTxt(JURI.full.prazos,st.id)}<p class="note">Automático: hora de chegada do último barco da última regata do dia de cada classe + ${PRAZO_MIN} min (preenchida no editor da regata). O prazo manual abaixo, se existir, substitui o automático nesse dia para todas as classes.</p>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem prazo marcado.</p>'}
-    ${podePrazo?`<div class="row"><input type="date" id="przDia" value="${hojeISO()}"><input type="time" id="przHora"><button class="sm" data-act="przsave">Gravar prazo</button><span class="mute">Hora vazia apaga o prazo desse dia.</span></div>`:''}</div>
-   ${cardAlertas(st)}${semTabs?'':cardOTW(st)+cardConflitos(st)}
-   ${isAdmin()?`<p class="note" style="margin:8px 0"><a href="${esc(location.href.split('#')[0])}#tv-${esc(st.id)}" target="_blank" rel="noopener">Abrir o ecrã para a TV do secretariado ↗</a> (audiências, decisões e avisos a passar sozinhos · só com a sessão da ARVS)</p>`:''}
-   ${podePedirOficial(st)?formOficial(st):''}
+   ${cpOk?`<div class="card"><h2>Prazo para pedidos · ${esc(st.name)}</h2>${prazosTxt(JURI.full.prazos,st.id)}<p class="note">Automático: hora de chegada do último barco da última regata do dia de cada classe + ${PRAZO_MIN} min (preenchida no editor da regata). O prazo manual abaixo, se existir, substitui o automático nesse dia para todas as classes.</p>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem prazo marcado.</p>'}
+    ${podePrazo?`<div class="row"><input type="date" id="przDia" value="${hojeISO()}"><input type="time" id="przHora"><button class="sm" data-act="przsave">Gravar prazo</button><span class="mute">Hora vazia apaga o prazo desse dia.</span></div>`:''}</div>`:''}
+   ${cpOk?cardAlertas(st):''}${semTabs?'':(cpOk?cardOTW(st):'')+cardConflitos(st)}
+   ${isAdmin()&&crOk?`<p class="note" style="margin:8px 0"><a href="${esc(location.href.split('#')[0])}#tv-${esc(st.id)}" target="_blank" rel="noopener">Abrir o ecrã para a TV do secretariado ↗</a> (audiências, decisões e avisos a passar sozinhos · só com a sessão da ARVS)</p>`:''}
+   ${podePedirOficial(st)&&cpOk?formOficial(st):''}
    ${!list.length?'<div class="empty">Sem pedidos nesta etapa.</div>':pend.length?cartoes(pend.filter(p=>pedGrupo(p.tipo)!=='d')):'<div class="empty">Nada por tratar.</div>'}
    ${feitos.length?`<div class="row" style="margin:14px 0 6px"><button class="ghost sm" data-act="vertrat" aria-expanded="${!!V.verTrat}">${V.verTrat?'Esconder':'Mostrar'} pedidos já tratados (${feitos.length})</button></div>${V.verTrat?cartoes(feitos):''}`:''}
-   <div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>${cardAvisosWa(st)}`; }
+   <div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>${com?'':cardAvisosWa(st)}`; }
 function cardAvisosWa(st){ const l=podeWa(st.id)?sortedNotices(n=>n.stage===st.id):[];
   return l.length?`<div class="card noticecard"><h2>Avisos publicados · ${esc(st.name)}</h2>${noticeList(l,false)}</div>`:''; }
 const anexosHtml=p=>(p.anexos||[]).length?`<p class="note">Anexos: ${p.anexos.map(x=>`<button class="sm ghost" data-act="docopen" data-id="${esc(x.id)}">📎 ${esc(x.name)}</button>`).join(' ')}</p>`:'';
@@ -1100,11 +1102,25 @@ function viewClubes(){
   if(temAtleta()) tabs.push(['eu','Eu, atleta']);
   const myStages=S.stages.filter(canRes);
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
+  /* ARVS: separadores por competência (Clubes, Comissão de Regatas, Comissão de Protestos, Administração) */
+  let grupos=null, subtabs='';
+  if(isAdmin()){
+    const g=CAP.gas;
+    grupos=[['Clubes',[['presencas','Presenças'],['slist','Inscritos na etapa'],['inscritos','Inscritos'],['online','Inscrições online'+(nreg?` (${nreg})`:'')]]],
+      ['Comissão de Regatas',[['chegadas','Chegadas'],...(g?[['cr_ped','Pedidos']]:[]),['cr_av','Avisos'],...(g?[['docsp','Documentos das etapas']]:[])]],
+      ...(g?[['Comissão de Protestos',[['cp_ped','Pedidos e protestos']]]]:[]),
+      ['Administração',[['admin','Acessos'],['adm_cal','Calendário e regras'],['adm_docs','Links, documentos e PDFs'],...(g?[['users','Utilizadores']]:[])]]];
+    if(temAtleta()) grupos.push(['Eu, atleta',[['eu','Eu, atleta']]]);
+    if(!grupos.some(([,l])=>l.some(([k])=>k===V.sec))) V.sec='admin';
+    const ga=grupos.find(([,l])=>l.some(([k])=>k===V.sec));
+    if(ga[1].length>1) subtabs=`<div class="subtabs" role="group" aria-label="${esc(ga[0])}">${ga[1].map(([k,x])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${x}</button>`).join('')}</div>`;
+  }
   let body='';
-  if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsDaEtapa(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin();
+  if(V.sec==='cr_ped') body=cardNomeacoes(true)+secJuriGest(()=>true,false,'cr'); else if(V.sec==='cp_ped') body=secJuriGest(()=>true,false,'cp'); else if(V.sec==='cr_av') body=secNotices(); else if(V.sec==='adm_cal') body=secAdmin('cal'); else if(V.sec==='adm_docs') body=secAdmin('docs');
+  else if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsDaEtapa(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin('acessos');
   return `<section class="band"><div class="wrap"><h1>Área reservada</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${fotoOn()?'':' · leitura de fotografias indisponível nesta vista'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
-   <div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${body}</div></section>`;
+   <div class="tabs" role="group" aria-label="Secção">${grupos?grupos.map(([n,l])=>`<button class="tab" data-sec="${l[0][0]}" aria-pressed="${l.some(([k])=>k===V.sec)}">${n}</button>`).join(''):tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${subtabs}${body}</div></section>`;
 }
 function viewTreinador(){
   const cs=coachCls(), temNom=Object.keys(CAP.nom||{}).length>0;
@@ -1293,7 +1309,7 @@ const CHG={lista:null,busy:false};
 const podeCriarChg = st => !!CAP.gas&&!!CAP.code&&(isAdmin()||(V.role==='club'&&st.club===V.club));
 const podeVerChg = st => !!CAP.code&&(podeCriarChg(st)||(CAP.nom||{})[st.id]==='PCR');
 async function loadChg(){ if(CHG.busy) return; CHG.busy=true;
-  try{ const r=JSON.parse(await gasCall('listarChegadas',CAP.code||'')); CHG.lista=r.ok?r.lista:[]; CHG.erro=!r.ok; }catch(e){ CHG.lista=[]; CHG.erro=true; } finally{ CHG.busy=false; render(); } }
+  try{ const r=JSON.parse(await gasCall('listarChegadas',CAP.code||'')); CHG.lista=r.ok?(r.lista||[]):[]; CHG.erro=!r.ok; }catch(e){ CHG.lista=[]; CHG.erro=true; } finally{ CHG.busy=false; render(); } }
 function cardChegadas(st){ if(!podeVerChg(st)) return ''; if(CHG.lista===null){ loadChg(); return '<p class="mute">A carregar utilizadores de chegadas…</p>'; }
   const L=CHG.lista.filter(u=>u.etapa===st.id);
   return `<div class="card" style="margin-top:18px"><h3 style="margin-top:0">Utilizadores «Chegadas» · ${esc(st.name)}</h3><p class="note">Voluntário que só insere, corrige e fotografa as chegadas desta etapa. Não confirma nem apaga regatas.</p>
@@ -1496,27 +1512,28 @@ function secDocs(){
    ${docs.length?`<div class="scroll"><table><thead><tr><th>Tipo</th><th>Título</th><th>Etapa</th><th>Link</th><th></th></tr></thead><tbody>${docs.map(d=>`<tr><td>${esc(d.type)}</td><td>${esc(d.title)}</td><td>${esc(d.stage?(stage(d.stage)||{}).name||'':'Geral')}</td><td>${okUrl(d.url)?`<a href="${esc(d.url)}" target="_blank" rel="noopener">abrir ↗</a>`:'—'}</td><td><button class="sm ghost" data-act="rmdoc" data-id="${esc(d.id)}">Apagar</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Ainda não há documentos.</p>'}
    <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><select id="dType">${DOCTYPES.map(t=>`<option>${t}</option>`).join('')}</select><input id="dTitle" placeholder="Título (ex.: Anúncio de Regata – Olhão)" style="min-width:16em"><select id="dStage">${stOpt('')}</select><input id="dUrl" placeholder="https://1drv.ms/..." style="min-width:16em"><button class="pri" data-act="adddoc">Adicionar documento</button></div></div>`;
 }
-function secAdmin(){
+function secAdmin(part){
   const pend=Object.entries(S.pending||{}), users=Object.entries(S.users||{});
   const nm=id=>CAP.names[id]||'Utilizador';
-  return `<div class="grid2"><div class="card"><h2>Pedidos de acesso</h2>${pend.length?pend.map(([id,p])=>`<div class="row" style="margin:6px 0"><b>${esc(nm(id))}</b> → ${esc(clubName(p.club))} <button class="sm pri" data-act="approve" data-id="${id}">Aprovar</button><button class="sm ghost" data-act="reject" data-id="${id}">Recusar</button></div>`).join(''):'<p class="mute">Sem pedidos.</p>'}
-   <h3>Utilizadores dos clubes</h3>${users.length?users.map(([id,u])=>`<div class="row" style="margin:6px 0">${esc(nm(id))} · ${esc(clubName(u.club))} <button class="sm ghost" data-act="rmuser" data-id="${id}">Retirar acesso</button></div>`).join(''):'<p class="mute">Ainda nenhum. Partilhe a página como Editor com cada clube; ao abrirem, pedem acesso aqui.</p>'}</div>
-   <div class="card"><h2>Inscrições online (Google Forms)</h2><p class="note">Links públicos dos boletins de inscrição. Aparecem como botões na página inicial.${/^[\w-]+$/.test(S.gforms?.sheetId||'')?` As respostas ficam na <a href="https://docs.google.com/spreadsheets/d/${S.gforms.sheetId}/edit" target="_blank" rel="noopener">folha de respostas ↗</a> (conta campeonato.algarve).`:''}</p>
+  const cAcessos=`<div class="card"><h2>Pedidos de acesso</h2>${pend.length?pend.map(([id,p])=>`<div class="row" style="margin:6px 0"><b>${esc(nm(id))}</b> → ${esc(clubName(p.club))} <button class="sm pri" data-act="approve" data-id="${id}">Aprovar</button><button class="sm ghost" data-act="reject" data-id="${id}">Recusar</button></div>`).join(''):'<p class="mute">Sem pedidos.</p>'}
+   <h3>Utilizadores dos clubes</h3>${users.length?users.map(([id,u])=>`<div class="row" style="margin:6px 0">${esc(nm(id))} · ${esc(clubName(u.club))} <button class="sm ghost" data-act="rmuser" data-id="${id}">Retirar acesso</button></div>`).join(''):'<p class="mute">Ainda nenhum. Partilhe a página como Editor com cada clube; ao abrirem, pedem acesso aqui.</p>'}</div>`;
+  const cForms=`<div class="card"><h2>Inscrições online (Google Forms)</h2><p class="note">Links públicos dos boletins de inscrição. Aparecem como botões na página inicial.${/^[\w-]+$/.test(S.gforms?.sheetId||'')?` As respostas ficam na <a href="https://docs.google.com/spreadsheets/d/${S.gforms.sheetId}/edit" target="_blank" rel="noopener">folha de respostas ↗</a> (conta campeonato.algarve).`:''}</p>
     <label class="f">Inscrição individual<input id="indUrl" value="${esc(S.wix?.indUrl||'')}" placeholder="https://..."></label>
     <label class="f" style="margin-top:8px">Inscrição de equipa<input id="teamUrl" value="${esc(S.wix?.teamUrl||'')}" placeholder="https://..."></label>
-    <div class="row" style="margin-top:8px"><button class="pri" data-act="savewix">Gravar links</button></div></div>
-   <div class="card"><h2>Regras de descarte</h2><label class="f">Etapa (lista Sailwave)<input id="rEt" value="${esc(S.rules.etapa.join(','))}"></label><label class="f" style="margin-top:8px">Ranking<input id="rRk" value="${esc(S.rules.ranking.join(','))}"></label>
-</div></div>
-   ${secNotices()}${secDocs()}
-   <div class="card" style="margin-top:18px"><h2>PDFs públicos</h2><p class="note">Os PDF das classificações ficam na pasta pública do Google Drive. Sempre que alguém com sessão grava alterações, os PDFs que mudaram são atualizados automaticamente (mantêm o mesmo link). Na página, qualquer pessoa pode também descarregar o PDF de cada classificação.</p>${CAP.gas?`<div class="row" style="margin-top:8px"><button data-act="pdfdrive">Atualizar PDFs no Drive agora</button><span class="note pdfst">${V.pdfStatus?' · '+esc(V.pdfStatus):''}</span></div>`:''}
+    <div class="row" style="margin-top:8px"><button class="pri" data-act="savewix">Gravar links</button></div></div>`;
+  const cRegras=`<div class="card"><h2>Regras de descarte</h2><label class="f">Etapa (lista Sailwave)<input id="rEt" value="${esc(S.rules.etapa.join(','))}"></label><label class="f" style="margin-top:8px">Ranking<input id="rRk" value="${esc(S.rules.ranking.join(','))}"></label></div>`;
+  const cPdfs=`<div class="card" style="margin-top:18px"><h2>PDFs públicos</h2><p class="note">Os PDF das classificações ficam na pasta pública do Google Drive. Sempre que alguém com sessão grava alterações, os PDFs que mudaram são atualizados automaticamente (mantêm o mesmo link). Na página, qualquer pessoa pode também descarregar o PDF de cada classificação.</p>${CAP.gas?`<div class="row" style="margin-top:8px"><button data-act="pdfdrive">Atualizar PDFs no Drive agora</button><span class="note pdfst">${V.pdfStatus?' · '+esc(V.pdfStatus):''}</span></div>`:''}
    <label class="f" style="margin-top:8px">Link da pasta partilhada (Google Drive)<input id="pdfLink" value="${esc(S.pdfLink||'')}" placeholder="https://drive.google.com/drive/folders/..."></label>
-   <div class="row" style="margin-top:8px"><button class="pri" data-act="savepdflink">Gravar link</button>${CAP.downloads?`<select id="pdfStage">${S.stages.filter(x=>S.races.some(r=>r.stage===x.id)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><label class="row" style="gap:6px"><input type="checkbox" id="pdfRank" checked> com ranking</label><button data-act="pdfzip">Descarregar .zip da etapa</button>`:''}</div></div>
-   <div class="card" style="margin-top:18px"><h2>Calendário</h2><div class="scroll"><table><thead><tr><th>#</th><th>Etapa</th><th>Código</th><th>Clube organizador</th><th>Datas</th><th>PAR</th><th>Nota pública</th></tr></thead><tbody>
+   <div class="row" style="margin-top:8px"><button class="pri" data-act="savepdflink">Gravar link</button>${CAP.downloads?`<select id="pdfStage">${S.stages.filter(x=>S.races.some(r=>r.stage===x.id)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><label class="row" style="gap:6px"><input type="checkbox" id="pdfRank" checked> com ranking</label><button data-act="pdfzip">Descarregar .zip da etapa</button>`:''}</div></div>`;
+  const cCal=`<div class="card" style="margin-top:18px"><h2>Calendário</h2><div class="scroll"><table><thead><tr><th>#</th><th>Etapa</th><th>Código</th><th>Clube organizador</th><th>Datas</th><th>PAR</th><th>Nota pública</th></tr></thead><tbody>
    ${S.stages.map((s,i)=>`<tr><td>${i+1}</td><td><input data-stg="${s.id}" data-f="name" value="${esc(s.name)}" style="width:10em"></td><td><input class="small" data-stg="${s.id}" data-f="code" value="${esc(s.code)}" style="width:4em"></td>
      <td><select data-stg="${s.id}" data-f="club"><option value="">a definir</option>${S.clubs.map(k=>`<option value="${k.code}" ${k.code===s.club?'selected':''}>${esc(k.code)}</option>`).join('')}</select></td>
      <td><input data-stg="${s.id}" data-f="dates" value="${esc(s.dates)}" placeholder="ex.: 30 e 31 jan" style="width:10em"></td><td><input type="checkbox" data-stg="${s.id}" data-f="par" ${s.par?'checked':''}></td>
      <td><input data-stg="${s.id}" data-f="note" value="${esc(s.note||'')}" style="width:14em"></td></tr>`).join('')}</tbody></table></div>
    <div class="row" style="margin-top:12px"><button class="pri" data-act="saveadmin">Gravar calendário e regras</button></div></div>`;
+  if(part==='cal') return `<div class="grid2">${cRegras}</div>${cCal}`;
+  if(part==='docs') return `<div class="grid2">${cForms}</div>${secDocs()}${cPdfs}`;
+  return cAcessos;
 }
 
 /* ---------- rascunho (sobrevive ao recarregamento) ---------- */

@@ -136,6 +136,9 @@ a.wabtn,.doc a.wabtn,.doc a.wabtn:hover{display:inline-block;margin-top:4px;padd
 .loginband{padding-top:20px;padding-bottom:0}
 
 .loading{min-height:60vh;display:grid;place-items:center;font:600 18px Barlow,system-ui,sans-serif;color:#0b4a6e}
+.subtabs{display:flex;gap:4px;flex-wrap:wrap;margin:-2px 0 16px;border-bottom:2px solid var(--line)}
+.subtabs .tab{border:0;border-radius:8px 8px 0 0;background:transparent;min-height:40px;padding:6px 12px;border-bottom:4px solid transparent;margin-bottom:-2px}
+.subtabs .tab[aria-pressed=true]{background:transparent;color:var(--sea);border-bottom-color:var(--sea)}
 /* resposta visual ao carregar em qualquer botão */
 button,.btnlink,nav a,a.wabtn{-webkit-tap-highlight-color:transparent;transition:transform .12s,filter .12s,box-shadow .12s}
 button:not(:disabled):active,.btnlink:active,nav a:active,a.wabtn:active{transform:scale(.94);filter:brightness(.8);box-shadow:inset 0 3px 8px rgba(0,0,0,.35);transition:none}
