@@ -98,7 +98,7 @@ V.stage = (S.stages.find(s=>S.races.some(r=>r.stage===s.id))||S.stages[0]).id;
 
 /* ---------- vistas públicas ---------- */
 function header(){
-  const items=[['inicio','Início'],['etapas','Etapas'],['ranking','Ranking'],['historico','Histórico'],['documentos','Documentos']];
+  const items=[['inicio','Início'],['etapas','Etapas'],['documentos','Documentos'],['ranking','Ranking'],['historico','Histórico']];
   if(V.role!=='public'||CAP.gas) items.push(['clubes','Área reservada']);
   return `<header class="top"><div class="wrap"><a class="home" href="#inicio" title="Página inicial" onclick="if((location.hash||'#inicio')==='#inicio')window.scrollTo(0,0)"><img src="${S.logo}" alt="ARVS"><div class="brand">Campeonato do Algarve<small>Associação Regional de Vela do Sul</small></div></a>
   <nav>${items.map(([h,t])=>`<a href="#${h}" ${V.route===h?'aria-current="page"':''}>${t}</a>`).join('')}</nav>${CAP.gas&&CAP.code&&V.role!=='public'?`<div class="sess"><span>${esc(CAP.me||'')}</span><button type="button" data-act="gassair">Terminar sessão</button></div>`:''}</div></header>`;
