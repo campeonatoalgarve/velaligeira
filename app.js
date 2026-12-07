@@ -691,7 +691,7 @@ const SIN_PRE=[['Delta','Sair para a água.'],['AP','Regatas adiadas. Aguardar e
 
 /* Bandeiras do Código Internacional de Sinais desenhadas em SVG (A, D, H, L, N, Y e o galhardete de resposta AP). */
 let SIN_ID=0;
-const COR={r:'#d52b1e',b:'#0a3a8c',y:'#ffd500',k:'#111',w:'#fff'};
+const COR={r:'#d52b1e',b:'#0a3a8c',y:'#fbee3b',k:'#111',w:'#fff'};
 function bandeiraSvg(l,h){ const W=44,H=32,id='sf'+(++SIN_ID); l=String(l||'').toUpperCase(); let c='', w=W, hh=H;
   if(l==='AP'){ w=64; hh=28; const t=w/5; c=`<clipPath id="${id}"><polygon points="0,0 ${w},${hh*.36} ${w},${hh*.64} 0,${hh}"/></clipPath><g clip-path="url(#${id})"><rect width="${w}" height="${hh}" fill="${COR.w}"/>${[0,2,4].map(i=>`<rect x="${i*t}" width="${t}" height="${hh}" fill="${COR.r}"/>`).join('')}</g>`; }
   else if(l==='A'){ c=`<clipPath id="${id}"><polygon points="0,0 ${W},0 ${W-11},${H/2} ${W},${H} 0,${H}"/></clipPath><g clip-path="url(#${id})"><rect width="${W/2}" height="${H}" fill="${COR.w}"/><rect x="${W/2}" width="${W/2}" height="${H}" fill="${COR.b}"/></g>`; }
@@ -699,7 +699,7 @@ function bandeiraSvg(l,h){ const W=44,H=32,id='sf'+(++SIN_ID); l=String(l||'').t
   else if(l==='D'){ c=`<rect width="${W}" height="${H}" fill="${COR.y}"/><rect y="${H/4}" width="${W}" height="${H/2}" fill="${COR.b}"/>`; }
   else if(l==='L'){ c=`<rect width="${W}" height="${H}" fill="${COR.k}"/><rect width="${W/2}" height="${H/2}" fill="${COR.y}"/><rect x="${W/2}" y="${H/2}" width="${W/2}" height="${H/2}" fill="${COR.y}"/>`; }
   else if(l==='N'){ const cw=W/4, ch=H/4; c=`<rect width="${W}" height="${H}" fill="${COR.w}"/>`+[0,1,2,3].map(i=>[0,1,2,3].filter(j=>(i+j)%2===0).map(j=>`<rect x="${j*cw}" y="${i*ch}" width="${cw}" height="${ch}" fill="${COR.b}"/>`).join('')).join(''); }
-  else if(l==='Y'){ const d=14; c=`<clipPath id="${id}"><rect width="${W}" height="${H}"/></clipPath><g clip-path="url(#${id})"><rect width="${W}" height="${H}" fill="${COR.y}"/>${[-2,0,2,4,6].map(k=>`<polygon points="${k*d-H},0 ${k*d-H+d},0 ${k*d+d},${H} ${k*d},${H}" fill="${COR.r}"/>`).join('')}</g>`; }
+  else if(l==='Y'){ w=32; const t=w*.2, per=w*.4; c=`<clipPath id="${id}"><rect width="${w}" height="${H}"/></clipPath><g clip-path="url(#${id})"><rect width="${w}" height="${H}" fill="${COR.y}"/>${[0,1,2,3,4,5].map(k=>{ const a=w*.2+k*per; return `<polygon points="${a},0 ${a+t},0 ${a+t-H},${H} ${a-H},${H}" fill="${COR.r}"/>`; }).join('')}</g>`; }
   else return '';
   return `<svg class="sinfl" viewBox="0 0 ${w} ${hh}" height="${h}" width="${Math.round(h*w/hh)}" role="img" aria-label="Bandeira ${esc(l)}">${c}${l==='AP'?`<polygon points="0,0 ${w},${hh*.36} ${w},${hh*.64} 0,${hh}" fill="none" stroke="rgba(0,0,0,.4)"/>`:l==='A'?`<polygon points="0,0 ${W},0 ${W-11},${H/2} ${W},${H} 0,${H}" fill="none" stroke="rgba(0,0,0,.4)"/>`:`<rect x=".5" y=".5" width="${w-1}" height="${hh-1}" fill="none" stroke="rgba(0,0,0,.35)"/>`}</svg>`; }
 // "AP sobre H" → duas bandeiras, a primeira por cima; "Delta" → D; "Outro" → nada
