@@ -715,7 +715,27 @@ function bandeiraSvg(l,h){ const W=44,H=32,id='sf'+(++SIN_ID); l=String(l||'').t
   else return '';
   return `<svg class="sinfl" viewBox="0 0 ${w} ${hh}" height="${h}" width="${Math.round(h*w/hh)}" role="img" aria-label="Bandeira ${esc(l)}">${c}${l==='AP'?`<polygon points="0,0 ${w},${hh*.36} ${w},${hh*.64} 0,${hh}" fill="none" stroke="rgba(0,0,0,.4)"/>`:l==='A'?`<polygon points="0,0 ${W},0 ${W-11},${H/2} ${W},${H} 0,${H}" fill="none" stroke="rgba(0,0,0,.4)"/>`:`<rect x=".5" y=".5" width="${w-1}" height="${hh-1}" fill="none" stroke="rgba(0,0,0,.35)"/>`}</svg>`; }
 // "AP sobre H" → duas bandeiras, a primeira por cima; "Delta" → D; "Outro" → nada
-function sinBandeiras(cod,h){ h=h||34; const L={DELTA:'D'}; const ps=String(cod||'').split(/\s+sobre\s+/i).map(x=>{ x=x.trim().toUpperCase(); return L[x]||x; }); const sv=ps.map(x=>bandeiraSvg(x,h)).filter(Boolean); return sv.length?`<span class="sinfls">${sv.join('')}</span>`:''; }
+function sinFlagArr(cod,h){ const L={DELTA:'D'}; return String(cod||'').split(/\s+sobre\s+/i).map(x=>{ x=x.trim().toUpperCase(); return L[x]||x; }).map(x=>bandeiraSvg(x,h)).filter(Boolean); }
+function sinBandeiras(cod,h){ const sv=sinFlagArr(cod,h||34); return sv.length?`<span class="sinfls">${sv.join('')}</span>`:''; }
+
+/* Imagem dos sinais ativos (para partilhar no WhatsApp: o texto da ligação não leva imagens) */
+function sinQuebra(t,n){ const out=[]; let l=''; String(t||'').split(/\s+/).forEach(w=>{ if((l+' '+w).trim().length>n){ if(l) out.push(l); l=w; } else l=(l+' '+w).trim(); }); if(l) out.push(l); return out; }
+function sinSvgImagem(st,at){ const W=720, fh=64; let y=96, corpo='';
+  at.forEach(x=>{ const fl=sinFlagArr(x.cod,fh); let fy=y;
+    fl.forEach(f=>{ const m=f.match(/^<svg[^>]*?height="(\d+)"[^>]*?width="(\d+)"/), hh=m?+m[1]:fh, ww=m?+m[2]:fh; corpo+=`<svg x="36" y="${fy}" width="${ww}" height="${hh}">${f}</svg>`; fy+=hh+8; });
+    const altF=Math.max(fy-y,fh), tl=sinQuebra(x.text,30), tx=230;
+    corpo+=`<text x="${tx}" y="${y+30}" font-family="Arial,Helvetica,sans-serif" font-size="32" font-weight="700" fill="#0b3d5c">${esc(x.cod)}</text>`+tl.map((l,i)=>`<text x="${tx}" y="${y+68+i*34}" font-family="Arial,Helvetica,sans-serif" font-size="27" fill="#111">${esc(l)}</text>`).join('')+`<text x="${tx}" y="${y+68+tl.length*34+6}" font-family="Arial,Helvetica,sans-serif" font-size="22" fill="#666">Içado às ${esc(sinHora(x.at))}</text>`;
+    y+=Math.max(altF,68+tl.length*34+30)+26; corpo+=`<line x1="36" x2="${W-36}" y1="${y-14}" y2="${y-14}" stroke="#e5c9a0"/>`; });
+  const H=y+44;
+  return {W,H,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff7ec"/><rect x="3" y="3" width="${W-6}" height="${H-6}" rx="18" fill="none" stroke="#d9822b" stroke-width="6"/><text x="36" y="58" font-family="Arial,Helvetica,sans-serif" font-size="30" font-weight="700" fill="#0b3d5c">Sinais em terra · ${esc(st.name)}</text>${corpo}<text x="36" y="${H-22}" font-family="Arial,Helvetica,sans-serif" font-size="20" fill="#666">Campeonato do Algarve · ARVS · ${esc(new Date().toLocaleDateString('pt-PT'))}</text></svg>`}; }
+async function sinImagemBlob(st,at){ const {W,H,svg}=sinSvgImagem(st,at); const u=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  try{ const im=new Image(); await new Promise((ok,ko)=>{ im.onload=ok; im.onerror=ko; im.src=u; }); const c=document.createElement('canvas'); c.width=W*2; c.height=H*2; const g=c.getContext('2d'); g.scale(2,2); g.drawImage(im,0,0,W,H); return await new Promise(r=>c.toBlob(r,'image/png')); } finally{ URL.revokeObjectURL(u); } }
+async function sinPartilharImagem(st){ const at=sinDaEtapa(st).filter(x=>!x.fim); if(!at.length) return;
+  const txt='Sinais em terra · '+st.name+'\n'+location.href.split('#')[0]+'#sinais-'+st.id;
+  try{ const blob=await sinImagemBlob(st,at.slice().reverse()), f=new File([blob],'sinais-'+st.id+'.png',{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){ await navigator.share({files:[f],text:txt}); return; }
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=f.name; document.body.append(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },60000); V.msg=['ok','Imagem descarregada. Junte-a à mensagem no WhatsApp.']; render(); }
+  catch(e){ if(e&&e.name==='AbortError') return; V.msg=['err','Não foi possível criar a imagem: '+String(e&&e.message||e)]; render(); } }
 const podeSinal=st=>!!CAP.code&&!!st&&(isAdmin()||orgDe(st)||ehCR(st));
 const sinDaEtapa=st=>(S.sinais||[]).filter(x=>x.stage===st.id&&(!x.anul||podeSinal(st))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
 const sinHoje=x=>new Date(x.at).toDateString()===new Date().toDateString();
@@ -726,7 +746,7 @@ function cardSinais(st){ const L=sinDaEtapa(st), at=L.filter(x=>!x.fim), pode=po
   return `<div class="sinais${at.length?' ativo':''}"><h2>🚩 Sinais da CR</h2>
    ${at.length?at.map(x=>`<div class="sin"><div class="sin-fl">${sinBandeiras(x.cod,34)}<span class="sin-cod">${esc(x.cod)}</span></div><div><b>${esc(x.text||'')}</b><div class="note" style="margin:2px 0 0">Içado às ${esc(sinHora(x.at))}${x.by?' · '+esc(x.by):''}</div></div>${pode?`<div class="sin-bt"><button class="sm ghost" data-act="sinarriar" data-id="${esc(x.id)}">Arriar</button><button class="sm ghost" data-act="sinanular" data-id="${esc(x.id)}" title="Foi engano: remove o sinal para o público">Cancelar</button></div>`:''}</div>`).join(''):'<p class="mute" style="margin:4px 0">Sem sinais em terra neste momento.</p>'}
    ${hist.length?`<details style="margin-top:6px"><summary>Histórico de hoje (${hist.length})</summary><ul class="sinhis">${hist.map(x=>`<li${x.anul?' class="sin-anul"':''}>${sinBandeiras(x.cod,16)} <b>${esc(x.cod)}</b> ${esc(x.text||'')} <span class="mute">· ${x.anul?'anulado às '+esc(sinHora(x.anul))+' (engano)':'das '+esc(sinHora(x.at))+' às '+esc(sinHora(x.fim))}</span></li>`).join('')}</ul></details>`:''}
-   ${pode&&at.length?`<p style="margin:8px 0 0">${waLink(st.id,at.slice().reverse().map(x=>'🚩 '+x.cod+' — '+(x.text||'')+' (às '+sinHora(x.at)+')'),'sinais','Partilhar sinais no WhatsApp')}</p>`:''}
+   ${pode&&at.length?`<p style="margin:8px 0 0">${waLink(st.id,at.slice().reverse().map(x=>'*'+x.cod+'* — '+(x.text||'')+' (às '+sinHora(x.at)+')'),'sinais','Partilhar texto no WhatsApp')} <button class="sm ghost" data-act="sinimg">Partilhar imagem</button></p>`:''}
    ${pode?`<details style="margin-top:8px"${SIN.busy||SIN.open?' open':''}><summary>Içar um sinal</summary>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><span class="sin-prev">${sinBandeiras(codEf,30)}</span><select data-sinf="cod">${SIN_PRE.map(([c])=>`<option ${((f.cod||SIN_PRE[0][0])===c)?'selected':''}>${esc(c)}</option>`).join('')}</select>
      ${isN?`<select data-sinf="n" aria-label="Horas de adiamento">${[1,2,3,4,5,6,7,8,9].map(k=>`<option value="${k}" ${String(nh)===String(k)?'selected':''}>${k} h</option>`).join('')}</select>`:''}<input data-sinf="text" value="${esc(f.text!==undefined?f.text:txtDef)}" placeholder="Mensagem curta" maxlength="160" style="min-width:18em;flex:1">
@@ -1980,6 +2000,7 @@ document.addEventListener('click', async ev=>{
     S.docs=S.docs||[]; S.docs.push({id:'d'+Date.now().toString(36),type:$('#dType').value,title:ti,stage:$('#dStage').value,url:u}); await save('Documento publicado: '+ti); return; }
   if(a==='chgnovo'){ await chgCriar(); return; }
   if(a==='sinicar'){ const st=stage(V.stage); if(!st) return; let cod=(document.querySelector('[data-sinf="cod"]')||{}).value||SIN_PRE[0][0]; if(cod==='AP sobre nº') cod='AP sobre '+((document.querySelector('[data-sinf="n"]')||{}).value||'1'); const tx=((document.querySelector('[data-sinf="text"]')||{}).value||'').trim(); if(!tx){ V.msg=['err','Escreva uma mensagem curta.']; render(); return; } SIN.f={}; SIN.open=false; await sinCall('publicarSinal',st.id,cod,tx); return; }
+  if(a==='sinimg'){ const st=stage(V.stage); if(st) await sinPartilharImagem(st); return; }
   if(a==='sinanular'){ const st=stage(V.stage); if(!st) return; const id=t.dataset.id; askConfirm('Cancelar este sinal? Use só se foi engano: deixa de aparecer ao público.',async()=>{ await sinCall('anularSinal',st.id,id); }); return; }
   if(a==='sinarriar'){ const st=stage(V.stage); if(!st) return; await sinCall('arriarSinal',st.id,t.dataset.id); return; }
   if(a==='chgdel'){ chgApagar(t.dataset.id); return; }
