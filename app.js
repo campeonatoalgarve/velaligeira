@@ -726,6 +726,7 @@ function cardSinais(st){ const L=sinDaEtapa(st), at=L.filter(x=>!x.fim), pode=po
   return `<div class="sinais${at.length?' ativo':''}"><h2>🚩 Sinais da CR</h2>
    ${at.length?at.map(x=>`<div class="sin"><div class="sin-fl">${sinBandeiras(x.cod,34)}<span class="sin-cod">${esc(x.cod)}</span></div><div><b>${esc(x.text||'')}</b><div class="note" style="margin:2px 0 0">Içado às ${esc(sinHora(x.at))}${x.by?' · '+esc(x.by):''}</div></div>${pode?`<div class="sin-bt"><button class="sm ghost" data-act="sinarriar" data-id="${esc(x.id)}">Arriar</button><button class="sm ghost" data-act="sinanular" data-id="${esc(x.id)}" title="Foi engano: remove o sinal para o público">Cancelar</button></div>`:''}</div>`).join(''):'<p class="mute" style="margin:4px 0">Sem sinais em terra neste momento.</p>'}
    ${hist.length?`<details style="margin-top:6px"><summary>Histórico de hoje (${hist.length})</summary><ul class="sinhis">${hist.map(x=>`<li${x.anul?' class="sin-anul"':''}>${sinBandeiras(x.cod,16)} <b>${esc(x.cod)}</b> ${esc(x.text||'')} <span class="mute">· ${x.anul?'anulado às '+esc(sinHora(x.anul))+' (engano)':'das '+esc(sinHora(x.at))+' às '+esc(sinHora(x.fim))}</span></li>`).join('')}</ul></details>`:''}
+   ${pode&&at.length?`<p style="margin:8px 0 0">${waLink(st.id,at.slice().reverse().map(x=>'🚩 '+x.cod+' — '+(x.text||'')+' (às '+sinHora(x.at)+')'),'sinais','Partilhar sinais no WhatsApp')}</p>`:''}
    ${pode?`<details style="margin-top:8px"${SIN.busy||SIN.open?' open':''}><summary>Içar um sinal</summary>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><span class="sin-prev">${sinBandeiras(codEf,30)}</span><select data-sinf="cod">${SIN_PRE.map(([c])=>`<option ${((f.cod||SIN_PRE[0][0])===c)?'selected':''}>${esc(c)}</option>`).join('')}</select>
      ${isN?`<select data-sinf="n" aria-label="Horas de adiamento">${[1,2,3,4,5,6,7,8,9].map(k=>`<option value="${k}" ${String(nh)===String(k)?'selected':''}>${k} h</option>`).join('')}</select>`:''}<input data-sinf="text" value="${esc(f.text!==undefined?f.text:txtDef)}" placeholder="Mensagem curta" maxlength="160" style="min-width:18em;flex:1">
@@ -2140,8 +2141,8 @@ function render(){
   const cz=document.getElementById('coast'); if(cz){ coastRO.disconnect(); coastRO.observe(cz); drawCoast(); }
 }
 function route(){ const h=(location.hash||'#inicio').slice(1); if(h==='tv'||h.startsWith('tv-')){ V.route='tv'; V.tvStage=h.slice(3); TV.i=0; render(); return; }
-  const m=h.match(/^(quadro|pedidos|resultados)-(.+)$/);
-  if(m&&S.stages.some(s=>s.id===m[2])){ V.route='etapas'; V.stage=m[2]; V.etab={quadro:'quadro',pedidos:'pedidos',resultados:'class'}[m[1]]; V.etabStage=m[2]; render(); window.scrollTo(0,0); return; }
+  const m=h.match(/^(quadro|pedidos|resultados|sinais)-(.+)$/);
+  if(m&&S.stages.some(s=>s.id===m[2])){ V.route='etapas'; V.stage=m[2]; V.etab={quadro:'quadro',pedidos:'pedidos',resultados:'class',sinais:'class'}[m[1]]; V.etabStage=m[2]; render(); window.scrollTo(0,0); return; }
   V.route=['inicio','ranking','etapas','historico','documentos','clubes'].includes(h)?h:'inicio'; render(); window.scrollTo(0,0); }
 window.addEventListener('hashchange', route);
 route();
