@@ -772,7 +772,7 @@ const SIN={f:{},busy:false};
 function secSinais(){ const ok=S.stages.filter(podeSinal); if(!ok.length) return '<div class="empty">Não tem etapas em que possa içar sinais.</div>';
   if(!ok.some(s=>s.id===V.stage)) V.stage=ok[0].id; const st=stage(V.stage);
   return `${ok.length>1?stageSelect(podeSinal):''}<p class="note" style="margin:8px 0">Os sinais içados aparecem logo na página da etapa, para todos, com a bandeira e a hora.</p>${cardSinais(st,true)}<p><a href="#sinais-${esc(st.id)}">Ver como o público vê ↗</a></p>`; }
-async function sinCall(fn,...a){ SIN.busy=true; render(); try{ const r=JSON.parse(await gasCall(fn,CAP.code||'',...a)); if(r.ok){ await recarregarEstado(); } else V.msg=['err',r.code==='denied'?'Só a ARVS, o clube organizador e a Comissão de Regatas da etapa podem içar sinais.':'Não gravado ('+r.code+').']; }
+async function sinCall(fn,...a){ SIN.busy=true; render(); try{ const r=JSON.parse(await gasCall(fn,CAP.code||'',...a)); if(r.ok){ await recarregarEstado(); } else V.msg=['err',r.code==='fechada'?'A etapa está confirmada: já não aceita sinais.':r.code==='limite'?'Demasiados sinais em pouco tempo. Aguarde uns minutos.':r.code==='denied'?'Só a ARVS, o clube organizador e a Comissão de Regatas da etapa podem içar sinais.':'Não gravado ('+r.code+').']; }
   catch(e){ V.msg=['err','Não gravado: '+String(e&&e.message||e)]; } SIN.busy=false; render(); }
 // Quem está na página da etapa vê os sinais a mudar sem recarregar (a cada 45 s, só com o separador visível)
 setInterval(()=>{ if(document.hidden||!(V.route==='etapas'||(V.route==='clubes'&&V.sec==='sinais'))||SIN.busy) return; const a=document.activeElement; if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)) return; recarregarEstado().then(()=>render()).catch(()=>{}); },45000);
