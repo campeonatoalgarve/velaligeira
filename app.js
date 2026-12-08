@@ -22,6 +22,17 @@ const CODES = ['DNF','DNS','OCS','UFD','BFD','RET','DSQ','DNE','DGM','DNC','SCP'
 const clubName = c => (S.clubs.find(x=>x.code===c)||{}).name || c;
 const cls = id => S.classes.find(c=>c.id===id);
 const stage = id => S.stages.find(s=>s.id===id);
+/* Etapas do campeonato pontuam para o ranking; «provas» (prova:true) não pontuam e têm as suas próprias classes:
+   as do campeonato (inscritos da época) ou classes só dessa prova (c.prova = id da prova), com lista de inscritos própria. */
+const pontua = st => !!st && !st.prova;
+const etapas = () => S.stages.filter(pontua);
+const nEtapa = st => pontua(st)?etapas().indexOf(st)+1:0;
+const nomeEtapa = st => pontua(st)?`Etapa ${nEtapa(st)} · ${st.name}`:st.name;
+const clsCampeonato = () => S.classes.filter(c=>!c.prova);
+function classesDe(st){ if(typeof st==='string') st=stage(st); return st&&st.prova?(st.classes||[]).map(cls).filter(Boolean):clsCampeonato(); }
+const stagesDaCls = c => S.stages.filter(st=>classesDe(st).some(k=>k.id===c.id));
+const clsNome = c => c.prova?`${c.name} (${stage(c.prova)?.name||'prova'})`:c.name;
+function usaCls(list){ if(list.length&&!list.some(c=>c.id===V.cls)){ V.cls=list[0].id; V.cat=''; } return list; }
 
 /* ---------- motor de pontuação (Apêndice A — validado contra os ficheiros Sailwave 2025/26) ---------- */
 const PEN_RACE=new Set(['DNF','DNS','OCS','UFD','BFD','DSQ','RET','DNE','DGM']), FIN_CODES=new Set(['SCP','ZFP']), NO_DISC=new Set(['DNE','DGM']);
@@ -69,7 +80,7 @@ const stageOrder = id => S.stages.findIndex(s=>s.id===id);
 function racesOf(clsId, stageId){
   return S.races.filter(r=>r.cls===clsId && (!stageId||r.stage===stageId)).sort((a,b)=>stageOrder(a.stage)-stageOrder(b.stage)||a.n-b.n);
 }
-function raceLabel(r){ const all=racesOf(r.cls); const i=all.indexOf(r); return (stage(r.stage)?.code||'')+String(i+1).padStart(2,'0'); }
+function raceLabel(r){ if(!pontua(stage(r.stage))) return (stage(r.stage)?.code||'')+String(r.n).padStart(2,'0'); const all=racesOf(r.cls).filter(x=>pontua(stage(x.stage))); const i=all.indexOf(r); return (stage(r.stage)?.code||'')+String(i+1).padStart(2,'0'); }
 function entriesWithResult(rs){ const s=new Set(); rs.forEach(r=>r.results.forEach(x=>{ if(x.e&&x.code!=='DNC') s.add(x.e); })); return s; }
 function etapaTable(clsId, stageId){
   const rs=racesOf(clsId,stageId); if(!rs.length) return null;
@@ -77,12 +88,12 @@ function etapaTable(clsId, stageId){
   S.entries[clsId].forEach(e=>{ if(pres[e.id]) ids.add(e.id); });
   return {races:rs, ...scoreSeries([...ids], rs, S.rules.etapa, true)};
 }
-const parStages = () => S.stages.filter(st=>st.par).map(st=>st.id);
+const parStages = () => etapas().filter(st=>st.par).map(st=>st.id);
 const hasPar = clsId => /^o(inf|juv)$/.test(clsId);
 function rankingTable(clsId, par=false){
-  const ps=parStages(); const rs=racesOf(clsId).filter(r=>!par||ps.includes(r.stage)); if(!rs.length) return null;
+  const ps=parStages(); const rs=racesOf(clsId).filter(r=>pontua(stage(r.stage))&&(!par||ps.includes(r.stage))); if(!rs.length) return null;
   const ids=entriesWithResult(rs);
-  Object.entries(S.present).forEach(([stId,p])=>{ if(par&&!ps.includes(stId)) return; S.entries[clsId].forEach(e=>{ if(p[e.id]) ids.add(e.id); }); });
+  Object.entries(S.present).forEach(([stId,p])=>{ if(!pontua(stage(stId))||(par&&!ps.includes(stId))) return; S.entries[clsId].forEach(e=>{ if(p[e.id]) ids.add(e.id); }); });
   return {races:rs, ...scoreSeries([...ids], rs, S.rules.ranking, true)};
 }
 const entryById = (clsId,id) => S.entries[clsId].find(e=>e.id===id) || {name:'?',sail:'',club:'',cats:[]};
@@ -121,7 +132,7 @@ function drawAlgarveMap(box,S,M){
   const mun=Object.entries(M.mun).map(([n,d])=>`<path d="${d}"/>`).join('');
   const labs=narrow?'':Object.entries(M.lab).map(([n,p])=>{const q=MUN_LAB[n]||p, L=MUN_NAME[n].split('|');
     return `<text x="${q[0]}" y="${q[1]-(L.length-1)*7}" text-anchor="middle">${L.map((t,i)=>`<tspan x="${q[0]}" dy="${i?14:0}">${e(t)}</tspan>`).join('')}</text>`;}).join('');
-  const stageOf={}; (S.stages||[]).forEach((s,i)=>{ if(s.club&&!stageOf[s.club]) stageOf[s.club]={s,i}; });
+  const stageOf={}; (S.stages||[]).filter(s=>!s.prova).forEach((s,i)=>{ if(s.club&&!stageOf[s.club]) stageOf[s.club]={s,i}; });
   const R=Math.min(30,Math.max(24,13/k)), r2=Math.min(24,Math.max(20,11/k)), fs=Math.max(15,11/k);
   let marks='';
   Object.entries(M.clubs).forEach(([club,[x,y]],j)=>{
@@ -141,7 +152,7 @@ function drawAlgarveMap(box,S,M){
              :`<g opacity=".85"><title>${e((S.clubs||[]).find(z=>z.code===club)?.name||CLUB_NAME[club]||club)}</title>${body}</g>`;
   });
   /* etapas sem clube atribuído */
-  (S.stages||[]).forEach((s,i)=>{ if(s.club&&M.clubs[s.club]) return; const cx=505, cy=425, r=R*.8;
+  (S.stages||[]).filter(s=>!s.prova).forEach((s,i)=>{ if(s.club&&M.clubs[s.club]) return; const cx=505, cy=425, r=R*.8;
     marks+=`<a href="#etapas" data-gostage="${s.id}" class="mapstage"><title>${e(s.name)}: clube a atribuir</title>
       <circle class="ring" cx="${cx}" cy="${cy}" r="${r}" fill="rgba(255,255,255,.08)" stroke="#fff" stroke-width="1.8" stroke-dasharray="4 4"/>
       <text x="${cx}" y="${cy+fs*.35}" text-anchor="middle" fill="#fff" font-weight="700" font-size="${fs*1.1}" font-family="${F}">${i+1}</text>
@@ -181,7 +192,7 @@ function noticeList(list, withStage){ return list.length?`<ul class="notices">${
 function noticeBand(){ const l=sortedNotices(()=>true).slice(0,5); if(!l.length) return '';
   return `<section class="band"><div class="wrap"><h2>Quadro de avisos</h2>${noticeList(l,true)}</div></section>`; }
 function secNotices(){ const l=sortedNotices(()=>true);
-  const stOpt=`<option value="">Campeonato (geral)</option>`+S.stages.map((st,i)=>`<option value="${st.id}">Etapa ${i+1} · ${esc(st.name)}</option>`).join('');
+  const stOpt=`<option value="">Campeonato (geral)</option>`+S.stages.map(st=>`<option value="${st.id}">${esc(nomeEtapa(st))}</option>`).join('');
   return `<div class="card" style="margin-top:18px"><h2>Quadro de avisos</h2><p class="note">Os avisos aparecem logo na página pública, com a data e a hora em que são publicados.</p>
    <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><select id="nStage">${stOpt}</select><input id="nTitle" placeholder="Título (ex.: Aviso 1 – Alteração às Instruções de Regata)" style="min-width:18em"></div>
    <label class="f" style="margin-top:8px">Texto (opcional)<textarea id="nText" rows="3" style="width:100%"></textarea></label>
@@ -343,7 +354,7 @@ function cardJuriPublico(st,modo){
    ${V.pedForm?formPedido(st):''}${JURI.sent?`<div class="msg ok" style="margin-top:12px">${esc(JURI.sent)}</div>`:''}</div>`}`;
 }
 function formPedido(st){ if(isAthlete()&&!minhasEnts().length) return '<div class="msg warn" style="margin-top:14px">A sua conta de atleta ainda não está ativa, por isso não pode entregar pedidos com ela. Veja a Área reservada.</div>';
-  const f=JURI.form, v=k=>esc(f[k]||''), eu=temAtleta()?(f._eu||'1'):'', A=(isAthlete()||eu==='1')?atlPrefill(f):null, C=A||S.classes, g=f.tipo?pedGrupo(f.tipo):'', ro=A?' readonly':'';
+  const f=JURI.form, v=k=>esc(f[k]||''), eu=temAtleta()?(f._eu||'1'):'', A=(isAthlete()||eu==='1')?atlPrefill(f):null, C=A||classesDe(st), g=f.tipo?pedGrupo(f.tipo):'', ro=A?' readonly':'';
   const inp=(k,lab,extra='')=>`<label class="fld"><span>${lab}</span><input data-pf="${k}" value="${v(k)}" ${extra}></label>`;
   const area=(k,lab,rows=3,extra='')=>`<label class="fld"><span>${lab}</span><textarea data-pf="${k}" rows="${rows}" ${extra}>${v(k)}</textarea></label>`;
   const opt=ks=>ks.map(k=>`<option value="${k}" ${f.tipo===k?'selected':''}>${PED_TIPO[k]}</option>`).join('');
@@ -436,7 +447,7 @@ function formOficial(st){ const f=JURI.of||{}, v=k=>esc(f[k]||''), por=pedPorDe(
   return `<div class="card"><h3>Pedido da comissão · ${esc(st.name)}</h3><div class="grid2">
    <label class="fld"><span>Feito por *</span><select data-po="por">${por.length>1?'<option value="">—</option>':''}${por.map(k=>`<option value="${k}" ${(JURI.of||{}).por===k?'selected':''}>${PED_POR[k]}</option>`).join('')}</select></label>
    <label class="fld"><span>Tipo *</span><select data-po="tipo"><option value="">—</option>${['protesto','reparacao','reabertura'].map(k=>`<option value="${k}" ${f.tipo===k?'selected':''}>${PED_TIPO[k]}</option>`).join('')}</select></label>
-   <label class="fld"><span>Classe *</span><select data-po="cls"><option value="">—</option>${S.classes.map(c=>`<option value="${c.id}" ${f.cls===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
+   <label class="fld"><span>Classe *</span><select data-po="cls"><option value="">—</option>${classesDe(st).map(c=>`<option value="${c.id}" ${f.cls===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
    ${inp('race','Regata (ex.: R3)','maxlength="20"')}${inp('contra','Velas protestadas / a considerar','maxlength="80" placeholder="ex.: 2805, 2731"')}${inp('regras','Regras','maxlength="300"')}${inp('quando','Quando / onde','maxlength="200"')}</div>
    <label class="fld"><span>Descrição *</span><textarea data-po="desc" rows="4" maxlength="4000">${v('desc')}</textarea></label>
    ${JURI.oferr?`<div class="msg err">${esc(JURI.oferr)}</div>`:''}<div class="row"><button class="pri" data-act="pedofenviar">Registar pedido</button><button class="ghost" data-act="pedof">Cancelar</button></div></div>`; }
@@ -639,7 +650,7 @@ function cardOTW(st){ if(!(isAdmin()||ehCP(st))) return ''; const todos=(JURI.fu
   const hoje=L.filter(x=>x.dia===hojeISO());
   return `<div class="card"><h2>Penalizações na água (Apêndice P) · ${esc(st.name)}</h2><p class="note">Registe cada penalização dada na água. Fica logo no quadro público e no ecrã da TV, com a contagem por vela (1.ª, 2.ª, 3.ª…) nesta etapa.</p>
    <div class="grid2"><label class="fld"><span>Dia</span><input type="date" data-otw="dia" value="${esc(f.dia||hojeISO())}"></label>
-    <label class="fld"><span>Classe *</span><select data-otw="cls"><option value="">—</option>${S.classes.map(c=>`<option value="${c.id}" ${f.cls===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
+    <label class="fld"><span>Classe *</span><select data-otw="cls"><option value="">—</option>${classesDe(st).map(c=>`<option value="${c.id}" ${f.cls===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
     <label class="fld"><span>Regata * (ex.: R3)</span><input data-otw="race" value="${v('race')}" maxlength="20"></label>
     <label class="fld"><span>Vela *</span><input data-otw="sail" value="${v('sail')}" maxlength="12" inputmode="numeric"></label>
     <label class="fld"><span>Hora</span><input type="time" data-otw="hora" value="${v('hora')}"></label>
@@ -834,20 +845,20 @@ document.addEventListener('input', ev=>{ const t=ev.target;
 function viewInicio(){
   const last=(S.log||[]).slice(-6).reverse();
   return `<section class="hero band"><div class="wrap"><h1>Campeonato do Algarve de Vela Ligeira ${esc(S.season)}</h1>
-   <p>Sete etapas, de Lagos a Vila Real de Santo António. Classificações publicadas no fim de cada regata, primeiro como provisórias e confirmadas no fim do dia.</p>
+   <p>${etapas().length===7?'Sete':etapas().length} etapas, de Lagos a Vila Real de Santo António. Classificações publicadas no fim de cada regata, primeiro como provisórias e confirmadas no fim do dia.</p>
    <div class="coast" id="coast"></div></div></section>${regBand()}${noticeBand()}
-  <section class="band"><div class="wrap"><h2>Calendário</h2><div class="stages">${S.stages.map((s,i)=>`<a class="stage" href="#etapas" data-gostage="${s.id}"><b>${i+1}. ${esc(s.name)}</b>
+  <section class="band"><div class="wrap"><h2>Calendário</h2><div class="stages">${S.stages.map((s,i)=>`<a class="stage" href="#etapas" data-gostage="${s.id}"><b>${pontua(s)?nEtapa(s)+'. ':''}${esc(s.name)}</b>
    <div class="meta">${esc(clubName(s.club)||'Clube a definir')}</div><div class="meta">${esc(s.dates||'Datas a definir')}</div>
-   <div class="row" style="margin-top:6px"><span class="badge ${stageStatus(s)}">${esc(stageStatusTxt(s))}</span>${s.par?'<span class="badge b-par">PAR Optimist</span>':''}</div><span class="go">${S.races.some(r=>r.stage===s.id)?'Ver classificações →':'Ver etapa →'}</span></a>`).join('')}</div>
+   <div class="row" style="margin-top:6px"><span class="badge ${stageStatus(s)}">${esc(stageStatusTxt(s))}</span>${s.prova?'<span class="badge b-par">Fora do ranking</span>':s.par?'<span class="badge b-par">PAR Optimist</span>':''}</div><span class="go">${S.races.some(r=>r.stage===s.id)?'Ver classificações →':'Ver etapa →'}</span></a>`).join('')}</div>
    <div class="grid2" style="margin-top:26px"><div><h2>Últimas atualizações</h2>${last.length?`<ul class="log">${last.map(l=>`<li><b>${esc(l.at)}</b> · ${esc(l.txt)}</li>`).join('')}</ul>`:'<p class="mute">Ainda não há resultados publicados nesta época.</p>'}</div>
-   <div><h2>Classes</h2><p>${S.classes.map(c=>`<a href="#ranking" data-gocls="${c.id}">${esc(c.name)}</a>`).join(' · ')}</p><p class="note">Pontuação pelo Apêndice A das Regras de Regata à Vela. Etapa: ${descTxt(S.rules.etapa)}. Ranking: ${descTxt(S.rules.ranking)}.</p></div></div></div></section>`;
+   <div><h2>Classes</h2><p>${clsCampeonato().map(c=>`<a href="#ranking" data-gocls="${c.id}">${esc(c.name)}</a>`).join(' · ')}</p><p class="note">Pontuação pelo Apêndice A das Regras de Regata à Vela. Etapa: ${descTxt(S.rules.etapa)}. Ranking: ${descTxt(S.rules.ranking)}.</p></div></div></div></section>`;
 }
 function regBand(){ const w=S.wix||{}, a=okUrl(w.indUrl), b=okUrl(w.teamUrl); if(!a&&!b) return '';
   return `<section class="band regband"><div class="wrap"><div><h2>Inscrições ${esc(S.season)}</h2><p>A inscrição faz-se uma vez e vale para a época toda. Atletas novos podem inscrever-se a qualquer momento.</p></div>
    <div class="row">${a?`<a class="btnlink pri" href="${esc(w.indUrl)}" target="_blank" rel="noopener">Inscrição individual ↗</a>`:''}${b?`<a class="btnlink" href="${esc(w.teamUrl)}" target="_blank" rel="noopener">Inscrição de equipa (clubes) ↗</a>`:''}</div></div></section>`; }
 function descTxt(list){ const f=list.findIndex(x=>x>0); if(f<0) return 'sem descartes'; const max=Math.max(...list);
   if(max===1) return `1 descarte a partir de ${f+1} regatas`; return `1 descarte a partir de ${f+1} regatas, até ${max}`; }
-function clsTabs(cur, attr='data-cls', list=S.classes){ return `<div class="tabs" role="group" aria-label="Classe">${list.map(c=>`<button class="tab" ${attr}="${c.id}" aria-pressed="${c.id===cur}">${esc(c.name)}</button>`).join('')}</div>`; }
+function clsTabs(cur, attr='data-cls', list=clsCampeonato()){ return `<div class="tabs" role="group" aria-label="Classe">${list.map(c=>`<button class="tab" ${attr}="${c.id}" aria-pressed="${c.id===cur}">${esc(c.name)}</button>`).join('')}</div>`; }
 function catChips(clsId){ const c=cls(clsId); if(!c?.cats?.length) return ''; return `<div class="tabs" role="group" aria-label="Categoria"><button class="chip" data-cat="" aria-pressed="${!V.cat}">Geral</button>${c.cats.map(k=>`<button class="chip" data-cat="${k}" aria-pressed="${V.cat===k}">${k}</button>`).join('')}</div>`; }
 /* Categorias por idade: contam os anos que o atleta faz no ano em que a etapa se realiza.
    No ranking conta o ano da etapa mais recente. Sem ano de nascimento, usa as categorias marcadas à mão. */
@@ -887,9 +898,9 @@ const podeBlw=o=>!!CAP.code&&(isAdmin()||(!!o.stage&&V.role==='club'&&stage(o.st
 function blwBtn(o){ if(!podeBlw(o)) return ''; return `<button class="sm ghost" data-act="blw" data-bcls="${esc(o.cls)}" data-bstage="${esc(o.stage||'')}" data-bpar="${o.par?1:''}" type="button" title="Ficheiro para abrir no Sailwave">Sailwave (.blw)</button>`; }
 async function blwTexto(clsId,stId,par){
   const T=stId?etapaTable(clsId,stId):rankingTable(clsId,par); if(!T) return null;
-  const c=cls(clsId), st=stId?stage(stId):null, si=st?S.stages.indexOf(st)+1:0, yr=tableYear(T), prov=T.races.some(r=>r.status!=='confirmada');
+  const c=cls(clsId), st=stId?stage(stId):null, si=st?nEtapa(st):0, yr=tableYear(T), prov=T.races.some(r=>r.status!=='confirmada');
   const ent=id=>entryById(clsId,id), lbl=r=>stId?'R'+r.n:raceLabel(r);
-  const ev=stId?`CAMPEONATO DO ALGARVE ${S.season} · ETAPA ${si} · ${st.name.toUpperCase()}`:`${par?'RANKING PAR':'RANKING'} CAMPEONATO DO ALGARVE ${S.season}`;
+  const ev=stId?(pontua(st)?`CAMPEONATO DO ALGARVE ${S.season} · ETAPA ${si} · ${st.name.toUpperCase()}`:`${st.name.toUpperCase()} · ${S.season}`):`${par?'RANKING PAR':'RANKING'} CAMPEONATO DO ALGARVE ${S.season}`;
   const tit=(prov?'CLASSIFICAÇÕES PROVISÓRIAS':'CLASSIFICAÇÕES')+(stId?'':` APÓS ${new Set(T.races.map(r=>r.stage)).size} ETAPAS`);
   // lugares de chegada (como o motor: por ordem, empates com a mesma posição; SCP/ZFP contam o lugar)
   const ids=new Set(T.rows.map(r=>r.id)), chegada=T.races.map(r=>{ const m={}; let place=0; const fin=(r.results||[]).filter(x=>ids.has(x.e)&&(!x.code||x.code==='SCP'||x.code==='ZFP'));
@@ -915,7 +926,7 @@ async function blwTexto(clsId,stId,par){
     if(m&&m[1] in subs) head.push(swl(m[1],subs[m[1]],m[3],m[4])); else head.push(l);
     if(m&&m[1]==='scrcode'&&/^DPI1\|/.test(m[2])) [...pens].sort().forEach(cd=>{ const n=cd.replace(/^\D+/,''), z=/^ZFP/.test(cd);
       head.push(swl('scrcode',m[2].replace(/^DPI1\|[^|]*\|[^|]*\|/,`${cd}|Fixed penalty|${n}|`).replace(/\|[^|]*$/,`|${z?'20% penalty under rule 30.2':'Scoring penalty under rule 44.3'} (+${n} lugares)`),m[3],m[4])); }); });
-  const nome=(stId?`Etapa ${si} ${st.name} ${c.name}`:`${par?'Ranking PAR':'Ranking'} ${S.season} ${c.name}`).replace(/[\\/:*?"<>|]+/g,'-')+'.blw';
+  const nome=(stId?`${nomeEtapa(st)} ${c.name}`.replace(' · ',' '):`${par?'Ranking PAR':'Ranking'} ${S.season} ${c.name}`).replace(/[\\/:*?"<>|]+/g,'-')+'.blw';
   return {nome, txt:[...head,...comps,...races,...res].join('\r\n')+'\r\n'}; }
 /* Histórico → Sailwave: os pontos de cada regata ficam fixos (como foram publicados); códigos passam a «pontos à mão». */
 async function blwHistTexto(hi,cid){
@@ -1029,7 +1040,8 @@ function pdfJobs(){
     for(const c of S.classes) for(const k of ['',...(c.cats||[])]){ V.cls=c.id; V.cat=k;
       // PDFs só de etapas confirmadas (todas as regatas «Confirmada»); com regatas provisórias não se gera nada
       for(const st of S.stages) if(S.races.some(r=>r.stage===st.id&&r.cls===c.id)&&etapaConfirmada(st.id)){ V.stage=st.id; grab(viewEtapas); }
-      if(S.races.some(r=>r.cls===c.id)&&S.races.filter(r=>r.cls===c.id).every(r=>r.status==='confirmada')){ V.rk='ca'; grab(viewRanking); if(hasPar(c.id)&&S.races.some(r=>r.cls===c.id&&parStages().includes(r.stage))){ V.rk='par'; grab(viewRanking); } V.rk='ca'; } }
+      const rk=S.races.filter(r=>r.cls===c.id&&pontua(stage(r.stage)));
+      if(rk.length&&rk.every(r=>r.status==='confirmada')){ V.rk='ca'; grab(viewRanking); if(hasPar(c.id)&&S.races.some(r=>r.cls===c.id&&parStages().includes(r.stage))){ V.rk='par'; grab(viewRanking); } V.rk='ca'; } }
     V.cat='';
     (S.history||[]).forEach((H,hi)=>{ V.hseason=hi; [...H.classes,...(H.orc||[])].forEach(x=>{ V.hcls=x.id; grab(viewHistorico); }); });
   } finally { CAP.downloads=keep.dl; Object.assign(V,{route:keep.route,rk:keep.rk,stage:keep.stage,cls:keep.cls,cat:keep.cat,hseason:keep.hseason,hcls:keep.hcls,pdf:keep.pdf}); }
@@ -1037,7 +1049,7 @@ function pdfJobs(){
   return jobs;
 }
 function pdfPath(M){ const season=S.season.replace('/','-'), [t,a,b]=M.key.split(':');
-  if(t==='et'){ const st=stage(a), si=S.stages.indexOf(st)+1; return `${season}/Etapa ${si} - ${st.name}/${pdfName(M.file)}`; }
+  if(t==='et'){ const st=stage(a); return `${season}/${pontua(st)?'Etapa '+nEtapa(st):'Prova'} - ${st.name}/${pdfName(M.file)}`; }
   if(t==='rk') return `${season}/Ranking/${pdfName(M.file)}`;
   if(t==='rkpar') return `${season}/Ranking PAR/${pdfName(M.file)}`;
   return `${a.replace('/','-')}/${pdfName(M.file)}`; }
@@ -1066,16 +1078,16 @@ async function publicarPdfsDrive(){
 async function exportZip(btn){
   const st=stage($('#pdfStage').value), withRk=$('#pdfRank').checked; if(!st||!CAP.downloads) return;
   const label=btn.textContent, done=btnDone(btn,label); btn.disabled=true; btn.textContent='A gerar PDFs…';
-  const keep={cls:V.cls,cat:V.cat}, files=[]; const si=S.stages.indexOf(st)+1;
+  const keep={cls:V.cls,cat:V.cat}, files=[];
   try{
     const jsPDF=await pdfLib();
     for(const c of S.classes){
       const cats=['',...(c.cats||[])]; V.cls=c.id;
       const T=etapaTable(c.id,st.id);
       if(T) for(const k of cats){ V.cat=k; const tb=htmlTable(resultTable(c.id,T,r=>'R'+r.n)); if(!tb) continue;
-        const M={title:`Etapa ${si} · ${st.name} · ${c.name}${k?' · '+k:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.discards} descarte(s)`,file:`Etapa ${si} ${st.name} ${c.name} ${k}`};
+        const M={title:`${nomeEtapa(st)} · ${c.name}${k?' · '+k:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.discards} descarte(s)`,file:`${pontua(st)?'Etapa '+nEtapa(st)+' ':''}${st.name} ${c.name} ${k}`};
         files.push({name:pdfName(M.file),data:new Uint8Array(buildPdf(jsPDF,M,tableData(tb)).output('arraybuffer'))}); }
-      const R=withRk&&rankingTable(c.id);
+      const R=withRk&&pontua(st)&&rankingTable(c.id);
       if(R) for(const k of cats){ V.cat=k; const tb=htmlTable(resultTable(c.id,R,raceLabel)); if(!tb) continue;
         const prov=R.races.some(r=>r.status!=='confirmada');
         const M={title:`Ranking ${S.season} · ${c.name}${k?' · '+k:''}`,sub:`${R.races.length} regatas · ${R.discards} descarte(s)${prov?' · * regata provisória, sujeita a protestos':''}`,file:`Ranking ${S.season} ${c.name} ${k}`};
@@ -1088,10 +1100,10 @@ async function exportZip(btn){
   catch(e){ done(e?.code==='declined'?label:'Não foi possível descarregar'); }
 }
 function viewRanking(){
-  if(!hasPar(V.cls)) V.rk='ca';
+  usaCls(clsCampeonato()); if(!hasPar(V.cls)) V.rk='ca';
   const par=V.rk==='par', T=rankingTable(V.cls,par); const c=cls(V.cls); V.pdf=null;
   const prov=T&&T.races.some(r=>r.status!=='confirmada');
-  const pn=S.stages.filter(st=>st.par).map(st=>st.name), lbl=par?'Ranking PAR':'Ranking';
+  const pn=etapas().filter(st=>st.par).map(st=>st.name), lbl=par?'Ranking PAR':'Ranking';
   const rkTabs=hasPar(V.cls)?`<div class="tabs" role="group" aria-label="Tipo de ranking"><button class="chip" data-rk="ca" aria-pressed="${!par}">Campeonato do Algarve</button><button class="chip" data-rk="par" aria-pressed="${par}">Ranking PAR (Provas de Apuramento Regional)</button></div>`:'';
   const parNote=par?`<p class="note">Conta só as etapas que são PAR Optimist: ${pn.length?esc(pn.join(', ')):'ainda nenhuma definida'}.</p>`:'';
   return `<section class="band"><div class="wrap"><h1>${lbl} ${esc(S.season)}</h1>${clsTabs(V.cls)}${rkTabs}${parNote}${catChips(V.cls)}
@@ -1099,16 +1111,19 @@ function viewRanking(){
 }
 /* ---------- Inscritos por etapa: todos os inscritos da época (e os novos), menos os retirados pelos treinadores ---------- */
 const stageStarted = st => S.races.some(r=>r.stage===st.id);
-function nextStage(){ const i=S.stages.findIndex(st=>!stageStarted(st)); if(i<0) return null;
-  const prev=S.stages.slice(0,i).filter(stageStarted); const last=prev[prev.length-1];
-  if(last&&!S.races.filter(r=>r.stage===last.id).every(r=>r.status==='confirmada')) return null; return S.stages[i]; }
+function nextStage(){ const L=etapas(), i=L.findIndex(st=>!stageStarted(st)); if(i<0) return null;
+  const prev=L.slice(0,i).filter(stageStarted); const last=prev[prev.length-1];
+  if(last&&!S.races.filter(r=>r.stage===last.id).every(r=>r.status==='confirmada')) return null; return L[i]; }
+/* Inscrições abertas: a etapa seguinte do campeonato e as provas fora do ranking ainda por começar. */
+const abertas = () => [nextStage(), ...S.stages.filter(st=>st.prova&&!stageStarted(st))].filter(Boolean);
+const slStage = () => { const L=abertas(); return L.find(x=>x.id===V.slStage)||L[0]||null; };
 const isOut = (stId,eid) => !!((S.out||{})[stId]||{})[eid];
 const stageList = (stId,clsId) => S.entries[clsId].filter(e=>!isOut(stId,e.id));
 const sailAt = (e,stId) => (stId&&e.sailHist&&e.sailHist[stId])||e.sail;
 const sailNum = x => { const m=String(x||'').match(/\d+/); return m?+m[0]:Infinity; };
 const bySailClub = (a,b) => String(a.club).localeCompare(String(b.club))||(sailNum(a.sail)-sailNum(b.sail))||String(a.sail).localeCompare(String(b.sail))||String(a.name).localeCompare(String(b.name));
 function listaInscritos(st,clsId){
-  const nx=nextStage(); if(!nx||nx.id!==st.id){ const i=S.stages.indexOf(st), p=S.stages[i-1];
+  const nx=nextStage(); if(!st.prova&&(!nx||nx.id!==st.id)){ const L0=etapas(), i=L0.indexOf(st), p=L0[i-1];
     return `<div class="empty">${p&&!stageStarted(p)?'A lista de inscritos desta etapa abre quando terminar a etapa anterior.':'A lista de inscritos abre quando a etapa anterior estiver confirmada.'}</div>`; }
   const yr=stageYear(st); let L=stageList(st.id,clsId).slice().sort(bySailClub);
   if(V.cat) L=L.filter(e=>entCats(clsId,e,yr).includes(V.cat));
@@ -1121,15 +1136,16 @@ const canOutEntry = (st,e) => isAdmin() || (V.role==='club' && (st.club===V.club
 /* Treinador: um clube e as classes que treina (escolhidos pela ARVS em Utilizadores). Inscreve/retira os seus atletas nas etapas,
    vê os dados deles e os pedidos que os envolvem. Não tem os poderes do clube (chegadas, presenças, gestão da etapa). */
 const isCoach = () => V.role==='coach';
-const coachCls = () => S.classes.filter(c=>(CAP.tcls||[]).includes(c.id));
+const coachCls = () => clsCampeonato().filter(c=>(CAP.tcls||[]).includes(c.id));
 function secInscEtapa(){
-  const nx=nextStage(); const st=nx||null;
+  const st=slStage(), ab=abertas();
   if(!st) return '<div class="empty">Não há nenhuma etapa com inscrições abertas. A etapa seguinte abre quando a anterior estiver confirmada.</div>';
-  const cs=isCoach()?coachCls():null; if(cs){ if(!cs.length) return '<div class="empty">Ainda não tem classes atribuídas. Fale com a ARVS.</div>'; if(!cs.some(x=>x.id===V.cls)) V.cls=cs[0].id; }
+  const cs=isCoach()?coachCls().filter(c=>classesDe(st).includes(c)):null; if(cs&&!cs.length) return slTabs(ab,st)+'<div class="empty">Não tem classes atribuídas nesta etapa. Fale com a ARVS.</div>';
+  const CL=usaCls(cs||classesDe(st)); if(!CL.length) return slTabs(ab,st)+'<div class="empty">Esta prova ainda não tem classes.</div>';
   const c=cls(V.cls), ents=S.entries[V.cls].slice().sort(bySailClub), yr=stageYear(st);
   const mine=e=>isAdmin()||e.club===V.club||(!cs&&st.club===V.club);
   const rows=ents.filter(mine), n=stageList(st.id,V.cls).length;
-  return `${cs?clsTabs(V.cls,'data-cls',cs):clsTabs(V.cls)}<div class="card"><h2>Inscritos na etapa · ${esc(st.name)}</h2>
+  return `${slTabs(ab,st)}${clsTabs(V.cls,'data-cls',CL)}<div class="card"><h2>Inscritos na etapa · ${esc(st.name)}</h2>
    <p class="note">Estão inscritos todos os atletas da época nesta classe (${n} de ${ents.length}). Retire quem não vai a esta etapa e corrija o número de vela, se mudou de barco. A correção da vela vale desta etapa em diante. ${cs?(stageStarted(st)?'A etapa já começou: já não pode alterar.':'Só altera os atletas do seu clube nas classes que treina, até começar a primeira regata.')+' Se um atleta mudou de barco, corrija aqui a vela: vale desta etapa em diante (as etapas já feitas ficam com a vela antiga). Para acrescentar um atleta novo, fale com o clube.':`Para acrescentar um atleta novo use o separador Inscritos. ${isAdmin()||st.club===V.club?'Pode alterar todos os clubes.':'Só altera os atletas do seu clube.'}`}</p>
    <div class="scroll"><table><thead><tr><th>Participa</th><th>Vela</th><th class="stick">Atleta</th><th>Clube</th><th>Cat.</th></tr></thead><tbody>
    ${rows.map(e=>{ const ed=canOutEntry(st,e), eds=ed&&canEntry(e); return `<tr${isOut(st.id,e.id)?' class="mute"':''}><td><input type="checkbox" data-sl="${e.id}" data-f="in" ${isOut(st.id,e.id)?'':'checked'} ${ed?'':'disabled'} aria-label="participa"></td>
@@ -1137,24 +1153,26 @@ function secInscEtapa(){
    </tbody></table></div>
    <div class="row" style="margin-top:12px"><button class="pri" data-act="saveslist">Gravar inscritos na etapa</button></div></div>`;
 }
-function readStageList(){ const st=nextStage(); if(!st) return; S.out=S.out||{}; const o=S.out[st.id]=S.out[st.id]||{};
+function slTabs(L,st){ return L.length>1?`<div class="tabs" role="group" aria-label="Etapa ou prova">${L.map(x=>`<button class="chip" data-slst="${x.id}" aria-pressed="${x.id===st.id}">${esc(x.name)}</button>`).join('')}</div>`:''; }
+function readStageList(){ const st=slStage(); if(!st) return; S.out=S.out||{}; const o=S.out[st.id]=S.out[st.id]||{};
   document.querySelectorAll('[data-sl]').forEach(i=>{ if(i.disabled) return; const e=S.entries[V.cls].find(x=>x.id===i.dataset.sl); if(!e) return;
     if(i.dataset.f==='in'){ if(i.checked) delete o[e.id]; else o[e.id]=true; }
     else if(i.dataset.f==='sail') mudaVela(e,i.value.trim()); });
   if(!Object.keys(o).length) delete S.out[st.id]; }
 function viewEtapas(){
-  const st=stage(V.stage); const T=etapaTable(V.cls,V.stage); V.pdf=null; const c=cls(V.cls), si=S.stages.indexOf(st)+1;
+  if(!stage(V.stage)) V.stage=S.stages[0].id;
+  const st=stage(V.stage), CL=usaCls(classesDe(st)); const T=etapaTable(V.cls,V.stage); V.pdf=null; const c=cls(V.cls);
   const lg=st.club&&(S.logos||{})[st.club];
   const logoBox=lg?`<figure class="stagelogo"><img src="${lg}" alt="Logótipo ${esc(clubName(st.club))}" width="112" height="112"><figcaption>${esc(clubName(st.club))}</figcaption></figure>`:'';
   return `<section class="band"><div class="wrap"><div class="stagehead"><div class="sh-main"><h1>Etapas</h1>
-   <div class="tabs" role="group" aria-label="Etapa">${S.stages.map((s,i)=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${i+1}. ${esc(s.name)}</button>`).join('')}</div>
-   <p class="note">${esc(clubName(st.club))} · ${esc(st.dates||'datas a definir')} ${st.par?'· conta como PAR (Optimist Infantil e Juvenil)':''} · <span class="badge ${stageStatus(st)}">${esc(stageStatusTxt(st))}</span></p></div>${logoBox}</div>
+   <div class="tabs" role="group" aria-label="Etapa">${S.stages.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${pontua(s)?nEtapa(s)+'. ':''}${esc(s.name)}</button>`).join('')}</div>
+   <p class="note">${esc(clubName(st.club))} · ${esc(st.dates||'datas a definir')} ${st.prova?'· não pontua para o ranking':st.par?'· conta como PAR (Optimist Infantil e Juvenil)':''} · <span class="badge ${stageStatus(st)}">${esc(stageStatusTxt(st))}</span></p></div>${logoBox}</div>
    ${cardSinais(st)}${podeSinal(st)?`<p style="margin:-6px 0 10px"><button class="sm ghost" data-act="sinir">Gerir sinais (içar, arriar, cancelar) →</button></p>`:''}
    ${(()=>{ if(V.etabStage!==st.id){ V.etabStage=st.id; V.etab=V.etabPedido||etabInicial(st); V.etabPedido=null; } const nv=novosQuadro(st);
      return `<div class="tabs etabs" role="tablist" aria-label="Secções da etapa">${[['class','Classificações'],['quadro','Quadro Oficial de Avisos'+(nv&&V.etab!=='quadro'?` · ${nv} novo${nv>1?'s':''}`:'')],['pedidos','Pedidos']].map(([k,n])=>`<button class="tab" role="tab" data-etab="${k}" aria-pressed="${V.etab===k}">${n}</button>`).join('')}</div>`; })()}
    ${V.etab==='quadro'?`${(()=>{ setTimeout(()=>lidoMarca(st.id),0); return ''; })()}<div class="card noticecard"><h2>Quadro Oficial de Avisos · ${esc(st.name)}</h2>${cardDocsEtapa(st)}<h3 style="margin-top:4px">Avisos</h3>${noticeList(sortedNotices(n=>n.stage===st.id||!n.stage),false)}</div>${cardJuriPublico(st,'quadro')}`
     :V.etab==='pedidos'?cardPedidosEtapa(st)
-    :`${clsTabs(V.cls)}${catChips(V.cls)}${T&&podeWa(st.id)?`<p>${waLink(st.id,['Classificações ('+stageStatusTxt(st).toLowerCase()+') disponíveis.'],'resultados','Enviar classificações para o WhatsApp')}</p>`:''}${T?`<div class="notebar"><p class="note">${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).</p>${pdfBtn({logo:lg||'',title:`Etapa ${si} · ${st.name} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)`,file:`Etapa ${si} ${st.name} ${c.name} ${V.cat}`,key:`et:${st.id}:${c.id}:${V.cat}`})}${blwBtn({cls:V.cls,stage:st.id})}</div>${resultTable(V.cls,T,r=>'R'+r.n)}`:!stageStarted(st)?listaInscritos(st,V.cls):`<div class="empty">${esc(st.note||'Sem resultados desta classe nesta etapa.')}</div>`}`}</div></section>`;
+    :`${clsTabs(V.cls,'data-cls',CL)}${catChips(V.cls)}${T&&podeWa(st.id)?`<p>${waLink(st.id,['Classificações ('+stageStatusTxt(st).toLowerCase()+') disponíveis.'],'resultados','Enviar classificações para o WhatsApp')}</p>`:''}${T?`<div class="notebar"><p class="note">${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).</p>${pdfBtn({logo:lg||'',title:`${nomeEtapa(st)} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)`,file:`${pontua(st)?'Etapa '+nEtapa(st)+' ':''}${st.name} ${c.name} ${V.cat}`,key:`et:${st.id}:${c.id}:${V.cat}`})}${blwBtn({cls:V.cls,stage:st.id})}</div>${resultTable(V.cls,T,r=>'R'+r.n)}`:!stageStarted(st)?listaInscritos(st,V.cls):`<div class="empty">${esc(st.note||'Sem resultados desta classe nesta etapa.')}</div>`}`}</div></section>`;
 }
 /* Separadores da etapa: abre no «Quadro Oficial de Avisos» quando há novidades de hoje (dia de prova), senão nas classificações. */
 function novosQuadro(st){ const lim=lidoRef(st.id), rec=x=>{ const t=new Date(x||0).getTime(); return t>lim; };
@@ -1241,13 +1259,13 @@ function secAtletasTr(){
   const cs=coachCls(); if(!cs.length) return '<div class="empty">Ainda não tem classes atribuídas. Fale com a ARVS.</div>';
   if(!cs.some(c=>c.id===V.cls)) V.cls=cs[0].id;
   const ents=(S.entries[V.cls]||[]).filter(e=>e.club===V.club).sort(bySailClub), ry=refYear(), comRes={};
-  S.stages.forEach(st=>{ comRes[st.id]=entriesWithResult(racesOf(V.cls,st.id)); });
+  const SC=stagesDaCls(cls(V.cls)); SC.forEach(st=>{ comRes[st.id]=entriesWithResult(racesOf(V.cls,st.id)); });
   const est=(st,e)=>{ if((S.present[st.id]||{})[e.id]||comRes[st.id].has(e.id)) return '<b title="Esteve presente">P</b>';
     if(isOut(st.id,e.id)) return '<span class="mute" title="Retirado desta etapa">R</span>';
     return stageStarted(st)?'<span class="mute" title="Não esteve">–</span>':'<span title="Inscrito">I</span>'; };
   const velas=e=>{ const h=e.sailHist||{}, L=S.stages.filter(st=>h[st.id]&&h[st.id]!==e.sail); return L.length?`<div class="mute" style="font-size:.85em">${L.map(st=>esc(nomeCurto(st.name))+': '+esc(h[st.id])).join(' · ')}</div>`:''; };
   return `${clsTabs(V.cls,'data-cls',cs)}<p class="note">${ents.length} atleta(s) do ${esc(clubName(V.club))} nesta classe. Se um atleta mudou de barco, corrija aqui o número de vela: a nova vela vale da próxima etapa em diante (as etapas já feitas ficam com a vela antiga, que aparece por baixo). Para corrigir outros dados ou acrescentar/retirar atletas, fale com o clube. Em cada etapa: <b>P</b> presente · <b>I</b> inscrito · <b>R</b> retirado · <b>–</b> não esteve.</p>
-   ${ents.length?`<div class="scroll"><table><thead><tr><th>Vela</th><th class="stick">Atleta</th><th title="Licença desportiva">L.D.</th><th>Nascimento</th><th>Cat.</th>${S.stages.map(st=>`<th title="${esc(st.name)}" style="text-align:center">${esc(nomeCurto(st.name))}</th>`).join('')}</tr></thead><tbody>${ents.map(e=>`<tr><td><input class="sail" data-ent="${e.id}" data-f="sail" value="${esc(e.sail)}">${velas(e)}</td><td class="stick">${esc(e.name)}</td><td>${esc(e.ld||'')}</td><td>${nascCell(e,false)}</td><td>${esc(entCats(V.cls,e,ry).join(' · '))}</td>${S.stages.map(st=>`<td style="text-align:center">${est(st,e)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+   ${ents.length?`<div class="scroll"><table><thead><tr><th>Vela</th><th class="stick">Atleta</th><th title="Licença desportiva">L.D.</th><th>Nascimento</th><th>Cat.</th>${SC.map(st=>`<th title="${esc(st.name)}" style="text-align:center">${esc(nomeCurto(st.name))}</th>`).join('')}</tr></thead><tbody>${ents.map(e=>`<tr><td><input class="sail" data-ent="${e.id}" data-f="sail" value="${esc(e.sail)}">${velas(e)}</td><td class="stick">${esc(e.name)}</td><td>${esc(e.ld||'')}</td><td>${nascCell(e,false)}</td><td>${esc(entCats(V.cls,e,ry).join(' · '))}</td>${SC.map(st=>`<td style="text-align:center">${est(st,e)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
    <div class="row" style="margin-top:12px"><button class="pri" data-act="savetr">Gravar números de vela</button></div>`:'<div class="empty">Sem atletas do seu clube nesta classe.</div>'}`;
 }
 /* Mudança de vela: as etapas já começadas ficam com a vela antiga (sailHist), a nova vale daí em diante. */
@@ -1308,8 +1326,8 @@ function viewAtleta(){
 function secAtlDados(M){ const ry=refYear();
   const lugar=(T,e)=>{ const r=T&&T.rows.find(x=>x.id===e.id); return r?`<b>${r.rank}.º</b> <span class="mute">de ${T.rows.length} · ${esc(String(Math.round(r.nett*10)/10))} pts</span>`:''; };
   const velas=e=>{ const h=e.sailHist||{}, L=S.stages.filter(st=>h[st.id]&&h[st.id]!==e.sail); return L.length?`<div class="mute" style="font-size:.85em">antes: ${L.map(st=>esc(nomeCurto(st.name))+' '+esc(h[st.id])).join(' · ')}</div>`:''; };
-  return M.map(({c,e})=>{ const RK=rankingTable(c.id), PAR=hasPar(c.id)&&S.stages.some(st=>st.par)?rankingTable(c.id,true):null;
-    return `<div class="card"><h2>${esc(c.name)}</h2>
+  return M.map(({c,e})=>{ const RK=rankingTable(c.id), PAR=hasPar(c.id)&&etapas().some(st=>st.par)?rankingTable(c.id,true):null;
+    return `<div class="card"><h2>${esc(clsNome(c))}</h2>
      <div class="grid2">
       <label class="fld"><span>Vela</span><input class="sail" data-atl="${c.id}|${e.id}" data-f="sail" value="${esc(e.sail)}" maxlength="20">${velas(e)}</label>
       <label class="fld"><span>Nome</span><input data-atl="${c.id}|${e.id}" data-f="name" value="${esc(e.name)}" maxlength="60"></label>
@@ -1319,18 +1337,18 @@ function secAtlDados(M){ const ry=refYear();
       <div class="fld"><span>Categorias</span><div>${esc(entCats(c.id,e,ry).join(' · ')||'—')}</div></div>
      </div>
      <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Etapa</th><th>Situação</th><th>Vela</th><th>Classificação na etapa</th></tr></thead><tbody>
-     ${S.stages.map(st=>`<tr><td>${esc(st.name)}</td><td style="text-align:center">${atlEst(st,c,e)}</td><td>${esc(sailAt(e,st.id))}</td><td>${lugar(etapaTable(c.id,st.id),e)||'<span class="mute">—</span>'}</td></tr>`).join('')}
+     ${stagesDaCls(c).map(st=>`<tr><td>${esc(st.name)}</td><td style="text-align:center">${atlEst(st,c,e)}</td><td>${esc(sailAt(e,st.id))}</td><td>${lugar(etapaTable(c.id,st.id),e)||'<span class="mute">—</span>'}</td></tr>`).join('')}
      </tbody></table></div>
-     <p class="note" style="margin-top:8px"><b>Ranking ${esc(c.name)}:</b> ${lugar(RK,e)||'<span class="mute">sem resultados</span>'}${PAR?` · <b>PAR:</b> ${lugar(PAR,e)||'<span class="mute">sem resultados</span>'}`:''}</p></div>`; }).join('')
+     ${c.prova?'':`<p class="note" style="margin-top:8px"><b>Ranking ${esc(c.name)}:</b> ${lugar(RK,e)||'<span class="mute">sem resultados</span>'}${PAR?` · <b>PAR:</b> ${lugar(PAR,e)||'<span class="mute">sem resultados</span>'}`:''}</p>`}</div>`; }).join('')
    +`<p class="note">Situação em cada etapa: <b>P</b> presente · <b>I</b> inscrito · <b>R</b> retirado · <b>–</b> não esteve. Se mudou de barco, corrija a vela: a nova vale da próxima etapa em diante (as etapas já feitas ficam com a vela antiga). No nome pode corrigir a grafia (acentos, nomes do meio, apelidos), mas o primeiro nome fica. A licença desportiva e a data de nascimento não se alteram aqui: se estiverem erradas, fale com o seu clube.</p>
    <div class="row" style="margin-top:12px"><button class="pri" data-act="atlsave">Gravar</button></div>`; }
 /* Inscrição: só a etapa seguinte (a que tem inscrições abertas) e só até começar a 1.ª regata */
-function secAtlEtapas(M){ const nx=nextStage();
+function secAtlEtapas(M){ const nx=nextStage(), ab=abertas();
   return `<div class="card"><h2>Inscrição nas etapas</h2><p class="note">A inscrição vale para a época toda: está inscrito em todas as etapas, a não ser que se retire. ${nx?`As inscrições da etapa <b>${esc(nx.name)}</b> estão abertas até começar a primeira regata: desmarque se não vai.`:'Não há nenhuma etapa com inscrições abertas (a etapa seguinte abre quando a anterior estiver confirmada).'}</p>
-   <div class="scroll"><table><thead><tr><th>Etapa</th>${M.map(({c})=>`<th style="text-align:center">${esc(c.name)}</th>`).join('')}</tr></thead><tbody>
-   ${S.stages.map(st=>`<tr><td>${esc(st.name)}</td>${M.map(({c,e})=>`<td style="text-align:center">${nx&&nx.id===st.id&&!stageStarted(st)?`<label><input type="checkbox" data-atlin="${st.id}|${e.id}" ${isOut(st.id,e.id)?'':'checked'}> participo</label>`:atlEst(st,c,e)}</td>`).join('')}</tr>`).join('')}
+   <div class="scroll"><table><thead><tr><th>Etapa</th>${M.map(({c})=>`<th style="text-align:center">${esc(clsNome(c))}</th>`).join('')}</tr></thead><tbody>
+   ${S.stages.filter(st=>M.some(({c})=>classesDe(st).includes(c))).map(st=>`<tr><td>${esc(st.name)}</td>${M.map(({c,e})=>`<td style="text-align:center">${!classesDe(st).includes(c)?'<span class="mute">—</span>':ab.includes(st)&&!stageStarted(st)?`<label><input type="checkbox" data-atlin="${st.id}|${e.id}" ${isOut(st.id,e.id)?'':'checked'}> participo</label>`:atlEst(st,c,e)}</td>`).join('')}</tr>`).join('')}
    </tbody></table></div>
-   ${nx&&!stageStarted(nx)?'<div class="row" style="margin-top:12px"><button class="pri" data-act="atlslist">Gravar inscrição</button></div>':''}</div>`; }
+   ${ab.some(x=>!stageStarted(x))?'<div class="row" style="margin-top:12px"><button class="pri" data-act="atlslist">Gravar inscrição</button></div>':''}</div>`; }
 function secAtlPedidos(){ const L=S.stages.filter(st=>stageStarted(st)).slice(-1).concat(nextStage()?[nextStage()]:[]).filter((x,i,a)=>x&&a.indexOf(x)===i);
   return `<p class="note" style="margin-bottom:10px">Aqui aparecem os pedidos (protestos, reparações, revisões, perguntas, declarações, substituições de equipamento) entregues por si ou que o envolvem, com o estado, as audiências e as decisões. Para entregar um pedido use o formulário da página da etapa: com a sessão iniciada já vem com os seus dados e não pede a data de nascimento.</p>
    ${L.length?`<div class="row" style="margin-bottom:12px">${L.map(st=>`<a class="btnlink" href="#pedidos-${esc(st.id)}">Entregar pedido · ${esc(st.name)}</a>`).join('')}</div>`:''}${isAthlete()?secJuriGest(()=>true):secMeusPedidos(minhasEnts())}`; }
@@ -1384,13 +1402,14 @@ async function atlGravarDados(){ const mud=[];
       e.name=v; mud.push('nome'); } }
   if(!mud.length){ V.msg=['ok','Não há alterações para gravar.']; render(); return; }
   const nm=(minhasEnts()[0]||{}).e; await save(`${nm?nm.name:CAP.me}: ${[...new Set(mud)].join(' e ')} corrigido${mud.length>1?'s':''} pelo atleta`); }
-async function atlGravarInscricao(){ const nx=nextStage(); if(!nx||stageStarted(nx)) return; S.out=S.out||{}; const o=S.out[nx.id]=S.out[nx.id]||{}; let n=0;
-  document.querySelectorAll('[data-atlin]').forEach(i=>{ const [sid,eid]=i.dataset.atlin.split('|'); if(sid!==nx.id) return;
-    if(!minhasEnts().some(x=>x.e.id===eid)) return;
-    if(i.checked&&o[eid]){ delete o[eid]; n++; } else if(!i.checked&&!o[eid]){ o[eid]=true; n++; } });
-  if(!Object.keys(o).length) delete S.out[nx.id];
+async function atlGravarInscricao(){ const L=abertas().filter(st=>!stageStarted(st)); if(!L.length) return; S.out=S.out||{}; let n=0; const nomes=[];
+  L.forEach(st=>{ const o=S.out[st.id]=S.out[st.id]||{}, n0=n;
+    document.querySelectorAll('[data-atlin]').forEach(i=>{ const [sid,eid]=i.dataset.atlin.split('|'); if(sid!==st.id) return;
+      if(!minhasEnts().some(x=>x.e.id===eid)) return;
+      if(i.checked&&o[eid]){ delete o[eid]; n++; } else if(!i.checked&&!o[eid]){ o[eid]=true; n++; } });
+    if(!Object.keys(o).length) delete S.out[st.id]; if(n>n0) nomes.push(st.name); });
   if(!n){ V.msg=['ok','Não há alterações para gravar.']; render(); return; }
-  const nm=(minhasEnts()[0]||{}).e; await save(`${nx.name}: inscrição atualizada pelo atleta ${nm?nm.name:''}`); }
+  const nm=(minhasEnts()[0]||{}).e; await save(`${nomes.join(', ')}: inscrição atualizada pelo atleta ${nm?nm.name:''}`); }
 function viewPedido(){
   const p=S.pending?.[CAP.me];
   return `<section class="band"><div class="wrap"><h1>Área reservada</h1>${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
@@ -1426,9 +1445,10 @@ function chgApagar(user){ askConfirm(`Retirar o utilizador «${user}»? Deixa de
 function secChegadas(semTabs){
   const st=stage(V.stage); if(!canRes(st)) return stageSelect(canRes);
   if(V.editor) return raceEditor();
+  const CL=usaCls(classesDe(st)); if(!CL.length) return (semTabs?'':stageSelect(canRes))+'<div class="empty">Esta prova ainda não tem classes (Administração → Calendário e regras).</div>';
   const rs=racesOf(V.cls,V.stage);
   const conf=S.races.filter(r=>r.stage===st.id); const allConf=conf.length&&conf.every(r=>r.status==='confirmada');
-  return `${semTabs?'':stageSelect(canRes)}${clsTabs(V.cls)}
+  return `${semTabs?'':stageSelect(canRes)}${clsTabs(V.cls,'data-cls',CL)}
    <div class="row" style="margin:6px 0 14px"><button class="pri" data-act="newrace">+ Nova regata ${esc(cls(V.cls).name)} (R${rs.length+1})</button></div>
    ${rs.length?`<div class="scroll"><table><thead><tr><th>Regata</th><th>Estado</th><th class="n">Linhas</th><th>Publicada</th><th></th></tr></thead><tbody>${rs.map(r=>`<tr><td><b>R${r.n}</b> · ${esc(raceLabel(r))}</td><td><span class="badge ${r.status==='confirmada'?'b-conf':'b-prov'}">${r.status==='confirmada'?'Confirmada':'Provisória'}</span></td><td class="n">${r.results.length}</td><td>${esc(r.at||'')}</td><td>${isChegadas()&&r.status==='confirmada'?'':`<button class="sm" data-act="editrace" data-id="${r.id}">Editar</button>`} ${isChegadas()?'':`<button class="sm ghost" data-act="delrace" data-id="${r.id}">Apagar</button>`}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Ainda não há regatas desta classe nesta etapa.</div>'}
    ${isChegadas()?'':`${conf.length&&podeWa(st.id)?`<p style="margin-top:10px">${waLink(st.id,['Classificações ('+stageStatusTxt(st).toLowerCase()+') disponíveis.'],'resultados','Enviar classificações para o WhatsApp')}</p>`:''}
@@ -1470,18 +1490,21 @@ function raceEditor(){
    <div class="row" style="margin-top:18px"><button class="pri" data-act="saverace">Publicar provisória</button><span class="note">A página pública atualiza logo. Pode corrigir depois.</span></div></div>`;
 }
 function secPresencas(){
-  const st=stage(V.stage); const pres=S.present[st.id]||{};
+  const st=stage(V.stage), CL=usaCls(classesDe(st)); const pres=S.present[st.id]||{};
+  if(!CL.length) return stageSelect(()=>true)+'<div class="empty">Esta prova ainda não tem classes.</div>';
   const ents=S.entries[V.cls].filter(e=>!isOut(st.id,e.id)||pres[e.id]).sort(bySailClub);
   const can=e=>canStage(st)||canEntry(e);
-  return `${stageSelect(()=>true)}${clsTabs(V.cls)}<p class="note">Marque quem está inscrito nesta etapa. Quem não estiver marcado e não tiver resultados não conta na classificação da etapa.</p>
+  return `${stageSelect(()=>true)}${clsTabs(V.cls,'data-cls',CL)}<p class="note">Marque quem está inscrito nesta etapa. Quem não estiver marcado e não tiver resultados não conta na classificação da etapa.</p>
    ${canStage(st)?`<div class="row" style="margin-bottom:8px"><button class="sm" data-act="presall">Marcar todos</button><button class="sm ghost" data-act="presnone">Desmarcar todos</button></div>`:''}
    <div class="scroll"><table><thead><tr><th>Presente</th><th class="stick">Atleta</th><th>Vela</th><th>Clube</th><th>Cat.</th></tr></thead><tbody>
    ${ents.map(e=>`<tr><td><input type="checkbox" data-pres="${e.id}" ${pres[e.id]?'checked':''} ${can(e)?'':'disabled'} aria-label="presente"></td><td class="stick">${esc(e.name)}</td><td>${esc(e.sail)}</td><td>${esc(e.club)}</td><td>${esc(entCats(V.cls,e,stageYear(st)).join(' · '))}</td></tr>`).join('')}</tbody></table></div>
    <div class="row" style="margin-top:12px"><button class="pri" data-act="savepres">Gravar presenças</button></div>`;
 }
 function secInscritos(){
+  if(!cls(V.cls)) usaCls(clsCampeonato());
   const c=cls(V.cls), ents=S.entries[V.cls].slice().sort(bySailClub), ry=refYear();
-  return `${clsTabs(V.cls)}<p class="note">${ents.length} inscritos. ${isAdmin()?'Pode alterar todos.':'Pode alterar os atletas do seu clube.'} Com o ano de nascimento preenchido, as categorias por idade (${Object.keys(AGE_CATS).join(', ')}) são calculadas sozinhas em cada etapa, pelos anos que o atleta faz no ano da etapa (marcadas com *; aqui mostradas para ${ry}). A data de nascimento completa só se vê com sessão iniciada; na página pública aparece só o ano.</p>
+  const proprias=S.stages.filter(st=>st.prova&&classesDe(st).some(k=>k.prova)).map(st=>`<p class="note" style="margin:8px 0 2px"><b>${esc(st.name)}</b> · lista própria</p>${clsTabs(V.cls,'data-cls',classesDe(st).filter(k=>k.prova))}`).join('');
+  return `${clsTabs(V.cls)}${proprias}<p class="note">${ents.length} inscritos. ${isAdmin()?'Pode alterar todos.':'Pode alterar os atletas do seu clube.'} Com o ano de nascimento preenchido, as categorias por idade (${Object.keys(AGE_CATS).join(', ')}) são calculadas sozinhas em cada etapa, pelos anos que o atleta faz no ano da etapa (marcadas com *; aqui mostradas para ${ry}). A data de nascimento completa só se vê com sessão iniciada; na página pública aparece só o ano.</p>
    <div class="scroll"><table><thead><tr><th>Vela</th><th class="stick">Atleta</th><th>Lic. desp.</th><th>Nascimento</th><th>Clube</th><th>Categorias</th><th></th></tr></thead><tbody>
    ${ents.map(e=>{ const ed=canEntry(e); return `<tr><td>${ed?`<input class="sail" data-ent="${e.id}" data-f="sail" value="${esc(e.sail)}">`:esc(e.sail)}</td>
      <td class="stick">${ed?`<input data-ent="${e.id}" data-f="name" value="${esc(e.name)}" style="width:16em">`:esc(e.name)}</td>
@@ -1500,7 +1523,7 @@ const regsVisible = () => (S.regs||[]).filter(r=>r.status==='pend' && (isAdmin()
 const norm = t => String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 function clubCode(name){ const n=norm(name); const c=S.clubs.find(k=>norm(k.name)===n||norm(k.code)===n); return c?c.code:''; }
 function clsId(name){ const n=norm(name); if(!n) return '';
-  const c=S.classes.find(k=>norm(k.name)===n||norm(k.id)===n); if(c) return c.id;
+  const c=clsCampeonato().find(k=>norm(k.name)===n||norm(k.id)===n); if(c) return c.id;
   if(/inf/.test(n)) return 'oinf'; if(/juv/.test(n)) return 'ojuv'; if(/(ilca|laser)?4/.test(n)&&/4/.test(n)) return 'ilca4'; if(/6/.test(n)) return 'ilca6'; if(/pico/.test(n)) return 'pico'; return ''; }
 function birthYear(d){ const m=String(d||'').match(/(\d{4})/); return m?+m[1]:null; }
 function isoBirth(d){ d=String(d||'').trim(); let m=d.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return d.slice(0,10); m=d.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/); return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:d; }
@@ -1581,7 +1604,7 @@ function secOnline(){
      <td><input class="small" type="date" data-reg="${esc(r.sid)}" data-f="birth" value="${esc(/^\d{4}-\d{2}-\d{2}$/.test(r.birth||'')?r.birth:'')}" style="width:9.5em">${r.birth&&!/^\d{4}-\d{2}-\d{2}$/.test(r.birth)?`<div class="mute">${esc(r.birth)}</div>`:''}</td>
      <td><select data-reg="${esc(r.sid)}" data-f="gender">${opt([['F','F'],['M','M']],r.gender,'—')}</select></td>
      <td>${isAdmin()?`<select data-reg="${esc(r.sid)}" data-f="club">${opt(S.clubs.filter(k=>k.code!=='ARVS').map(k=>[k.code,k.code]),r.club,'— clube —')}</select>`:esc(r.club)}${r.club?'':`<div class="mute">${esc(r.clubTxt||'')}</div>`}</td>
-     <td><select data-reg="${esc(r.sid)}" data-f="cls">${opt(S.classes.map(c=>[c.id,c.name]),r.cls,'— classe —')}</select>${r.cls?'':`<div class="mute">${esc(r.clsTxt||'')}</div>`}</td>
+     <td><select data-reg="${esc(r.sid)}" data-f="cls">${opt(clsCampeonato().map(c=>[c.id,c.name]),r.cls,'— classe —')}</select>${r.cls?'':`<div class="mute">${esc(r.clsTxt||'')}</div>`}</td>
      <td>${esc((r.cats||[]).join(' · '))}</td>
      <td>${pr.length?`<span class="badge b-prov">${esc(pr.join(', '))}</span>`:''}${d?`<span class="badge">já inscrito (vela ${esc(d.sail)})</span>`:''}<div class="mute">${esc(r.email||'')} ${esc(r.phone||'')}</div></td>
      <td><button class="sm pri" data-act="regok" data-id="${esc(r.sid)}">Aceitar</button><button class="sm ghost" data-act="regno" data-id="${esc(r.sid)}">Recusar</button></td></tr>`; }).join('');
@@ -1597,7 +1620,7 @@ const okUrl = u => /^https:\/\//.test(u||'');
 function docItem(d){ return `<li class="doc"><a href="${okUrl(d.url)?esc(d.url):'#'}" target="_blank" rel="noopener"><span class="dt">${esc(d.type||'Documento')}</span><b>${esc(d.title)}</b><span class="go">Abrir ↗</span></a></li>`; }
 function viewDocumentos(){
   const docs=(S.docs||[]).filter(d=>okUrl(d.url));
-  const groups=[{id:'',name:'Campeonato do Algarve '+S.season}].concat(S.stages.map((st,i)=>({id:st.id,name:`Etapa ${i+1} · ${st.name}`,sub:st.dates})));
+  const groups=[{id:'',name:'Campeonato do Algarve '+S.season}].concat(S.stages.map(st=>({id:st.id,name:nomeEtapa(st),sub:st.dates})));
   const body=groups.map(g=>{ const ds=docs.filter(d=>(d.stage||'')===g.id); if(!ds.length) return '';
     ds.sort((a,b)=>DOCTYPES.indexOf(a.type)-DOCTYPES.indexOf(b.type));
     return `<div class="card docgroup"><h2>${esc(g.name)}</h2>${g.sub?`<p class="note">${esc(g.sub)}</p>`:''}<ul class="docs">${ds.map(docItem).join('')}</ul></div>`; }).join('');
@@ -1606,7 +1629,7 @@ function viewDocumentos(){
 }
 function secDocs(){
   const docs=S.docs||[];
-  const stOpt=sel=>`<option value="">Campeonato (geral)</option>`+S.stages.map((st,i)=>`<option value="${st.id}" ${sel===st.id?'selected':''}>Etapa ${i+1} · ${esc(st.name)}</option>`).join('');
+  const stOpt=sel=>`<option value="">Campeonato (geral)</option>`+S.stages.map(st=>`<option value="${st.id}" ${sel===st.id?'selected':''}>${esc(nomeEtapa(st))}</option>`).join('');
   return `<div class="card" style="margin-top:18px"><h2>Documentos técnicos</h2><p class="note">Cola o link de partilha do documento (por exemplo do OneDrive: botão direito → Partilhar → "Qualquer pessoa com a ligação pode ver" → Copiar ligação).</p>
    ${docs.length?`<div class="scroll"><table><thead><tr><th>Tipo</th><th>Título</th><th>Etapa</th><th>Link</th><th></th></tr></thead><tbody>${docs.map(d=>`<tr><td>${esc(d.type)}</td><td>${esc(d.title)}</td><td>${esc(d.stage?(stage(d.stage)||{}).name||'':'Geral')}</td><td>${okUrl(d.url)?`<a href="${esc(d.url)}" target="_blank" rel="noopener">abrir ↗</a>`:'—'}</td><td><button class="sm ghost" data-act="rmdoc" data-id="${esc(d.id)}">Apagar</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Ainda não há documentos.</p>'}
    <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><select id="dType">${DOCTYPES.map(t=>`<option>${t}</option>`).join('')}</select><input id="dTitle" placeholder="Título (ex.: Anúncio de Regata – Olhão)" style="min-width:16em"><select id="dStage">${stOpt('')}</select><input id="dUrl" placeholder="https://1drv.ms/..." style="min-width:16em"><button class="pri" data-act="adddoc">Adicionar documento</button></div></div>`;
@@ -1624,16 +1647,77 @@ function secAdmin(part){
   const cPdfs=`<div class="card" style="margin-top:18px"><h2>PDFs públicos</h2><p class="note">Os PDF das classificações ficam na pasta pública do Google Drive. Sempre que alguém com sessão grava alterações, os PDFs que mudaram são atualizados automaticamente (mantêm o mesmo link). Na página, qualquer pessoa pode também descarregar o PDF de cada classificação.</p>${CAP.gas?`<div class="row" style="margin-top:8px"><button data-act="pdfdrive">Atualizar PDFs no Drive agora</button><span class="note pdfst">${V.pdfStatus?' · '+esc(V.pdfStatus):''}</span></div>`:''}
    <label class="f" style="margin-top:8px">Link da pasta partilhada (Google Drive)<input id="pdfLink" value="${esc(S.pdfLink||'')}" placeholder="https://drive.google.com/drive/folders/..."></label>
    <div class="row" style="margin-top:8px"><button class="pri" data-act="savepdflink">Gravar link</button>${CAP.downloads?`<select id="pdfStage">${S.stages.filter(x=>S.races.some(r=>r.stage===x.id)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><label class="row" style="gap:6px"><input type="checkbox" id="pdfRank" checked> com ranking</label><button data-act="pdfzip">Descarregar .zip da etapa</button>`:''}</div></div>`;
-  const cCal=`<div class="card" style="margin-top:18px"><h2>Calendário</h2><div class="scroll"><table><thead><tr><th>#</th><th>Etapa</th><th>Código</th><th>Clube organizador</th><th>Datas</th><th>PAR</th><th>Nota pública</th></tr></thead><tbody>
-   ${S.stages.map((s,i)=>`<tr><td>${i+1}</td><td><input data-stg="${s.id}" data-f="name" value="${esc(s.name)}" style="width:10em"></td><td><input class="small" data-stg="${s.id}" data-f="code" value="${esc(s.code)}" style="width:4em"></td>
+  const cCal=`<div class="card" style="margin-top:18px"><h2>Calendário</h2><div class="scroll"><table><thead><tr><th>#</th><th>Etapa / prova</th><th>Código</th><th>Clube organizador</th><th>Datas</th><th>PAR</th><th>Nota pública</th><th></th></tr></thead><tbody>
+   ${S.stages.map(s=>`<tr><td>${pontua(s)?nEtapa(s):'—'}</td><td><input data-stg="${s.id}" data-f="name" value="${esc(s.name)}" style="width:10em">${s.prova?`<div class="mute" style="font-size:.85em">Fora do ranking · ${esc(classesDe(s).map(c=>c.name).join(', ')||'sem classes')}</div>`:''}</td><td><input class="small" data-stg="${s.id}" data-f="code" value="${esc(s.code)}" style="width:4em"></td>
      <td><select data-stg="${s.id}" data-f="club"><option value="">a definir</option>${S.clubs.map(k=>`<option value="${k.code}" ${k.code===s.club?'selected':''}>${esc(k.code)}</option>`).join('')}</select></td>
-     <td><input data-stg="${s.id}" data-f="dates" value="${esc(s.dates)}" placeholder="ex.: 30 e 31 jan" style="width:10em"></td><td><input type="checkbox" data-stg="${s.id}" data-f="par" ${s.par?'checked':''}></td>
-     <td><input data-stg="${s.id}" data-f="note" value="${esc(s.note||'')}" style="width:14em"></td></tr>`).join('')}</tbody></table></div>
-   <div class="row" style="margin-top:12px"><button class="pri" data-act="saveadmin">Gravar calendário e regras</button></div></div>`;
+     <td><input data-stg="${s.id}" data-f="dates" value="${esc(s.dates)}" placeholder="ex.: 30 e 31 jan" style="width:10em"></td><td>${s.prova?'—':`<input type="checkbox" data-stg="${s.id}" data-f="par" ${s.par?'checked':''}>`}</td>
+     <td><input data-stg="${s.id}" data-f="note" value="${esc(s.note||'')}" style="width:14em"></td>
+     <td style="white-space:nowrap">${s.prova?`<button class="sm ghost" data-act="provacls" data-id="${s.id}">Classes</button> `:''}${temDados(s)?'':`<button class="sm ghost" data-act="delstage" data-id="${s.id}">Apagar</button>`}</td></tr>`).join('')}</tbody></table></div>
+   <div class="row" style="margin-top:12px"><button class="pri" data-act="saveadmin">Gravar calendário e regras</button></div></div>${cardNova()}`;
   if(part==='cal') return `<div class="grid2">${cRegras}</div>${cCal}`;
   if(part==='docs') return `<div class="grid2">${cForms}</div>${secDocs()}${cPdfs}`;
   return cAcessos;
 }
+
+/* ---------- nova etapa / prova (ARVS) ---------- */
+const CLASSES_PROVA=['Optimist','420','29er','ILCA 7','Techno 293','iQFOiL','Hansa 303'];
+/* Com regatas, documentos ou avisos, a etapa já não se pode apagar. */
+const temDados = st => stageStarted(st)||(S.docs||[]).some(d=>d.stage===st.id)||(S.notices||[]).some(n=>n.stage===st.id)||(S.sinais||[]).some(x=>x.stage===st.id);
+const novaVazia = () => ({name:'',code:'',club:'',dates:'',rank:'sim',pos:'',classes:[],sel:'',lista:'epoca',outra:'',edit:''});
+function cardNova(){ const N=V.nova||(V.nova=novaVazia()), ed=N.edit?stage(N.edit):null; if(N.edit&&!ed) V.nova=novaVazia();
+  const prova=!!ed||N.rank==='nao', daEpoca=clsCampeonato().some(c=>c.id===N.sel);
+  const inp=(f,lab,ph='')=>`<label class="f">${lab}<input data-nv="${f}" value="${esc(N[f])}" placeholder="${ph}"></label>`;
+  const opt=(v,t,sel)=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(t)}</option>`;
+  const classes=`<h3 style="margin-top:14px">Classes da prova</h3>
+    ${N.classes.length?`<ul class="log">${N.classes.map((k,i)=>`<li><b>${esc(k.name)}</b> · ${k.epoca?'inscritos da época':'lista de inscritos própria'} <button class="sm ghost" data-act="nvrm" data-i="${i}">Retirar</button></li>`).join('')}</ul>`:'<p class="mute">Ainda nenhuma. Acrescente uma a uma.</p>'}
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f">Classe<select data-nv="sel">${opt('','— escolher —',N.sel)}<optgroup label="Do campeonato">${clsCampeonato().map(c=>opt(c.id,c.name,N.sel)).join('')}</optgroup><optgroup label="Outras (monotipia)">${CLASSES_PROVA.map(n=>opt('n:'+n,n,N.sel)).join('')}${opt('outra','Outra classe…',N.sel)}</optgroup></select></label>
+    ${N.sel==='outra'?inp('outra','Nome da classe'):''}
+    ${daEpoca?`<label class="f">Inscritos<select data-nv="lista">${opt('epoca','Os da época',N.lista)}${opt('nova','Lista nova',N.lista)}</select></label>`:''}
+    <button data-act="nvadd">+ Acrescentar classe</button></div>`;
+  if(ed) return `<div class="card" style="margin-top:18px"><h2>Classes · ${esc(ed.name)}</h2>${classes}<div class="row" style="margin-top:14px"><button class="pri" data-act="nvsave">Gravar classes</button><button class="ghost" data-act="nvcancel">Cancelar</button></div></div>`;
+  return `<div class="card" style="margin-top:18px"><h2>Nova etapa ou prova</h2><div class="grid2">
+    <label class="f">Pontua para o ranking da época?<select data-nv="rank">${opt('sim','Sim · etapa do campeonato',N.rank)}${opt('nao','Não · prova à parte',N.rank)}</select></label>
+    ${inp('name','Nome',prova?'ex.: Regional de Escolas de Vela':'ex.: Alvor')}
+    <label class="f">Clube organizador<select data-nv="club">${opt('','a definir',N.club)}${S.clubs.map(k=>opt(k.code,k.code,N.club)).join('')}</select></label>
+    ${inp('dates','Datas','ex.: 12 e 13 jun 2027')}
+    ${inp('code','Código curto (nas colunas das regatas)','ex.: REV')}
+    <label class="f">Posição no calendário<select data-nv="pos">${opt('','No fim',N.pos)}${S.stages.map(st=>opt(st.id,'Antes de '+st.name,N.pos)).join('')}</select></label></div>
+    ${prova?classes:'<p class="note" style="margin-top:10px">Usa as classes e os inscritos do campeonato.</p>'}
+    <div class="row" style="margin-top:14px"><button class="pri" data-act="nvsave">Criar ${prova?'prova':'etapa'}</button></div></div>`; }
+function readNova(){ const N=V.nova||(V.nova=novaVazia()); document.querySelectorAll('[data-nv]').forEach(i=>N[i.dataset.nv]=i.value); return N; }
+function readCal(){ document.querySelectorAll('[data-stg]').forEach(i=>{ const s=stage(i.dataset.stg); if(s) s[i.dataset.f]=i.type==='checkbox'?i.checked:i.value.trim(); });
+  const pl=v=>v.split(',').map(x=>parseInt(x,10)).filter(x=>!isNaN(x)), et=pl(($('#rEt')||{}).value||''), rk=pl(($('#rRk')||{}).value||''); if(et.length) S.rules.etapa=et; if(rk.length) S.rules.ranking=rk; }
+function nvAcrescenta(N){ const ep=clsCampeonato().find(c=>c.id===N.sel);
+  const name=ep?ep.name:N.sel==='outra'?N.outra.trim():N.sel.replace(/^n:/,'');
+  if(!name) return 'Escolha a classe (ou escreva o nome).';
+  if(N.classes.some(k=>k.name.toLowerCase()===name.toLowerCase())) return 'Essa classe já está na lista.';
+  N.classes.push({name,epoca:!!ep&&N.lista==='epoca',base:ep?ep.id:'',id:''}); N.sel=''; N.outra=''; N.lista='epoca'; return ''; }
+/* Passa as classes escolhidas para a prova; as de lista própria são criadas, as retiradas (sem regatas) desaparecem. */
+function nvAplica(st,N){ const ids=N.classes.map(k=>{ if(k.epoca) return k.base; if(k.id) return k.id;
+    const id='pc'+uid(), base=k.base&&cls(k.base); S.classes.push({id,name:k.name,cats:base?[...(base.cats||[])]:['FEM'],prova:st.id}); S.entries[id]=[]; return id; });
+  S.classes.filter(c=>c.prova===st.id&&!ids.includes(c.id)).forEach(c=>{ S.classes.splice(S.classes.indexOf(c),1); delete S.entries[c.id]; });
+  st.classes=ids; }
+async function nvAccao(a,t){
+  if(a==='provacls'){ readCal(); const st=stage(t.dataset.id); V.nova=Object.assign(novaVazia(),{edit:st.id,classes:classesDe(st).map(c=>({name:c.name,epoca:!c.prova,base:c.prova?'':c.id,id:c.prova?c.id:''}))}); V.msg=null; render(); return; }
+  if(a==='delstage'){ const st=stage(t.dataset.id); if(!st||temDados(st)) return; readCal();
+    const n=S.classes.filter(c=>c.prova===st.id).reduce((x,c)=>x+(S.entries[c.id]||[]).length,0);
+    askConfirm(`Apagar «${st.name}» do calendário?${n?` A lista própria com ${n} inscrito(s) também é apagada.`:''}`, async()=>{
+      nvAplica(st,{classes:[]}); S.stages.splice(S.stages.indexOf(st),1); delete (S.present||{})[st.id]; delete (S.out||{})[st.id];
+      if(V.stage===st.id) V.stage=S.stages[0].id; V.nova=novaVazia(); await save(`${st.name}: retirada do calendário`); }); return; }
+  if(a==='nvcancel'){ V.nova=novaVazia(); V.msg=null; render(); return; }
+  readCal(); const N=readNova(), erro=m=>{ V.msg=['err',m]; render(); };
+  if(a==='nvrm'){ const k=N.classes[+t.dataset.i]; if(N.edit&&k&&S.races.some(r=>r.stage===N.edit&&r.cls===(k.epoca?k.base:k.id))) return erro('Essa classe já tem regatas nesta prova.'); N.classes.splice(+t.dataset.i,1); V.msg=null; render(); return; }
+  if(a==='nvadd'){ const m=nvAcrescenta(N); if(m) return erro(m); V.msg=null; render(); return; }
+  if(N.edit){ const st=stage(N.edit); if(!N.classes.length) return erro('A prova precisa de pelo menos uma classe.'); nvAplica(st,N); V.nova=novaVazia(); await save(`${st.name}: classes atualizadas`); return; }
+  const name=N.name.trim(), prova=N.rank==='nao';
+  if(!name) return erro('Escreva o nome da etapa ou prova.');
+  if(S.stages.some(x=>x.name.toLowerCase()===name.toLowerCase())) return erro('Já existe uma etapa ou prova com esse nome.');
+  if(prova&&!N.classes.length) return erro('Acrescente pelo menos uma classe (botão «+ Acrescentar classe»).');
+  const st={id:(prova?'pv':'et')+uid(),name,code:(N.code.trim()||name.normalize('NFD').replace(/[^A-Za-z]/g,'').slice(0,3)).toUpperCase(),club:N.club,dates:N.dates.trim(),par:false,note:''};
+  if(prova){ st.prova=true; nvAplica(st,N); }
+  const i=S.stages.findIndex(x=>x.id===N.pos); S.stages.splice(i<0?S.stages.length:i,0,st); V.nova=novaVazia();
+  await save(`${name}: ${prova?'prova':'etapa'} criada no calendário`); }
+document.addEventListener('change', ev=>{ const t=ev.target; if(t&&t.dataset&&(t.dataset.nv==='sel'||t.dataset.nv==='rank')){ readCal(); readNova(); V.msg=null; render(); } });
 
 /* ---------- rascunho (sobrevive ao recarregamento) ---------- */
 function stash(obj){ try{ sessionStorage.setItem('ca_draft', JSON.stringify(obj)); }catch(e){} }
@@ -1792,7 +1876,7 @@ function achaVelas(ids,sail){ const n=normSail(sail);
   return {hits:ids.map(id=>({id,m:(S.entries[id]||[]).filter(e=>{ const f=velaFim(e); return f.length>n.length&&f.endsWith(n); })})).filter(h=>h.m.length),fim:true}; }
 /* distribui as linhas lidas (foto ou lista colada) pelas classes da família, pelo número de vela inscrito */
 function separarLinhas(E,lista){
-  const fam=familia(E.cls), usadas=new Set(), todas=lista.map(x=>{ const sail=String(x.vela??'').trim();
+  const fam=familia(E.cls).filter(id=>classesDe(E.stage).some(c=>c.id===id)), usadas=new Set(), todas=lista.map(x=>{ const sail=String(x.vela??'').trim();
       let code=String(x.codigo||'').trim(); code=CODES.find(k=>k.toUpperCase()===code.toUpperCase())||'';
       let nota=String(x.nota||'').slice(0,140);
       /* classe de cada barco pelo número de vela inscrito; se a vela existir em mais de uma classe, usa a indicação da folha */
@@ -1814,7 +1898,7 @@ function separarLinhas(E,lista){
   /* a folha é de outra frota? conta quantas velas lidas estão inscritas em cada classe */
   E.bruto=lista; E.sugestao=null;
   const conta=id=>lista.filter(x=>achaVelas([id],String(x.vela??'')).hits.length).length;
-  const naFam=todas.filter(l=>l.e).length, melhor=S.classes.filter(c=>!fam.includes(c.id)).map(c=>({cls:c.id,n:conta(c.id)})).sort((a,b)=>b.n-a.n)[0];
+  const naFam=todas.filter(l=>l.e).length, melhor=classesDe(E.stage).filter(c=>!fam.includes(c.id)).map(c=>({cls:c.id,n:conta(c.id)})).sort((a,b)=>b.n-a.n)[0];
   if(melhor&&melhor.n>naFam&&melhor.n>=Math.max(2,Math.ceil(lista.length*0.4))) E.sugestao={...melhor,total:lista.length,publicada:S.races.some(r=>r.id===E.id)};
   return todas; }
 function lerListaColada(txt){ const out=[];
@@ -1827,7 +1911,7 @@ async function readPhoto(file){
   E.reading='a enviar a fotografia'; render();
   try{ if(CAP.assets){ const a=await CAP.assets.upload(file); E.photo=a.id; E.photoUrl=a.url; } else { E.photoUrl=URL.createObjectURL(file); } }catch(e){ E.photoUrl=URL.createObjectURL(file); }
   E.reading='a ler as velas na fotografia (pode levar até um minuto)'; render();
-  const c=cls(E.cls), fam=familia(E.cls), multi=fam.length>1, nomes=fam.map(id=>cls(id).name).join(' e ');
+  const c=cls(E.cls), fam=familia(E.cls).filter(id=>classesDe(E.stage).some(k=>k.id===id)), multi=fam.length>1, nomes=fam.map(id=>cls(id).name).join(' e ');
   const list=fam.map(id=>(multi?`[${cls(id).name}]\n`:'')+S.entries[id].map(e=>e.sail+' '+e.name).join('\n')).join('\n');
   const prompt=`Estás a ajudar o secretariado de uma regata de vela ligeira (Campeonato do Algarve). A imagem é uma folha de chegadas escrita à mão pela Comissão de Regata. Classe: ${multi?nomes+' (podem vir misturadas na mesma folha)':c.name}. Regata: ${E.n} da etapa de ${stage(E.stage).name}.
 Lê os números de vela pela ordem de chegada (de cima para baixo, e coluna a coluna se houver várias). Ao lado de alguns números pode haver códigos: DNF, DNS, OCS, UFD, BFD, RET, DSQ, DNC. Barcos com código podem estar no fim da lista.
@@ -1878,7 +1962,7 @@ function viewJuri(){
   else if(sec==='chegadas') body=draftBanner()+secChegadas(true);
   else if(sec==='sinais') body=secSinais();
   else if(sec==='j_docs') body=secDocsDaEtapa(s=>s.id===st.id,true);
-  else if(sec==='j_insc') body=`<div class="card"><h2>Atletas inscritos</h2><p class="note">Só para consulta. A data de nascimento completa só se vê com sessão iniciada.</p>${clsTabs(V.cls)}${tabAtletasLeitura(V.cls)}</div>`;
+  else if(sec==='j_insc') body=`<div class="card"><h2>Atletas inscritos</h2><p class="note">Só para consulta. A data de nascimento completa só se vê com sessão iniciada.</p>${clsTabs(V.cls,'data-cls',usaCls(classesDe(st)))}${tabAtletasLeitura(V.cls)}</div>`;
   else if(sec==='j_nom') body=cardNomeacoes();
   else body=secJuriGest(s=>s.id===st.id,true);
   return `<section class="band"><div class="wrap"><h1>${st?COMISSAO(st):'Comissões'}</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')}${st?' · '+esc(CARGOS[cargoEm(st)]||cargoEm(st)):''}</p>
@@ -1968,7 +2052,7 @@ function secUsers(){
      <td><input data-usr="${i}" data-f="senha" value="${esc(u.senha)}" style="width:6.5em" autocomplete="off"> <button class="sm ghost" data-act="usrgen" data-i="${i}" title="Gerar nova palavra-passe">↻</button></td>
      ${USR_ACESSO.map(cx).join('')}
      <td><button class="sm ghost" data-act="usrdel" data-i="${i}" title="Retirar utilizador">✕</button></td></tr>
-     ${((A.oficial&&(tab==='todos'||tab==='oficial'))||(A.treinador&&(tab==='todos'||tab==='treinador')))&&!A.arvs?`<tr class="usrsub"><td colspan="${5+USR_ACESSO.length}">${A.treinador&&(tab==='todos'||tab==='treinador')?`<div class="usrnoms"><span class="mute">Classes que<br>treina:</span>${S.classes.map(c=>`<label class="usrnom"><span>${esc(c.name)}</span><input type="checkbox" data-usr="${i}" data-f="cls" value="${esc(c.id)}" ${(u.classes||[]).includes(c.id)?'checked':''} style="width:18px;height:18px;margin:6px 0"></label>`).join('')}</div>`:''}${A.oficial&&(tab==='todos'||tab==='oficial')?`<div class="usrnoms"><span class="mute">Cargo de oficial<br>em cada etapa:</span>${S.stages.map(nomSel).join('')}</div>`:''}</td></tr>`:''}`; };
+     ${((A.oficial&&(tab==='todos'||tab==='oficial'))||(A.treinador&&(tab==='todos'||tab==='treinador')))&&!A.arvs?`<tr class="usrsub"><td colspan="${5+USR_ACESSO.length}">${A.treinador&&(tab==='todos'||tab==='treinador')?`<div class="usrnoms"><span class="mute">Classes que<br>treina:</span>${clsCampeonato().map(c=>`<label class="usrnom"><span>${esc(c.name)}</span><input type="checkbox" data-usr="${i}" data-f="cls" value="${esc(c.id)}" ${(u.classes||[]).includes(c.id)?'checked':''} style="width:18px;height:18px;margin:6px 0"></label>`).join('')}</div>`:''}${A.oficial&&(tab==='todos'||tab==='oficial')?`<div class="usrnoms"><span class="mute">Cargo de oficial<br>em cada etapa:</span>${S.stages.map(nomSel).join('')}</div>`:''}</td></tr>`:''}`; };
   return `<div class="card"><h2>Utilizadores e palavras-passe</h2><p class="note">Só a ARVS vê esta lista. Cada linha é uma pessoa; marque os acessos que ela tem (pode ter mais do que um: por exemplo, o gestor de um clube que também é PCR fica com «Clube» e «Oficial»). «ARVS» já inclui tudo. O oficial tem um cargo por etapa e é esse cargo que lhe dá os acessos nessa etapa (pode ser PCR numa etapa e MCP noutra). Cargos: ${Object.entries(CARGOS).map(([k,v])=>`<b>${k}</b> ${esc(v)}`).join(' · ')}. O treinador tem um clube e as classes que treina: inscreve e retira os atletas do seu clube nessas classes, vê os dados deles e os pedidos que os envolvem (não acumula com «Clube», que já tem tudo isso). Ao mudar a palavra-passe ou retirar um utilizador, a sessão dele termina na ação seguinte.</p>
    <div class="tabs" role="group" aria-label="Utilizadores por acesso" style="margin-bottom:8px">${USR_ABAS.map(([k,l])=>`<button class="tab" data-usrtab="${k}" aria-pressed="${tab===k}">${l} (${k==='todos'?USERS.length:k==='atleta'?(Array.isArray(ATLS)?ATLS.length+USERS.filter(u=>String(u.ld||'').trim()).length:'…'):USERS.filter(u=>userAcs(u)[k]).length})</button>`).join('')}</div>
    <div class="row" style="margin-bottom:10px;gap:8px"><input id="usrq" type="search" value="${esc(V.usrQ||'')}" placeholder="Procurar nome, utilizador, L.D. ou clube" style="flex:1;min-width:14em;max-width:28em">${tab==='arvs'?'':`<select id="usrclube" title="Mostrar só um clube"><option value="">Todos os clubes</option>${S.clubs.filter(c=>c.code!=='ARVS').map(c=>`<option value="${c.code}" ${V.usrClube===c.code?'selected':''}>${esc(c.code)}</option>`).join('')}</select>`}</div>
@@ -2011,6 +2095,7 @@ async function saveUsers(){
 function lineOf(k){ return V.editor.lines.find(l=>l.k===k); }
 document.addEventListener('click', async ev=>{
   const t=ev.target.closest('button,[data-gocls],[data-gostage]'); if(!t) return;
+  if(t.dataset.slst){ V.slStage=t.dataset.slst; V.msg=null; render(); return; }
   if(t.dataset.gocls){ V.cls=t.dataset.gocls; return; }
   if(t.dataset.gostage){ V.stage=t.dataset.gostage; if(location.hash==='#etapas'){ ev.preventDefault(); render(); } return; }
   if(t.dataset.cls){ V.cls=t.dataset.cls; V.cat=''; render(); return; }
@@ -2037,7 +2122,7 @@ document.addEventListener('click', async ev=>{
   if(a==='chgdel'){ chgApagar(t.dataset.id); return; }
   if(a==='gasentrar'){ const u=($('#gasUser')||{}).value||'', pw=($('#gasPass')||{}).value||''; if(u.trim()&&pw) await gasEntrar(u.trim(),pw); return; }
   if(a==='pdfdrive'){ publicarPdfsDrive(); return; }
-  if(a==='saveslist'){ readStageList(); const st=nextStage(); await save(`Inscritos na etapa ${st?st.name:''} · ${cls(V.cls).name} (${CAP.me||V.club||''})`); return; }
+  if(a==='saveslist'){ readStageList(); const st=slStage(); await save(`Inscritos na etapa ${st?st.name:''} · ${cls(V.cls).name} (${CAP.me||V.club||''})`); return; }
   if(a==='docopen'){ docOpen(t.dataset.id,t); return; }
   if(a==='usradd'){ readUsers(); const tb=V.usrTab||'todos', ac=['arvs','clube','treinador'].includes(tb)?tb:'oficial';
     USERS.push({user:'',senha:genPass(),nome:'',tipo:'juiz',clube:ac==='arvs'?'ARVS':ac==='oficial'?'JURI':clube1(),nomeacoes:{},classes:[],acs:{[ac]:true},_fica:tb}); render();
@@ -2152,9 +2237,8 @@ document.addEventListener('click', async ev=>{
   if(a==='approve'){ const p=S.pending[t.dataset.id]; S.users=S.users||{}; S.users[t.dataset.id]={club:p.club}; delete S.pending[t.dataset.id]; await save(); return; }
   if(a==='reject'){ delete S.pending[t.dataset.id]; await save(); return; }
   if(a==='rmuser'){ delete S.users[t.dataset.id]; await save(); return; }
-  if(a==='saveadmin'){ document.querySelectorAll('[data-stg]').forEach(i=>{ const s=stage(i.dataset.stg); s[i.dataset.f]=i.type==='checkbox'?i.checked:i.value.trim(); });
-    const pl=v=>v.split(',').map(x=>parseInt(x,10)).filter(x=>!isNaN(x)); const et=pl($('#rEt').value), rk=pl($('#rRk').value); if(et.length) S.rules.etapa=et; if(rk.length) S.rules.ranking=rk;
-    await save('Calendário atualizado'); return; }
+  if(a==='saveadmin'){ readCal(); await save('Calendário atualizado'); return; }
+  if(['provacls','delstage','nvadd','nvrm','nvsave','nvcancel'].includes(a)){ if(isAdmin()) await nvAccao(a,t); return; }
   if(a==='restore'){ const d=readDraft(); if(d?.race){ openEditor(d.race); V.sec='chegadas'; V.stage=d.race.stage; V.cls=d.race.cls; } render(); return; }
   if(a==='dropdraft'){ clearDraft(); render(); return; }
   if(a==='dlgok'){ const f=V.pendingConfirm; V.pendingConfirm=null; closeDlg(); if(f) await f(); return; }
