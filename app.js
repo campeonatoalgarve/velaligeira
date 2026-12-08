@@ -2646,7 +2646,7 @@ async function irPdf(st,E,op){
   cabecalho();
   const bloco=(b,x,w)=>{ if(b.t==='p'){ irPara(doc,ctx,b.text,x,w,10); ctx.y+=1.6; } else irTabela(doc,ctx,b,x,w); };
   if(!op.aditamento){
-    irPara(doc,ctx,'**Parte 2**',15,180,14,true); irPara(doc,ctx,`Campeonato do Algarve ${S.season} – Etapa ${st.name}`,15,180,11,true); ctx.y+=3;
+    irPara(doc,ctx,'**Parte 2**',15,180,14,true); ctx.y+=.8; irPara(doc,ctx,`**Campeonato do Algarve ${S.season} – Etapa ${st.name}**`,15,180,13,true); ctx.y+=3;
     irCaixa(doc,ctx,['A Parte 2 contém todos os elementos específicos da prova e completa ou altera o conteúdo da Parte 1'],9);
     let cap=0;
     irSecoes(d,st).forEach(s=>{ if(s.num==='pre') return; const g=parseInt(s.num,10)||28;
@@ -2656,7 +2656,7 @@ async function irPdf(st,E,op){
       s.blocos.forEach(b=>bloco(b,29,166)); });
   } else {
     irPara(doc,ctx,`**Aditamento n.º ${op.aditamento} às Instruções de Regata**`,15,180,14,true);
-    irPara(doc,ctx,`Campeonato do Algarve ${S.season} – Etapa ${st.name}`,15,180,11,true); ctx.y+=6;
+    irPara(doc,ctx,`**Campeonato do Algarve ${S.season} – Etapa ${st.name}**`,15,180,13,true); ctx.y+=6;
     op.alteracoes.forEach((a,i)=>{ const nome=a.num==='pre'?'O preâmbulo':a.num==='extra'?'As instruções adicionais':'A instrução '+a.num, pl=a.num==='extra';
       ctx.cabe(20); irPara(doc,ctx,`**${i+1}.** ${nome} ${a.fora?(pl?'são eliminadas.':'é eliminada.'):a.novo?(pl?'são acrescentadas:':'é acrescentada:'):(pl?'passam':'passa')+' a ter a seguinte redação:'}`,15,180,10); ctx.y+=2;
       (a.blocos||[]).forEach(b=>bloco(b,22,173)); ctx.y+=3; });
