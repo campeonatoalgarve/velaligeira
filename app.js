@@ -2588,12 +2588,13 @@ async function irAprovar(st){
   }catch(e){ E.busy=''; V.msg=['err','Não foi possível criar o PDF: '+String(e&&e.message||e)]; render(); }
 }
 async function irPrever(st){
-  const E=irEstado(st.id), w=window.open('','_blank'); V.msg=['warn','A criar a pré-visualização…']; render();
+  /* se o navegador descarrega os PDF em vez de os mostrar, não abrir separador (ficava em branco) */
+  const E=irEstado(st.id), w=navigator.pdfViewerEnabled===false?null:window.open('','_blank'); V.msg=['warn','A criar a pré-visualização…']; render();
   try{ const adit=!!(E.rec&&E.rec.pub);
     const bytes=await irPdf(st,E,{aditamento:adit?irProxAdit(st):0,alteracoes:adit?irAlteracoes(E.rec.pub.dados,E.dados,st):[],mapaMudou:irMapaMudou(E),previa:true});
     const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
     if(w) w.location=url; else { const a=document.createElement('a'); a.href=url; a.download='IR_previsualizacao.pdf'; document.body.appendChild(a); a.click(); a.remove(); }
-    setTimeout(()=>URL.revokeObjectURL(url),600000); V.msg=null; }
+    setTimeout(()=>URL.revokeObjectURL(url),600000); V.msg=w?null:['ok','Pré-visualização descarregada: IR_previsualizacao.pdf.']; }
   catch(e){ if(w) w.close(); V.msg=['err','Não foi possível criar o PDF: '+String(e&&e.message||e)]; }
   render();
 }
