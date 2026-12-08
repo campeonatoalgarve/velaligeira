@@ -308,15 +308,16 @@ const hojeISO = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.
 /* Prazo para pedidos à Comissão de Protestos: hora de chegada do último barco da última regata do dia de cada frota + 60 min.
    Um prazo escrito à mão na gestão do júri (para esse dia) substitui o automático em todas as classes. */
 const PRAZO_MIN=60;
+const prazoMin=stId=>+((S.stages.find(s=>s.id===stId)||{}).prazoMin)||PRAZO_MIN;
 function prazoAuto(stId,clsId,dia){ const rs=S.races.filter(r=>r.stage===stId&&r.cls===clsId&&r.dia===dia); if(!rs.length) return '';
   const u=rs.reduce((a,b)=>b.n>a.n?b:a); if(!/^\d{2}:\d{2}$/.test(u.ult||'')) return '';
-  const m=Math.min(+u.ult.slice(0,2)*60+ +u.ult.slice(3)+PRAZO_MIN,23*60+59); return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
+  const m=Math.min(+u.ult.slice(0,2)*60+ +u.ult.slice(3)+prazoMin(stId),23*60+59); return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
 function prazoDe(prz,stId,clsId,dia){ return ((prz||{})[stId]||{})[dia]||prazoAuto(stId,clsId,dia); }
 function prazosHoje(prz,stId){ const dia=hojeISO(), man=((prz||{})[stId]||{})[dia];
   if(man) return [{txt:'todas as classes',h:man}];
   return S.classes.map(c=>({txt:c.name,h:prazoAuto(stId,c.id,dia)})).filter(x=>x.h); }
 function prazosTxt(prz,stId){ const L=prazosHoje(prz,stId); if(!L.length) return '';
-  return `<p class="note"><b>Prazo para pedidos à Comissão de Protestos hoje:</b> ${L.map(x=>`${esc(x.txt)} até às <b>${esc(x.h)}</b>`).join(' · ')}. <span class="mute">(Hora de chegada do último barco da última regata do dia + ${PRAZO_MIN} min.)</span></p>`; }
+  return `<p class="note"><b>Prazo para pedidos à Comissão de Protestos hoje:</b> ${L.map(x=>`${esc(x.txt)} até às <b>${esc(x.h)}</b>`).join(' · ')}. <span class="mute">(Hora de chegada do último barco da última regata do dia + ${prazoMin(stId)} min.)</span></p>`; }
 function audTxt(a){ return a&&(a.hora||a.dia)?`${esc(fmtDia(a.dia))} ${esc(a.hora||'')}${a.local?' · '+esc(a.local):''}`:'a marcar'; }
 
 /* Separador «Pedidos»: só o prazo e o formulário */
@@ -433,7 +434,7 @@ function secJuriGest(stFilt,semTabs,com){
   const pp=(JURI.full.prazos||{})[st.id]||{}, podePrazo=isAdmin()||isJuizDe(st)||orgDe(st), cpOk=!com||com==='cp', crOk=!com||com==='cr';
   return `${semTabs?'':`<div class="tabs" role="group" aria-label="Etapa">${sts.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===st.id}">${esc(s.name)}</button>`).join('')}</div>`}
    ${pend.some(p=>pedGrupo(p.tipo)==='d')?`<h3 style="margin:12px 0 6px;color:#b91c1c">⚠ Desistências por tratar</h3>${pend.filter(p=>pedGrupo(p.tipo)==='d').map(cardPedido).join('')}`:''}
-   ${cpOk?`<div class="card"><h2>Prazo para pedidos · ${esc(st.name)}</h2>${prazosTxt(JURI.full.prazos,st.id)}<p class="note">Automático: hora de chegada do último barco da última regata do dia de cada classe + ${PRAZO_MIN} min (preenchida no editor da regata). O prazo manual abaixo, se existir, substitui o automático nesse dia para todas as classes.</p>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem prazo marcado.</p>'}
+   ${cpOk?`<div class="card"><h2>Prazo para pedidos · ${esc(st.name)}</h2>${prazosTxt(JURI.full.prazos,st.id)}<p class="note">Automático: hora de chegada do último barco da última regata do dia de cada classe + ${prazoMin(st.id)} min (preenchida no editor da regata). O prazo manual abaixo, se existir, substitui o automático nesse dia para todas as classes.</p>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem prazo marcado.</p>'}
     ${podePrazo?`<div class="row"><input type="date" id="przDia" value="${hojeISO()}"><input type="time" id="przHora"><button class="sm" data-act="przsave">Gravar prazo</button><span class="mute">Hora vazia apaga o prazo desse dia.</span></div>`:''}</div>`:''}
    ${cpOk?cardAlertas(st):''}${semTabs?'':(cpOk?cardOTW(st):'')+cardConflitos(st)}
    ${isAdmin()&&crOk?`<p class="note" style="margin:8px 0"><a href="${esc(location.href.split('#')[0])}#tv-${esc(st.id)}" target="_blank" rel="noopener">Abrir o ecrã para a TV do secretariado ↗</a> (audiências, decisões e avisos a passar sozinhos · só com a sessão da ARVS)</p>`:''}
@@ -1505,7 +1506,7 @@ function raceEditor(){
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(c.name)} · ${esc(stage(E.stage).name)} · R${E.n}</h2><button class="ghost" data-act="closeeditor">Fechar sem gravar</button></div>
    <div class="row" style="margin:12px 0 4px;gap:14px;flex-wrap:wrap"><label class="fld" style="margin:0"><span>Dia da regata</span><input type="date" data-ed="dia" value="${esc(E.dia||'')}"></label>
      <label class="fld" style="margin:0"><span>Hora de chegada do último barco</span><input type="time" data-ed="ult" value="${esc(E.ult||'')}"></label>
-     <span class="note" style="max-width:34em">O prazo para pedidos à Comissão de Protestos desta classe é a hora do último barco da <b>última regata do dia</b> + ${PRAZO_MIN} min. Se a hora vier escrita na folha, a leitura da fotografia preenche-a.${E.ultLida?` <b>Lida na folha: ${esc(E.ultLida)}</b> — confirme.`:''}</span></div>
+     <span class="note" style="max-width:34em">O prazo para pedidos à Comissão de Protestos desta classe é a hora do último barco da <b>última regata do dia</b> + ${prazoMin(E.stage)} min. Se a hora vier escrita na folha, a leitura da fotografia preenche-a.${E.ultLida?` <b>Lida na folha: ${esc(E.ultLida)}</b> — confirme.`:''}</span></div>
    ${fotoOn()?`<div class="row" style="margin:14px 0"><label class="btn" for="photoCam">Tirar fotografia</label><input id="photoCam" type="file" accept="image/*" capture="environment" style="display:none"><label class="btn" for="photoIn">Escolher da galeria</label><input id="photoIn" type="file" accept="image/*" style="display:none">
      <label class="row mute" style="gap:6px"><input type="checkbox" id="careful" ${E.careful?'checked':''}> leitura cuidadosa (mais lenta)</label></div>`:'<p class="mute">A leitura automática de fotografias não está disponível aqui; escreva as velas à mão.</p>'}
    ${E.photoUrl?`<p><img class="photo" src="${esc(E.photoUrl)}" alt="Folha de chegadas"></p>`:''}
@@ -2470,7 +2471,7 @@ function irDefeito(st){
     mastro:'no mastro de sinais localizado na sede do Clube', minSR:'45', minD:'45',
     programa:[{dia:'1',hora:'13:00',classes:'Todas as Classes',oque:'Sinal de Advertência para 1ª Regata do dia'},{dia:'2',hora:'12:00',classes:'Todas as Classes',oque:'Sinal de Advertência para 1ª Regata do dia'}],
     dia2Depois:false, reuniao:'Será realizada uma reunião de treinadores no 1º dia de regatas 2 horas antes do Sinal de Advertência para a 1ª Regata do dia',
-    regatas:[{classes:'Todas as classes',n:'5'}], ultimaAdv:'15:30',
+    regatas:[{classes:'Todas as classes',n:'5'}], ultimaAdv:'15:30', minProtesto:'60',
     bandeiras:[{c:'Optimist Infantil',b:'Bandeira da Classe Optimist com fundo Amarelo'},{c:'Optimist Juvenil',b:'Bandeira da classe Optimist com fundo Branco'},{c:'Laser Pico / Solo / Bic Techno',b:'Bandeira Q do C.I.S.'},{c:'ILCA 4 / Laser 4.7',b:'Bandeira da classe Laser com fundo Amarelo'},{c:'ILCA 6 / Laser Radial',b:'Bandeira da classe Laser com Fundo Branco'}],
     balizas:[{b:'Largada',f:'Cónica',c:'Vermelha'},{b:'Rondagem',f:'Cónica',c:'Amarela'},{b:'Chegada',f:'Esférica com Bandeira Azul',c:'Vermelha'},{b:'Nova Baliza',f:'Esférica',c:'Rosa'}],
     bandLargada:'Laranja', bandChegada:'azul',
@@ -2505,7 +2506,7 @@ function irSecoes(d,st){
   add('12.1',P(`A linha de chegada será estabelecida entre ${irB(`um mastro identificado por uma bandeira ${d.bandChegada}, colocado num barco da comissão de regatas e a baliza de chegada`)}.`));
   add('14.1',P('Os tempos limite e os tempos alvo são os seguintes:'),T(['Classe','Tempo limite (min)','Tempo limite Baliza 1 (min)','Tempo Alvo Regata (min)'],(d.tempos||[]).map(r=>[r.c,r.lim,r.b1,r.alvo])));
   add('15.2',P(`Os protestos, os pedidos de reparação ou de reabertura e todos os restantes pedidos e declarações às comissões são apresentados através da página do campeonato (${IR_URL}), dentro do tempo limite apropriado. Em caso de falha informática ou de outro motivo válido, podem ser entregues na secretaria da regata, localizada ${irFim(d.secretaria)||'(por preencher)'}, onde também podem ser obtidos os boletins de protesto.`));
-  add('15.3',P('O tempo limite para protestar será de **60 minutos** após o último barco dessa classe ter chegado na última regata do dia ou após a Comissão de Regatas assinale que não se realizarão mais regatas no dia, o que for mais tarde. A indicação da hora limite para protestar será afixada no quadro de avisos.'));
+  add('15.3',P(`O tempo limite para protestar será de ${irB((d.minProtesto==null?'60':d.minProtesto)+' minutos')} após o último barco dessa classe ter chegado na última regata do dia ou após a Comissão de Regatas assinale que não se realizarão mais regatas no dia, o que for mais tarde. A indicação da hora limite para protestar será afixada no quadro de avisos.`));
   add('15.4',P(`As notificações serão afixadas não mais tarde que 30 minutos após o tempo limite para protestar, informando os concorrentes sobre as audiências nas quais eles são uma parte ou para as quais foram indicados como testemunha e do horário das mesmas. As audiências terão lugar na sala de protestos situada ${irFim(d.sala)||'(por preencher)'}.`));
   add('16.1',P('Para constituir uma série, é necessário completar **1** regata.'));
   add('21.1',P(`Os barcos oficiais serão identificados com ${irB(irFim(d.barcos))}.`));
@@ -2521,9 +2522,11 @@ function irAlteracoes(antes,depois,st){
   A.forEach(s=>out.push({num:s.num,fora:true}));
   return out;
 }
+const irMinOk=x=>{ const n=Number(String(x).trim()); return Number.isInteger(n)&&n>0&&n<=600; };
 function irFalta(d){
   const f=[], v=x=>!String(x||'').trim();
   [['clube','nome do clube organizador'],['campo','campo de regatas'],['dia1','data do 1.º dia'],['quadro','quadro de avisos'],['mastro','local dos sinais em terra'],['minSR','minutos da bandeira SR'],['minD','minutos da bandeira D'],['ultimaAdv','hora limite do último dia'],['secretaria','local da secretaria'],['sala','sala de protestos'],['barcos','barcos oficiais'],['premios','prémios']].forEach(([k,n])=>{ if(v(d[k])) f.push(n); });
+  if(!irMinOk(d.minProtesto==null?'60':d.minProtesto)) f.push('tempo limite para protestar (minutos)');
   if(!(d.programa||[]).length) f.push('programa');
   else if(d.programa.some(r=>!(r.dia==='2'&&d.dia2Depois)&&v(r.hora))) f.push('horas do programa');
   if((d.programa||[]).some(r=>r.dia==='2')&&v(d.dia2)) f.push('data do 2.º dia');
@@ -2622,7 +2625,7 @@ function irPara(doc,ctx,text,x,w,size,center){
   linhas.forEach(ln=>{ ctx.cabe(lh); let cx=center?x+(w-ln.lw)/2:x; ln.l.forEach(o=>{ cx+=o.g; doc.setFont('helvetica',o.b?'bold':'normal'); doc.setFontSize(size); doc.text(o.p,cx,ctx.y); cx+=doc.getTextWidth(o.p); }); ctx.y+=lh; });
 }
 function irTabela(doc,ctx,b,x,w){
-  doc.autoTable({head:[b.head.map(irWin)],body:b.rows.map(r=>r.map(irWin)),startY:ctx.y-2,margin:{left:x,right:210-x-w,top:20,bottom:36},theme:'grid',
+  doc.autoTable({head:[b.head.map(irWin)],body:b.rows.map(r=>r.map(irWin)),startY:ctx.y-2,margin:{left:x,right:210-x-w,top:20,bottom:43},theme:'grid',
     styles:{font:'helvetica',fontSize:8.5,cellPadding:1.1,halign:'center',valign:'middle',textColor:[0,0,0],lineColor:[0,0,0],lineWidth:.15},
     headStyles:{fillColor:[255,255,255],textColor:[0,0,0],fontStyle:'bold'}, rowPageBreak:'avoid'});
   ctx.y=doc.lastAutoTable.finalY+4.5;
@@ -2634,11 +2637,11 @@ function irCaixa(doc,ctx,linhas,size){
 async function irPdf(st,E,op){
   const lib=await irLibs(), d=(op.previa?E.dados:E.rec.dados), {PDFDocument,StandardFonts,rgb,degrees}=window.PDFLib;
   const doc=new lib.jsPDF({unit:'mm',format:'a4'});
-  const ctx={y:20, cabe(h){ if(this.y+h>260){ doc.addPage(); this.y=20; } }};
-  const cabecalho=()=>{ doc.addImage(lib.cab,'JPEG',14,10,182,182*298/1657); ctx.y=50; };
+  const ctx={y:20, cabe(h){ if(this.y+h>254){ doc.addPage(); this.y=20; } }};
+  const cabecalho=()=>{ doc.addImage(lib.cab,'JPEG',14,10,182,182*357/2150); ctx.y=50; };
   const mapa=()=>{ const img=d.mapa==='lagos'&&!E.novoMapa?lib.mapaLagos:E.mapaB64?'data:image/jpeg;base64,'+E.mapaB64:null; if(!img) return;
     doc.addPage(); ctx.y=20; irCaixa(doc,ctx,['ANEXO A','CAMPOS DE REGATA'],13);
-    const ip=doc.getImageProperties(img); let w=180, h=w*ip.height/ip.width; if(h>255-ctx.y){ h=255-ctx.y; w=h*ip.width/ip.height; }
+    const ip=doc.getImageProperties(img); let w=180, h=w*ip.height/ip.width; if(h>252-ctx.y){ h=252-ctx.y; w=h*ip.width/ip.height; }
     doc.addImage(img,'JPEG',105-w/2,ctx.y,w,h); };
   cabecalho();
   const bloco=(b,x,w)=>{ if(b.t==='p'){ irPara(doc,ctx,b.text,x,w,10); ctx.y+=1.6; } else irTabela(doc,ctx,b,x,w); };
@@ -2676,6 +2679,7 @@ async function irPdf(st,E,op){
     if(doMeio) dir(p,'CONSELHO DE ARBITRAGEM REGIONAL – ASSOCIAÇÃO REGIONAL DE VELA DO SUL',67,F,8);
     dir(p,`PROVA DO CAMPEONATO DO ALGARVE ${S.season}`,55,FB,8); dir(p,`Página ${i+1} de ${pags.length}`,44,F,7);
     if(op.previa) p.drawText('PRÉ-VISUALIZAÇÃO – NÃO APROVADO',{x:105,y:210,size:28,font:FB,color:rgb(.8,.1,.1),opacity:.22,rotate:degrees(45)}); });
+  if(!op.aditamento) pags[0].drawImage(await out.embedJpg(lib.cab),{x:39.7,y:842-48-516*357/2150,width:516,height:516*357/2150});
   if(!op.aditamento) irPreambulo(pags[0],irSecoes(d,st)[0].blocos[0].text,F,FB,rgb);
   return out.save();
 }
@@ -2732,6 +2736,7 @@ function secIR(filt){
     <div class="grid2">${inp('bandLargada','Cor da bandeira da linha de largada')}${inp('bandChegada','Cor da bandeira da linha de chegada')}</div>
     <h3>Balizas (9.1)</h3>${tab('balizas',[['b','Baliza'],['f','Forma'],['c','Cor']],{b:'',f:'',c:''})}
     <h3>Tempos limite e tempos alvo (14.1)</h3>${tab('tempos',[['c','Classe'],['lim','Limite (min)','num'],['b1','Baliza 1 (min)','num'],['alvo','Alvo (min)','num']],{c:'',lim:'',b1:'',alvo:''})}
+    <h3>Protestos (15.3)</h3><div class="grid2">${inp('minProtesto','Tempo limite para protestar (minutos)','inputmode="numeric"')}</div>
     <h3>Barcos oficiais e prémios</h3>${inp('barcos','21.1 Barcos oficiais identificados com…')}${inp('premios','25.1 Os prémios serão atribuídos…')}
     ${area('extra','Instruções adicionais (opcional, um parágrafo por linha)',3)}
     <h3>Mapa da área de regata (Anexo A)</h3>
