@@ -2748,7 +2748,7 @@ function secIR(filt){
   const acoes=`<div class="card"><div class="row"><button data-act="irprever" ${E.busy?'disabled':''}>Pré-visualizar PDF</button>
     ${!fechado?`<button data-act="irgravar" ${E.busy?'disabled':''}>Guardar rascunho</button><button class="pri" data-act="irsubmeter" ${E.busy?'disabled':''}>Submeter para aprovação</button>`:`<button class="ghost" data-act="irretirar" ${E.busy?'disabled':''}>Retirar o pedido (voltar a editar)</button>`}
     ${pub&&!fechado&&(alt.length||mm||estado!=='publicado')?'<button class="ghost" data-act="irdescartar">Descartar alterações</button>':''}
-    <button class="ghost" data-act="irrecarregar">Recarregar</button></div>
+    <button class="ghost" data-act="irrecarregar">Repor a versão gravada</button></div>
     ${fechado&&aprova?`<hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><h3 style="margin-top:0">Aprovação</h3><p class="note">Confira a pré-visualização. Ao aprovar, o PDF é criado e fica logo público nos documentos e no quadro de avisos da etapa.</p>
       <div class="row"><button class="pri" data-act="iraprovar" ${E.busy?'disabled':''}>Aprovar e publicar</button></div>
       <label class="fld" style="margin-top:12px"><span>Motivo (obrigatório para devolver)</span><textarea data-irmotivo="1" rows="2">${esc(E.motivo||'')}</textarea></label><button class="warn" data-act="irdevolver" ${E.busy?'disabled':''}>Devolver ao clube</button>`:''}
@@ -2757,7 +2757,7 @@ function secIR(filt){
 }
 function irClick(a,t){
   const st=stage(V.stage); if(!st) return; const E=irEstado(st.id);
-  if(a==='irrecarregar'){ const go=()=>{ delete IR.m[st.id]; V.msg=null; render(); }; if(E.dirty) askConfirm('Há alterações por guardar. Recarregar e perdê-las?',go); else go(); return; }
+  if(a==='irrecarregar'){ const go=()=>{ delete IR.m[st.id]; V.msg=null; render(); }; if(E.dirty) askConfirm('Há alterações por guardar. Repor a versão gravada e perdê-las?',go); else go(); return; }
   if(!E.lido||!E.dados) return;
   if(a==='iradd'){ (E.dados[t.dataset.k]=E.dados[t.dataset.k]||[]).push(JSON.parse(t.dataset.novo)); E.dirty=true; render(); return; }
   if(a==='irdel'){ E.dados[t.dataset.k].splice(+t.dataset.i,1); E.dirty=true; render(); return; }
