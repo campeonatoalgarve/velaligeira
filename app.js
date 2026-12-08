@@ -2610,19 +2610,19 @@ function irLibs(){ if(!IR.pdf) IR.pdf=(async()=>{
 /* parágrafo com negritos (**…**), com mudança de página; devolve o novo y (mm) */
 function irPara(doc,ctx,text,x,w,size,center){
   doc.setFontSize(size); const lh=size*0.43;
-  const palavras=[]; irWin(text).split('**').forEach((seg,i)=>seg.split(/(\s+)/).forEach(p=>{ if(!p) return; if(/^\s+$/.test(p)) palavras.push({sp:true}); else palavras.push({p,b:i%2===1}); }));
+  const palavras=[]; irWin(text).split('**').forEach((seg,i)=>seg.split(/(\s+)/).forEach(p=>{ if(!p) return; if(/^\s+$/.test(p)) palavras.push({sp:true}); else if(/https?:/.test(p)) p.split(/(?<=\/)(?!\/)/).forEach((q,j)=>{ if(j) palavras.push({br:true}); palavras.push({p:q,b:i%2===1}); }); else palavras.push({p,b:i%2===1}); }));
   const larg=o=>{ doc.setFont('helvetica',o.b?'bold':'normal'); return doc.getTextWidth(o.p); };
   doc.setFont('helvetica','normal'); const esp=doc.getTextWidth(' ');
-  const linhas=[]; let l=[], lw=0, sp=false;
-  palavras.forEach(o=>{ if(o.sp){ sp=true; return; }
+  const linhas=[]; let l=[], lw=0, sp=false, br=false; /* br: um endereço pode mudar de linha depois de uma barra */
+  palavras.forEach(o=>{ if(o.sp){ sp=true; return; } if(o.br){ br=true; return; }
     let ow=larg(o); const add=(l.length&&sp?esp:0)+ow;
-    if(l.length&&sp&&lw+add>w){ linhas.push({l,lw}); l=[]; lw=0; }
+    if(l.length&&(sp||br)&&lw+add>w){ linhas.push({l,lw}); l=[]; lw=0; }
     const gap=l.length&&sp?esp:0;
     if(ow>w){ doc.setFont('helvetica',o.b?'bold':'normal'); doc.splitTextToSize(o.p,w).forEach(t=>{ if(l.length){ linhas.push({l,lw}); } const q={p:t,b:o.b,g:0}; l=[q]; lw=larg(q); }); }
     else { l.push({p:o.p,b:o.b,g:gap}); lw+=gap+ow; }
-    sp=false; });
+    sp=false; br=false; });
   if(l.length) linhas.push({l,lw});
-  linhas.forEach(ln=>{ ctx.cabe(lh); let cx=center?x+(w-ln.lw)/2:x; ln.l.forEach(o=>{ cx+=o.g; doc.setFont('helvetica',o.b?'bold':'normal'); doc.setFontSize(size); doc.text(o.p,cx,ctx.y); cx+=doc.getTextWidth(o.p); }); ctx.y+=lh; });
+  linhas.forEach((ln,i)=>{ ctx.cabe(lh); let cx=center?x+(w-ln.lw)/2:x; const n=ln.l.filter(o=>o.g).length, extra=!center&&n&&i<linhas.length-1?(w-ln.lw)/n:0; ln.l.forEach(o=>{ cx+=o.g?o.g+extra:0; doc.setFont('helvetica',o.b?'bold':'normal'); doc.setFontSize(size); doc.text(o.p,cx,ctx.y); cx+=doc.getTextWidth(o.p); }); ctx.y+=lh; });
 }
 function irTabela(doc,ctx,b,x,w){
   doc.autoTable({head:[b.head.map(irWin)],body:b.rows.map(r=>r.map(irWin)),startY:ctx.y-2,margin:{left:x,right:210-x-w,top:20,bottom:43},theme:'grid',
@@ -2666,7 +2666,6 @@ async function irPdf(st,E,op){
   irPara(doc,ctx,'**A Comissão de Regatas**',15,180,10); if(op.aprovado) irPara(doc,ctx,`Aprovado por ${op.aprovado} em ${quando}.`,15,180,9);
   if(!op.aditamento||op.mapaMudou) mapa();
   const nParte2=doc.internal.getNumberOfPages();
-  for(let i=1;i<=nParte2;i++){ doc.setPage(i); doc.addImage(lib.rod,'JPEG',15.1,267.7,19.6,19); }
 
   const modelo=await PDFDocument.load(lib.modelo), meio=await PDFDocument.load(doc.output('arraybuffer')), out=await PDFDocument.create();
   const F=await out.embedFont(StandardFonts.Helvetica), FB=await out.embedFont(StandardFonts.HelveticaBold);
@@ -2675,7 +2674,9 @@ async function irPdf(st,E,op){
   await junta(meio,meio.getPageIndices());
   if(!op.aditamento) await junta(modelo,[4]);
   const pags=out.getPages(), dir=(p,t,y,f,s)=>p.drawText(irWin(t),{x:553-f.widthOfTextAtSize(irWin(t),s),y,size:s,font:f,color:rgb(0,0,0)});
-  pags.forEach((p,i)=>{ const doMeio=op.aditamento||(i>=4&&i<4+nParte2);
+  const rod=await out.embedJpg(lib.rod);
+  pags.forEach((p,i)=>{ p.drawImage(rod,{x:42.8,y:29,width:54*399/387,height:54});
+    const doMeio=op.aditamento||(i>=4&&i<4+nParte2);
     if(doMeio) dir(p,'CONSELHO DE ARBITRAGEM REGIONAL – ASSOCIAÇÃO REGIONAL DE VELA DO SUL',67,F,8);
     dir(p,`PROVA DO CAMPEONATO DO ALGARVE ${S.season}`,55,FB,8); dir(p,`Página ${i+1} de ${pags.length}`,44,F,7);
     if(op.previa) p.drawText('PRÉ-VISUALIZAÇÃO – NÃO APROVADO',{x:105,y:210,size:28,font:FB,color:rgb(.8,.1,.1),opacity:.22,rotate:degrees(45)}); });
