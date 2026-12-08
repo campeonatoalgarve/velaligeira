@@ -1605,7 +1605,7 @@ async function pedirReabrir(){
     try{
       const r=JSON.parse(await gasCall('reabrirEpoca',CAP.code||'',S.rev||0));
       if(!r.ok) return erro(FECHO_ERR[r.code]||'Não foi possível reabrir ('+r.code+').');
-      delete S.history; HIST.p=null; await recarregarEstado();
+      delete S.history; HIST.p=null; IR.m={}; await recarregarEstado();
       V.fecho=null; V.ant=null; V.slStage=null; V.stage=(S.stages[0]||{}).id; V.hseason=0; V.hcls=null;
       V.msg=['ok',`A época ${r.season} está outra vez aberta.`]; render();
     }catch(e){ erro('Sem resposta do servidor. Atualize a página e veja em que época está.'); }
@@ -1628,7 +1628,7 @@ async function pedirFecho(){
       const d={rev:S.rev||0, nova:F.nova, historico:historicoDaEpoca(Object.keys(F.provas).filter(k=>F.provas[k])), etapas:et.map(st=>({de:st.id, dates:F.et[st.id].dates}))};
       const r=JSON.parse(await gasCall('fecharEpoca',CAP.code||'',d));
       if(!r.ok) return erro(FECHO_ERR[r.code]||'Não foi possível fechar a época ('+r.code+').');
-      delete S.history; HIST.p=null; await recarregarEstado();
+      delete S.history; HIST.p=null; IR.m={}; await recarregarEstado();
       V.fecho=null; V.ant=null; V.slStage=null; V.stage=(S.stages[0]||{}).id; V.hseason=0; V.hcls=null;
       V.msg=['ok',`Época ${d.nova} aberta. O ranking de ${d.historico.season} está no Histórico.`]; render();
     }catch(e){ erro('Sem resposta do servidor. Atualize a página e veja em que época está antes de tentar outra vez.'); }
@@ -2466,7 +2466,7 @@ function irDatasDaEtapa(st){ const t=String(st.dates||'').toLowerCase(), ano=(t.
 function irDefeito(st){
   const lagos=/lagos/i.test(st.name), clube=st.club?clubName(st.club):'', sede='na sede do '+(clube||'Clube'), [d1,d2]=irDatasDaEtapa(st);
   return {clube, apoios:lagos?'do Município de Lagos, Centro Náutico Sopromar, Marina de Lagos e MultiServiços':'',
-    campo:lagos?'Baía de Lagos':'', localidade:st.name, dia1:lagos?'2027-02-20':d1, dia2:lagos?'2027-02-21':d2,
+    campo:lagos?'Baía de Lagos':'', localidade:st.name, dia1:d1, dia2:d2,
     quadro:`O quadro oficial de avisos é o da página do campeonato (${IR_URL}). Os avisos aos concorrentes serão aí publicados e partilhados no grupo WhatsApp criado para a prova.`,
     mastro:'no mastro de sinais localizado na sede do Clube', minSR:'45', minD:'45',
     programa:[{dia:'1',hora:'13:00',classes:'Todas as Classes',oque:'Sinal de Advertência para 1ª Regata do dia'},{dia:'2',hora:'12:00',classes:'Todas as Classes',oque:'Sinal de Advertência para 1ª Regata do dia'}],
@@ -2537,11 +2537,13 @@ function irFalta(d){
 
 /* ---- servidor ---- */
 function irEstado(stId){ return IR.m[stId]||(IR.m[stId]={lido:false,busy:'',rec:null,dados:null,mapaB64:null,novoMapa:false,dirty:false,err:''}); }
+/* Dados da época anterior que passam para a nova: tudo menos as datas e o texto extra daquele ano. */
+function irHerdado(dados){ const d=irCopia(dados||{}); delete d.dia1; delete d.dia2; delete d.extra; return d; }
 async function irLer(st){
   const E=irEstado(st.id); if(E.busy) return; E.busy='ler';
   try{ const r=JSON.parse(await gasCall('irLer',CAP.code||'',st.id));
     if(!r.ok) E.err=r.code==='fn'?'O servidor ainda não tem o editor das Instruções de Regata (falta implementar a versão nova no Apps Script).':r.code==='denied'?'Sem permissão para esta etapa, ou a sessão expirou.':'Não foi possível ler ('+r.code+').';
-    else { E.rec=r.ir||null; E.dados=Object.assign(irDefeito(st),r.ir?irCopia(r.ir.dados):{}); E.mapaB64=r.mapa||null; E.novoMapa=false; E.dirty=false; E.err=''; }
+    else { E.rec=r.ir||null; E.dados=Object.assign(irDefeito(st),r.ir?irCopia(r.ir.dados):r.base?irHerdado(r.base.dados):{}); E.mapaB64=r.mapa||null; E.base=!r.ir&&r.base?r.base.epoca:''; E.novoMapa=!!(E.base&&E.mapaB64&&E.dados.mapa==='imagem'); E.dirty=false; E.err=''; }
   }catch(e){ E.err='Não foi possível ler: '+String(e&&e.message||e); }
   E.lido=true; E.busy=''; render();
 }
@@ -2721,7 +2723,8 @@ function secIR(filt){
     <p class="note">As IR em vigor dizem que a hora é anunciada no final do 1.º dia. Este botão publica o aviso no Quadro Oficial de Avisos da etapa (não precisa de aprovação).${rec.hora2?` Último aviso publicado: <b>${esc(rec.hora2.hora)}</b>, ${esc(quandoTxt(rec.hora2.at))}.`:''}</p>
     <div class="row"><input type="time" id="irHora2" aria-label="Hora do sinal de advertência no 2.º dia" value="${esc(E.hora2||'')}" data-irhora="1"><button class="pri" data-act="irhora2" ${E.busy?'disabled':''}>Publicar aviso</button></div></div>`:'';
   const estadoCard=`<div class="card" style="margin-bottom:14px"><h2 style="margin-bottom:6px">Instruções de Regata · ${esc(st.name)}</h2>
-    <p style="margin:0"><span class="badge ${(IR_EST[estado]||['b-none'])[0]}">${(IR_EST[estado]||['','Por preencher (valores do modelo)'])[1]}</span>${pub?` <span class="note">IR em vigor desde ${esc(quandoTxt(pub.at))}${(rec.ads||[]).length?` · ${rec.ads.length} aditamento(s)`:''}</span>`:''}</p>
+    <p style="margin:0"><span class="badge ${(IR_EST[estado]||['b-none'])[0]}">${(IR_EST[estado]||['',E.base?'Por submeter (dados da época anterior)':'Por preencher (valores do modelo)'])[1]}</span>${pub?` <span class="note">IR em vigor desde ${esc(quandoTxt(pub.at))}${(rec.ads||[]).length?` · ${rec.ads.length} aditamento(s)`:''}</span>`:''}</p>
+    ${!rec&&E.base?`<div class="msg warn">Já vem preenchido com o que o clube gravou na época <b>${esc(E.base)}</b>. Confirme as datas e reveja tudo antes de submeter.</div>`:''}
     ${estado==='devolvido'?`<div class="msg warn"><b>Motivo da devolução:</b> ${esc(rec.motivo||'')}</div>`:''}
     ${pub&&estado!=='submetido'?`<p class="note">As Instruções de Regata já estão publicadas. O que alterar aqui sai como <b>Aditamento n.º ${nAd}</b>, depois de aprovado. Atenção à instrução 3.1: afixar pelo menos 2 horas antes da 1.ª largada do dia (programa: até às 20:00 da véspera).</p>`:''}
     ${rec&&(rec.hist||[]).length?`<details><summary>Histórico</summary><ul class="log">${rec.hist.slice().reverse().map(h=>`<li>${esc(h.at)} · ${esc(h.by)} · ${esc(h.txt)}</li>`).join('')}</ul></details>`:''}</div>`;
