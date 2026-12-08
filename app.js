@@ -2016,7 +2016,7 @@ document.addEventListener('click', async ev=>{
   if(t.dataset.usrtab){ readUsers(); V.usrTab=t.dataset.usrtab; if(Array.isArray(USERS)) USERS.forEach(u=>delete u._fica); render(); return; }
   if(t.dataset.cat!==undefined&&t.classList.contains('chip')){ V.cat=t.dataset.cat; render(); return; }
   if(t.dataset.rk){ V.rk=t.dataset.rk; render(); return; }
-  if(t.dataset.stage){ V.stage=t.dataset.stage; render(); return; }
+  if(t.dataset.stage){ V.stage=t.dataset.stage; { const m=(location.hash||'').match(/^#(quadro|pedidos|resultados|sinais)-/); if(m) history.replaceState(null,'',location.pathname+location.search+'#'+m[1]+'-'+V.stage); } render(); return; }
   if(t.dataset.etab){ if(V.etab==='quadro'&&t.dataset.etab!=='quadro') delete LIDO[V.stage]; V.etab=t.dataset.etab; V.etabStage=V.stage; if(V.etab==='pedidos'){ JURI.sent=null; } const id=V.stage; history.replaceState(null,'',location.pathname+location.search+'#'+({class:'resultados',quadro:'quadro',pedidos:'pedidos'}[V.etab])+'-'+id); render(); return; }
   if(t.dataset.hseason){ V.hseason=+t.dataset.hseason; V.hcls=null; render(); return; }
   if(t.dataset.hcls){ V.hcls=t.dataset.hcls; render(); return; }
@@ -2190,13 +2190,23 @@ function render(){
   if(r==='tv'){ if(!document.getElementById('tvcss')){ const c=document.createElement('style'); c.id='tvcss'; c.textContent=TV_CSS; document.head.append(c); } $('#root').innerHTML=viewTV(); return; } const v=r==='ranking'?viewRanking():r==='etapas'?viewEtapas():r==='historico'?viewHistorico():r==='documentos'?viewDocumentos():r==='clubes'?viewClubes():viewInicio();
   $('#root').innerHTML=header()+loginBox()+'<main>'+v+'</main>'+`<footer class="band"><div class="wrap">Associação Regional de Vela do Sul · Campeonato do Algarve ${esc(S.season)}. ${S.updated?'Atualizado: '+esc(new Date(S.updated).toLocaleString('pt-PT')):''}${gasFootLink()}</div></footer>`;
   const cz=document.getElementById('coast'); if(cz){ coastRO.disconnect(); coastRO.observe(cz); drawCoast(); }
+  try{ sessionStorage.setItem('ca_pos',JSON.stringify({stage:V.stage,cls:V.cls,cat:V.cat,etab:V.etab,etabStage:V.etabStage,sec:V.sec,rk:V.rk,hseason:V.hseason,hcls:V.hcls})); }catch(e){}
 }
 function route(){ const h=(location.hash||'#inicio').slice(1); if(h==='tv'||h.startsWith('tv-')){ V.route='tv'; V.tvStage=h.slice(3); TV.i=0; render(); return; }
   const m=h.match(/^(quadro|pedidos|resultados|sinais)-(.+)$/);
   if(m&&S.stages.some(s=>s.id===m[2])){ V.route='etapas'; V.stage=m[2]; V.etab={quadro:'quadro',pedidos:'pedidos',resultados:'class',sinais:'class'}[m[1]]; V.etabStage=m[2]; render(); window.scrollTo(0,0); return; }
   V.route=['inicio','ranking','etapas','historico','documentos','clubes'].includes(h)?h:'inicio'; render(); window.scrollTo(0,0); }
 window.addEventListener('hashchange', route);
+let CA_POS=null; try{ CA_POS=sessionStorage.getItem('ca_pos'); }catch(e){}
 route();
+/* Atualizar a página (F5) mantém a etapa, o separador e a classe em que estava (só neste separador do navegador) */
+try{ const p=JSON.parse(CA_POS||'null'), h=(location.hash||'').slice(1);
+  if(p&&!sessionStorage.getItem('ca_view')){ const espec=/^(quadro|pedidos|resultados|sinais)-/.test(h);
+    if(!espec&&p.stage&&S.stages.some(s=>s.id===p.stage)){ V.stage=p.stage; if(p.etab&&p.etabStage===p.stage){ V.etab=p.etab; V.etabStage=p.etabStage; } }
+    if(p.cls&&S.classes.some(c=>c.id===p.cls)) V.cls=p.cls;
+    if(typeof p.cat==='string') V.cat=p.cat;
+    if(p.sec) V.sec=p.sec; if(p.rk) V.rk=p.rk; if(p.hseason!=null) V.hseason=p.hseason; if(p.hcls) V.hcls=p.hcls;
+    render(); } }catch(e){}
 try{ const sv=JSON.parse(sessionStorage.getItem('ca_view')||'null'); if(sv){ sessionStorage.removeItem('ca_view'); Object.assign(V,{sec:sv.sec,cls:sv.cls,stage:sv.stage}); V.backTo=sv.route; } }catch(e){}
 if(window.GAS){ CAP.gas=true;
   CAP.downloads={save:async({filename,data})=>{ const u=URL.createObjectURL(data); const a=document.createElement('a'); a.href=u; a.download=filename; a.target='_blank'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(u); a.remove(); },60000); }};
