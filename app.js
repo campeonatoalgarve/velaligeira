@@ -2743,7 +2743,7 @@ function secIR(filt){
     ${area('extra','Instruções adicionais (opcional, um parágrafo por linha)',3)}
     <h3>Mapa da área de regata (Anexo A)</h3>
     ${imgMapa?`<img class="photo" src="${imgMapa}" alt="Mapa da área de regata">`:'<p class="mute">Ainda sem mapa.</p>'}
-    ${fechado?'':`<div class="row"><label class="btn" style="cursor:pointer">${imgMapa?'Trocar a imagem':'Escolher a imagem'}<input type="file" accept="image/*" data-irmapa="1" style="display:none"></label></div>`}</div>`;
+    ${fechado?'':`<div class="row"><label class="btn" style="cursor:pointer">${imgMapa?'Trocar a imagem':'Escolher a imagem'}<input type="file" accept="image/*" data-irmapa="1" style="display:none"></label><button type="button" data-act="irmapacriar">Criar no mapa</button></div>`}</div>`;
   const altBox=(pub&&(alt.length||mm))?`<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Alterações em relação ao que está em vigor</h3>${alt.map(a=>`<p style="margin:8px 0 2px"><b>${irNomeSec(a.num)}</b>${a.fora?' – eliminada':''}</p>${(a.blocos||[]).map(irBlocoHtml).join('')}`).join('')}${mm?'<p><b>Anexo A</b> – mapa novo</p>':''}</div>`:'';
   const acoes=`<div class="card"><div class="row"><button data-act="irprever" ${E.busy?'disabled':''}>Pré-visualizar PDF</button>
     ${!fechado?`<button data-act="irgravar" ${E.busy?'disabled':''}>Guardar rascunho</button><button class="pri" data-act="irsubmeter" ${E.busy?'disabled':''}>Submeter para aprovação</button>`:`<button class="ghost" data-act="irretirar" ${E.busy?'disabled':''}>Retirar o pedido (voltar a editar)</button>`}
@@ -2764,6 +2764,7 @@ function irClick(a,t){
   if(a==='irgravar'){ irGravar(st); return; }
   if(a==='irsubmeter'){ irSubmeter(st); return; }
   if(a==='irprever'){ irPrever(st); return; }
+  if(a==='irmapacriar'){ if(!(E.rec&&E.rec.estado==='submetido')) irMapaAbrir(st); return; }
   if(a==='iraprovar'){ askConfirm(E.rec.pub?`Aprovar e publicar o Aditamento n.º ${irProxAdit(st)} da etapa ${st.name}? Fica logo público.`:`Aprovar e publicar as Instruções de Regata da etapa ${st.name}? Ficam logo públicas.`+(docsEtapa(st).some(x=>x.type==='Instruções de Regata')?' Substituem o PDF das IR que já está publicado.':''),()=>irAprovar(st)); return; }
   if(a==='irdevolver'){ const m=(E.motivo||'').trim(); if(!m){ V.msg=['err','Escreva o motivo da devolução.']; render(); return; }
     irPedir(st,'irDevolver',[E.rec.ver,m],'Devolvido ao clube, com o motivo.').then(r=>{ if(r.ok){ E.rec=r.ir; E.motivo=''; render(); } }); return; }
@@ -2788,6 +2789,88 @@ document.addEventListener('change',async ev=>{ const t=ev.target; if(!t.dataset)
     render(); return; }
   if(t.dataset.ir&&irValor(t)) render(); });
 window.addEventListener('beforeunload',ev=>{ if(Object.values(IR.m).some(E=>E.dirty)){ ev.preventDefault(); ev.returnValue=''; } });
+
+/* ---- mapa do campo de regatas (Anexo A) feito na página: OpenStreetMap + circunferência ---- */
+const IRM_C=[[/lagos/i,37.095,-8.650],[/portim/i,37.100,-8.530],[/albufeira/i,37.070,-8.255],[/vilamoura|quarteira/i,37.060,-8.115],[/faro/i,36.975,-7.915],[/olh/i,37.005,-7.830],[/fu[sz]eta/i,37.035,-7.740],[/tavira/i,37.105,-7.605],[/guadiana|santo ant|vrsa|vila real/i,37.165,-7.385]];
+const IRM_N=1200, IRM_K=1.5;
+const irmX=(lon,z)=>(lon+180)/360*256*2**z, irmY=(lat,z)=>(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*256*2**z;
+const irmLon=(x,z)=>x/(256*2**z)*360-180, irmLat=(y,z)=>Math.atan(Math.sinh(Math.PI*(1-2*y/(256*2**z))))*180/Math.PI;
+function irMapaAbrir(st){
+  const E=irEstado(st.id), g=E.dados.campoMapa, def=IRM_C.find(c=>c[0].test(st.name))||[null,37.05,-8.0];
+  const M={z:g?g.z:13, lat:g?g.vlat:def[1], lon:g?g.vlon:def[2], campos:g&&g.campos&&g.campos.length?g.campos.map(c=>Object.assign({},c)):[{r:800}], sel:0, tiles:new Map()};
+  const el=document.createElement('div'); el.className='dlg';
+  el.innerHTML=`<div class="card" role="dialog" aria-modal="true" aria-label="Mapa do campo de regatas" style="max-width:640px;max-height:96vh;overflow:auto">
+    <p style="margin:0 0 8px"><b>Campo de regatas</b> · arraste para mover o mapa e toque no sítio onde fica o centro do campo. Pode marcar até três (A, B e C).</p>
+    <div class="row" data-m="campos" role="group" aria-label="Campo a marcar" style="margin-bottom:8px"></div>
+    <canvas width="${IRM_N}" height="${IRM_N}" style="width:100%;max-width:60vh;display:block;margin:0 auto;touch-action:none;cursor:crosshair;background:#aad3df"></canvas>
+    <div class="row" style="margin:8px 0;align-items:center"><button type="button" data-m="mais" aria-label="Aproximar">＋</button><button type="button" data-m="menos" aria-label="Afastar">－</button>
+      <label style="display:flex;gap:8px;align-items:center;flex:1">Raio <input type="range" min="100" max="3000" step="50" value="800" style="flex:1"> <b data-m="raio" style="min-width:5em"></b></label></div>
+    <p class="note" data-m="aviso" role="status"></p>
+    <div class="row"><button type="button" class="pri" data-m="usar">Usar este mapa</button><button type="button" data-m="fechar">Cancelar</button></div></div>`;
+  document.body.appendChild(el);
+  const cv=el.querySelector('canvas'), x=cv.getContext('2d'), q=s=>el.querySelector(`[data-m=${s}]`), aviso=t=>{ q('aviso').textContent=t||''; };
+  const tile=(base,z,tx,ty)=>{ const u=`${base}/${z}/${tx}/${ty}.png`; let t=M.tiles.get(u);
+    if(!t){ t=new Image(); t.crossOrigin='anonymous'; t.onload=()=>{ t.ok=true; desenha(); }; t.onerror=()=>{ t.falhou=true; desenha(); }; t.src=u; M.tiles.set(u,t); } return t; };
+  /* posição no mapa -> ponto da imagem */
+  const ponto=(lat,lon)=>[IRM_N/2+(irmX(lon,M.z)-irmX(M.lon,M.z))*IRM_K, IRM_N/2+(irmY(lat,M.z)-irmY(M.lat,M.z))*IRM_K];
+  const texto=(t,px,py,size,al)=>{ x.font=`bold ${size}px Arial,sans-serif`; x.textAlign=al||'center'; x.lineJoin='round'; x.lineWidth=size/4; x.strokeStyle='#fff'; x.strokeText(t,px,py); x.fillStyle='#000'; x.fillText(t,px,py); };
+  let falta=0, falhas=0, mar=false;
+  function desenha(){
+    if(!el.isConnected) return;
+    x.fillStyle='#aad3df'; x.fillRect(0,0,IRM_N,IRM_N); falta=0; falhas=0; mar=false;
+    const lado=256*IRM_K, x0=irmX(M.lon,M.z)-IRM_N/2/IRM_K, y0=irmY(M.lat,M.z)-IRM_N/2/IRM_K, max=2**M.z;
+    for(const [base,principal] of [['https://tile.openstreetmap.org',true],['https://tiles.openseamap.org/seamark',false]])
+      for(let tx=Math.floor(x0/256);tx*256<x0+IRM_N/IRM_K;tx++) for(let ty=Math.floor(y0/256);ty*256<y0+IRM_N/IRM_K;ty++){
+        if(ty<0||ty>=max) continue; const t=tile(base,M.z,((tx%max)+max)%max,ty);
+        if(t.ok){ x.drawImage(t,(tx*256-x0)*IRM_K,(ty*256-y0)*IRM_K,lado+.5,lado+.5); if(!principal) mar=true; }
+        else if(principal){ if(t.falhou) falhas++; else falta++; } }
+    M.campos.forEach((c,i)=>{ if(c.lat==null) return;
+      const [cx,cy]=ponto(c.lat,c.lon), rp=c.r/(156543.03392*Math.cos(c.lat*Math.PI/180)/2**M.z)*IRM_K;
+      x.save(); x.beginPath(); x.arc(cx,cy,rp,0,2*Math.PI); x.fillStyle='rgba(255,230,0,.35)'; x.fill(); x.clip();
+      x.strokeStyle='rgba(20,60,140,.55)'; x.lineWidth=3; for(let d=-2*rp;d<2*rp;d+=22){ x.beginPath(); x.moveTo(cx+d-rp,cy+rp); x.lineTo(cx+d+rp,cy-rp); x.stroke(); } x.restore();
+      x.beginPath(); x.arc(cx,cy,rp,0,2*Math.PI); x.strokeStyle='#c00'; x.lineWidth=5; x.stroke();
+      texto(M.campos.length>1?'CAMPO '+'ABC'[i]:'ÁREA DE REGATA',cx,Math.max(40,cy-rp-16),34); });
+    /* norte, escala e origem do mapa */
+    x.fillStyle='#000'; x.beginPath(); x.moveTo(IRM_N-60,30); x.lineTo(IRM_N-38,92); x.lineTo(IRM_N-60,78); x.lineTo(IRM_N-82,92); x.closePath(); x.fill(); texto('N',IRM_N-60,130,32);
+    const mpp=156543.03392*Math.cos(M.lat*Math.PI/180)/2**M.z/IRM_K, m=[5000,2000,1000,500,200,100,50].find(v=>v/mpp<=300)||50, w=m/mpp;
+    x.fillStyle='#000'; x.fillRect(30,IRM_N-40,w,8); x.fillRect(30,IRM_N-52,4,20); x.fillRect(26+w,IRM_N-52,4,20); texto(m>=1000?m/1000+' km':m+' m',30+w/2,IRM_N-58,26);
+    texto('© OpenStreetMap'+(mar?' · OpenSeaMap':''),IRM_N-14,IRM_N-14,22,'right');
+    const r=M.campos[M.sel].r; q('raio').textContent=r>=1000?(r/1000).toLocaleString('pt-PT')+' km':r+' m';
+    aviso(falhas?'Parte do mapa não carregou. Verifique a ligação à internet e aproxime ou afaste para tentar de novo.':'');
+  }
+  const zoom=d=>{ const z=Math.max(10,Math.min(16,M.z+d)); if(z===M.z) return; M.z=z; for(const [u,t] of M.tiles) if(t.falhou) M.tiles.delete(u); desenha(); };
+  /* botões dos campos A, B e C */
+  function botoes(){
+    const g=q('campos'); g.innerHTML=M.campos.map((c,i)=>`<button type="button" class="${i===M.sel?'pri':''}" aria-pressed="${i===M.sel}" data-c="${i}">Campo ${'ABC'[i]}</button>`).join('')
+      +(M.campos.length<3?'<button type="button" data-c="mais">+ campo</button>':'')+(M.campos.length>1?`<button type="button" data-c="menos">Remover ${'ABC'[M.sel]}</button>`:'');
+    g.querySelectorAll('button').forEach(b=>b.onclick=()=>{ const k=b.dataset.c;
+      if(k==='mais'){ M.campos.push({r:M.campos[M.sel].r}); M.sel=M.campos.length-1; }
+      else if(k==='menos'){ M.campos.splice(M.sel,1); M.sel=Math.max(0,M.sel-1); }
+      else M.sel=+k;
+      el.querySelector('input').value=M.campos[M.sel].r; botoes(); desenha(); });
+  }
+  let p=null;
+  cv.addEventListener('pointerdown',ev=>{ p={x:ev.clientX,y:ev.clientY,mx:irmX(M.lon,M.z),my:irmY(M.lat,M.z),moveu:false}; cv.setPointerCapture(ev.pointerId); });
+  cv.addEventListener('pointermove',ev=>{ if(!p) return; const dx=ev.clientX-p.x, dy=ev.clientY-p.y; if(Math.hypot(dx,dy)>6) p.moveu=true; if(!p.moveu) return;
+    const k=IRM_N/cv.getBoundingClientRect().width/IRM_K; M.lon=irmLon(p.mx-dx*k,M.z); M.lat=irmLat(p.my-dy*k,M.z); desenha(); });
+  cv.addEventListener('pointerup',ev=>{ if(p&&!p.moveu){ const b=cv.getBoundingClientRect(), k=IRM_N/b.width/IRM_K;
+      Object.assign(M.campos[M.sel],{lat:irmLat(irmY(M.lat,M.z)+((ev.clientY-b.top)-b.height/2)*k,M.z), lon:irmLon(irmX(M.lon,M.z)+((ev.clientX-b.left)-b.width/2)*k,M.z)}); desenha(); } p=null; });
+  cv.addEventListener('pointercancel',()=>{ p=null; });
+  cv.addEventListener('wheel',ev=>{ ev.preventDefault(); zoom(ev.deltaY<0?1:-1); },{passive:false});
+  el.querySelector('input').addEventListener('input',ev=>{ M.campos[M.sel].r=+ev.target.value; desenha(); });
+  const fechar=()=>{ el.remove(); removeEventListener('hashchange',fechar); removeEventListener('keydown',tecla); };
+  const tecla=ev=>{ if(ev.key==='Escape') fechar(); };
+  addEventListener('hashchange',fechar); addEventListener('keydown',tecla);
+  el.querySelector('input').value=M.campos[M.sel].r; botoes();
+  q('mais').onclick=()=>zoom(1); q('menos').onclick=()=>zoom(-1); q('fechar').onclick=fechar;
+  q('usar').onclick=()=>{ const vazio=M.campos.findIndex(c=>c.lat==null);
+    if(vazio>=0){ aviso(M.campos.length>1?`Falta marcar no mapa o centro do Campo ${'ABC'[vazio]} (ou remova-o).`:'Toque primeiro no mapa para marcar o centro do campo de regatas.'); return; }
+    desenha(); if(falta){ aviso('O mapa ainda está a carregar. Aguarde um momento e carregue de novo.'); return; }
+    if(falhas) return;
+    let b64; try{ b64=cv.toDataURL('image/jpeg',.85).split(',')[1]; }catch(e){ aviso('Não foi possível criar a imagem neste navegador.'); return; }
+    E.mapaB64=b64; E.novoMapa=true; E.dados.mapa='imagem'; E.dados.campoMapa={campos:M.campos,z:M.z,vlat:M.lat,vlon:M.lon}; E.dirty=true; fechar(); render(); };
+  desenha();
+}
 
 /* ---------- arranque ---------- */
 function render(){
