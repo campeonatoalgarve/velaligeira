@@ -2755,7 +2755,7 @@ function secIR(filt){
     ${fechado&&aprova?`<hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><h3 style="margin-top:0">Aprovação</h3><p class="note">Confira a pré-visualização. Ao aprovar, o PDF é criado e fica logo público nos documentos e no quadro de avisos da etapa.</p>
       <div class="row"><button class="pri" data-act="iraprovar" ${E.busy?'disabled':''}>Aprovar e publicar</button></div>
       <label class="fld" style="margin-top:12px"><span>Motivo (obrigatório para devolver)</span><textarea data-irmotivo="1" rows="2">${esc(E.motivo||'')}</textarea></label><button class="warn" data-act="irdevolver" ${E.busy?'disabled':''}>Devolver ao clube</button>`:''}
-    ${fechado&&!aprova?'<p class="note">Aguarda a ARVS ou o Presidente da Comissão de Regatas da etapa.</p>':''}</div>`;
+    ${fechado&&!aprova?'<p class="note">Aguarda a aprovação da ARVS ou do Presidente da Comissão de Regatas da etapa.</p>':''}</div>`;
   return tabs+estadoCard+horaCard+(fechado?`<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">${pub?'Alteração submetida':'Parte 2 submetida'}</h3>${pub?'<p class="note">Ver as alterações abaixo.</p>':irSecoes(d,st).map(s=>`<p style="margin:8px 0 2px"><b>${irNomeSec(s.num)}</b></p>${s.blocos.map(irBlocoHtml).join('')}`).join('')+(imgMapa?`<p><b>Anexo A</b></p><img class="photo" src="${imgMapa}" alt="Mapa da área de regata">`:'')}</div>`:form)+altBox+acoes;
 }
 function irClick(a,t){
