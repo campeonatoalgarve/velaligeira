@@ -363,7 +363,7 @@ function confPedido(){ const r=JURI.rec; if(!JURI.sent) return '';
   const linhas=r?[['N.º do pedido',r.n],['Entregue em',r.at],['Tipo',r.tipo],['Etapa',r.etapa],r.cls?['Classe',r.cls]:null,r.vela?['Vela',r.vela]:null].filter(Boolean):[];
   return `<div id="pedConf" tabindex="-1" class="msg ok" role="status" style="margin-top:14px;border-width:2px;padding:18px"><h3 style="margin:0 0 6px">✔ Pedido entregue${r?' · n.º '+esc(r.n):''}</h3><p style="margin:0 0 10px">${esc(JURI.sent)}</p>
    ${linhas.length?`<table style="width:auto;margin:0 0 12px"><tbody>${linhas.map(([k,v])=>`<tr><th style="text-align:left;padding:2px 14px 2px 0">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`:''}
-   <div class="row"><button class="pri" data-act="pedoutro">Entregar outro pedido</button>${r&&r.conta?`<button class="ghost" data-act="pedver">Ver o estado do pedido</button>`:`<button class="ghost" data-act="pedcopiar">Copiar comprovativo</button>`}</div><div class="mute" id="pedCopiado" style="margin-top:6px"></div></div>`; }
+   <div class="row"><button class="pri" data-act="pedoutro">Entregar outro pedido</button><button class="ghost" data-act="pedver">${r&&r.conta?'Ver o estado do pedido':'Ver no Quadro de Avisos'}</button><button class="ghost" data-act="pedcopiar">Copiar comprovativo</button></div><div class="mute" id="pedCopiado" style="margin-top:6px"></div></div>`; }
 function formPedido(st){ if(JURI.sent&&JURI.rec) return confPedido(); if(isAthlete()&&!minhasEnts().length) return '<div class="msg warn" style="margin-top:14px">A sua conta de atleta ainda não está ativa, por isso não pode entregar pedidos com ela. Veja a Área reservada.</div>';
   const f=JURI.form, v=k=>esc(f[k]||''), eu=temAtleta()?(f._eu||'1'):'', A=(isAthlete()||eu==='1')?atlPrefill(f):null, C=A||classesDe(st), g=f.tipo?pedGrupo(f.tipo):'', ro=A?' readonly':'';
   const inp=(k,lab,extra='')=>`<label class="fld"><span>${lab}</span><input data-pf="${k}" value="${v(k)}" ${extra}></label>`;
@@ -2322,7 +2322,7 @@ document.addEventListener('click', async ev=>{
   if(a==='cfapagar'){ await cfGravar(t.dataset.stage,true); return; }
   if(a==='pedenviar'){ await enviarPedido(); return; }
   if(a==='pedoutro'){ JURI.sent=null; JURI.rec=null; JURI.ferr=null; V.pedForm=true; render(); return; }
-  if(a==='pedver'){ JURI.sent=null; JURI.rec=null; V.sec=isAthlete()?'juri':'eu-juri'; location.hash='#clubes'; render(); return; }
+  if(a==='pedver'){ const conta=JURI.rec&&JURI.rec.conta; JURI.sent=null; JURI.rec=null; if(conta){ V.sec=isAthlete()?'juri':'eu-juri'; location.hash='#clubes'; render(); } else { V.etab='quadro'; V.pedForm=false; render(); } return; }
   if(a==='pedcopiar'){ const r=JURI.rec||{}, txt=`Pedido n.º ${r.n} entregue em ${r.at}. ${r.tipo}${r.etapa?' · '+r.etapa:''}${r.cls?' · '+r.cls:''}${r.vela?' · vela '+r.vela:''}. Campeonato do Algarve de Vela Ligeira.`; let ok=false; try{ await navigator.clipboard.writeText(txt); ok=true; }catch(e){} const el=document.getElementById('pedCopiado'); if(el) el.textContent=ok?'Comprovativo copiado.':txt; return; }
   if(a==='pedreload'){ await rascFlushAll(); JURI.full=null; render(); return; }
   if(a==='retconf'){ const id=t.dataset.id; (JURI.edit[id]=JURI.edit[id]||{}).estado='registado'; await pedGravar(id); return; }
