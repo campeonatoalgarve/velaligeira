@@ -2835,10 +2835,10 @@ function secAvc(filt){
   const E=irEstado(st.id); if(!E.lido&&!E.err){ irLer(st); return tabs+'<p class="mute">A carregar…</p>'; }
   const pub=!E.err&&E.rec&&E.rec.pub, opts=[...(pub&&pub.dados.dia2Depois&&gereIR(st)?[['hora','Hora do 2.º dia de regatas']]:[]),...(!E.err&&(gereIR(st)||pub)?[['ir','Alteração às Instruções de Regata']]:[]),['outro','Outro assunto']];
   const tipo=opts.some(o=>o[0]===e.tipo)?e.tipo:'outro';
-  const sel=`<div class="card" style="margin-bottom:14px"><label class="fld" style="margin:0"><span>Assunto do aviso · ${esc(st.name)}</span><select data-avc="tipo" ${dis}>${opts.map(([k,n])=>`<option value="${k}" ${k===tipo?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
+  const sel=`<h2 style="margin:4px 0 10px">Avisos aos concorrentes · ${esc(st.name)}</h2><div class="card" style="margin-bottom:14px"><label class="fld" style="margin:0"><span>Assunto do aviso · ${esc(st.name)}</span><select data-avc="tipo" ${dis}>${opts.map(([k,n])=>`<option value="${k}" ${k===tipo?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
   if(tipo==='hora') return tabs+sel+irHoraCard(st,E);
   if(tipo==='ir') return tabs+sel+secIR(s=>s.id===st.id);
-  return tabs+sel+`<div class="card"><h2 style="margin-bottom:6px">Aviso aos Concorrentes · ${esc(st.name)}</h2>
+  return tabs+sel+`<div class="card">
     <p class="note">Para qualquer assunto que não seja a hora do 2.º dia nem uma alteração aos campos das Instruções de Regata: informações da Comissão de Protestos, ajustes ao programa, notas com imagem, etc. É publicado <b>logo</b>, sem aprovação, nos documentos e no Quadro Oficial de Avisos, como <b>n.º ${irProxAdit(st)}</b> (a mesma numeração dos aditamentos).</p>
     <label class="fld"><span>Assunto (título do aviso)</span><input data-avc="assunto" maxlength="80" value="${esc(e.assunto)}" placeholder="ex.: Alteração ao programa" ${dis}></label>
     <label class="fld"><span>Texto (uma linha em branco separa parágrafos; **negrito** com asteriscos duplos)</span><textarea data-avc="texto" rows="8" ${dis}>${esc(e.texto)}</textarea></label>
