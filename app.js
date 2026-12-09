@@ -451,14 +451,24 @@ function secJuriGest(stFilt,semTabs,com,clubMode){
   const pp=(JURI.full.prazos||{})[st.id]||{}, podePrazo=isAdmin()||isJuizDe(st)||orgDe(st), cpOk=!com||com==='cp', crOk=!com||com==='cr';
   return `${semTabs?'':`<div class="tabs" role="group" aria-label="Etapa">${sts.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===st.id}">${esc(s.name)}</button>`).join('')}</div>`}
    ${subHtml}${pend.some(p=>pedGrupo(p.tipo)==='d')?`<h3 style="margin:12px 0 6px;color:#b91c1c">⚠ Desistências por tratar</h3>${pend.filter(p=>pedGrupo(p.tipo)==='d').map(cardPedido).join('')}`:''}
-   ${cpOk?`<div class="card"><h2>Hora limite para protestos · ${esc(st.name)}</h2>${prazosTxt(JURI.full.prazos,st.id)}<p class="note">Automático: hora de chegada do último barco da última regata do dia de cada classe + ${prazoMin(st.id)} min (preenchida no editor da regata). O prazo manual abaixo substitui o automático: pode ser só de uma classe ou de todas ao mesmo tempo («Aplicar a todas»).</p>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem prazo marcado.</p>'}
-    ${podePrazo?formPrazos(st,pp):''}</div>`:''}
+   ${cpOk?(prazosTxt(JURI.full.prazos,st.id)||''):''}
    ${cpOk?cardAlertas(st):''}${semTabs?'':(cpOk?cardOTW(st):'')+(clubMode&&com!=='cp'?'':cardConflitos(st))}
    ${isAdmin()&&crOk?`<p class="note" style="margin:8px 0"><a href="${esc(location.href.split('#')[0])}#tv-${esc(st.id)}" target="_blank" rel="noopener">Abrir o ecrã para a TV do secretariado ↗</a> (audiências, decisões e avisos a passar sozinhos · só com a sessão da ARVS)</p>`:''}
    ${podePedirOficial(st)&&cpOk?formOficial(st):''}
    ${!list.length?'<div class="empty">Sem pedidos nesta etapa.</div>':pend.length?cartoes(pend.filter(p=>pedGrupo(p.tipo)!=='d')):'<div class="empty">Nada por tratar.</div>'}
    ${feitos.length?`<div class="row" style="margin:14px 0 6px"><button class="ghost sm" data-act="vertrat" aria-expanded="${!!V.verTrat}">${V.verTrat?'Esconder':'Mostrar'} pedidos já tratados (${feitos.length})</button></div>${V.verTrat?cartoes(feitos):''}`:''}
    <div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>${com&&!(clubMode&&com==='org')?'':cardAvisosWa(st)}`; }
+/* Aba própria «Hora limite protestos»: edição para ARVS, oficiais da etapa e clube organizador */
+function secHoraLimite(stFilt,semTabs){
+  if(!JURI.full){ loadPedidos(); return '<p class="mute">A carregar…</p>'; }
+  if(JURI.full.err) return `<div class="msg err">Não foi possível ler os dados (${esc(JURI.full.err)}).</div>`;
+  if(!JURI.q) loadQuadro();
+  const sts=S.stages.filter(stFilt); if(!sts.length) return '<div class="empty">Não tem etapas atribuídas.</div>';
+  if(!sts.some(x=>x.id===V.stage)) V.stage=sts[0].id;
+  const st=juriStage(V.stage), pp=(JURI.full.prazos||{})[st.id]||{};
+  return `${semTabs||sts.length<2?'':`<div class="tabs" role="group" aria-label="Etapa">${sts.map(x=>`<button class="tab" data-stage="${x.id}" aria-pressed="${x.id===st.id}">${esc(x.name)}</button>`).join('')}</div>`}
+   <div class="card"><h2>Hora limite para protestos · ${esc(st.name)}</h2>${prazosTxt(JURI.full.prazos,st.id)}<p class="note">Automático: hora de chegada do último barco da última regata do dia de cada classe + ${prazoMin(st.id)} min (preenchida no editor da regata). A hora manual abaixo substitui a automática: pode ser só de uma classe ou de todas ao mesmo tempo («Aplicar a todas»).</p>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem hora marcada.</p>'}
+   ${formPrazos(st,pp)}</div><div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>`; }
 function cardAvisosWa(st){ const l=podeWa(st.id)?sortedNotices(n=>n.stage===st.id):[];
   return l.length?`<div class="card noticecard"><h2>Avisos publicados · ${esc(st.name)}</h2>${noticeList(l,false)}</div>`:''; }
 const anexosHtml=p=>(p.anexos||[]).length?`<p class="note">Anexos: ${p.anexos.map(x=>`<button class="sm ghost" data-act="docopen" data-id="${esc(x.id)}">📎 ${esc(x.name)}</button>`).join(' ')}</p>`:'';
@@ -1267,7 +1277,7 @@ function viewClubes(){
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
   const _pr=[['online','Inscrições por verificar'+(nreg?` (${nreg})`:'')]]; if(temAnteriores()) _pr.push(['anteriores','Inscrição rápida']); _pr.push(['inscritos','Inscritos']);
   if(!isAdmin()&&temIRtab()) _pr.push(['ir','Instruções de Regata']); if(CAP.gas) _pr.push(['docsp','Documentos das etapas']);
-  const _dp=[]; if(CAP.gas&&!isAdmin()&&S.stages.some(podeSinal)) _dp.push(['sinais','Sinais em terra']); _dp.push(['chegadas','Chegadas']);
+  const _dp=[]; if(CAP.gas&&!isAdmin()&&S.stages.some(podeSinal)) _dp.push(['sinais','Sinais em terra']); _dp.push(['chegadas','Chegadas']); if(CAP.gas&&!isAdmin()&&S.stages.some(orgDe)) _dp.push(['hlim','Hora limite protestos']);
   if(!isAdmin()&&temAvctab()) _dp.push(['avc','Avisos aos concorrentes']); if(CAP.gas) _dp.push(['juri','Comissões e pedidos']);
   const rowsClube=[['Preparar a etapa',_pr],['Dia da prova',_dp]];
   /* ARVS: separadores por competência (Clubes, Comissão de Regatas, Comissão de Protestos, Administração) */
@@ -1275,7 +1285,7 @@ function viewClubes(){
   if(isAdmin()){
     const g=CAP.gas;
     grupos=[['Clubes',[['online','Inscrições por verificar'+(nreg?` (${nreg})`:'')],...(temAnteriores()?[['anteriores','Inscrição rápida']]:[]),['inscritos','Inscritos']]],
-      ['Comissão de Regatas',[...(g?[['ir','Instruções de Regata'],['docsp','Documentos das etapas']]:[]),['sinais','Sinais em terra'],['chegadas','Chegadas'],...(g?[['cr_ped','Pedidos']]:[]),['cr_av','Avisos'],...(g?[['avc','Avisos aos concorrentes']]:[])]],
+      ['Comissão de Regatas',[...(g?[['ir','Instruções de Regata'],['docsp','Documentos das etapas']]:[]),['sinais','Sinais em terra'],['chegadas','Chegadas'],...(g?[['hlim','Hora limite protestos']]:[]),...(g?[['cr_ped','Pedidos']]:[]),['cr_av','Avisos'],...(g?[['avc','Avisos aos concorrentes']]:[])]],
       ...(g?[['Comissão de Protestos',[['cp_ped','Pedidos e protestos']]]]:[]),
       ['Administração',[['admin','Acessos'],['adm_cal','Calendário e regras'],['adm_docs','Links, documentos e PDFs'],...(g?[['users','Utilizadores']]:[]),...(g?[['adm_epoca','Fechar época']]:[])]]];
     if(temAtleta()) grupos.push(['Eu, atleta',[['eu','Eu, atleta']]]);
@@ -1285,7 +1295,7 @@ function viewClubes(){
   }
   if(V.sec==='slist'||V.sec==='presencas') V.sec='inscritos'; /* abas retiradas: a lista de inscritos da época vale para todas as etapas */
   let body='';
-  if(V.sec==='cr_ped') body=cardNomeacoes(true)+secJuriGest(()=>true,false,'cr'); else if(V.sec==='cp_ped') body=secJuriGest(()=>true,false,'cp'); else if(V.sec==='cr_av') body=secNotices(); else if(V.sec==='adm_cal') body=secAdmin('cal'); else if(V.sec==='adm_docs') body=secAdmin('docs'); else if(V.sec==='adm_epoca'&&isAdmin()) body=secEpoca(); else if(V.sec==='anteriores') body=secAnteriores();
+  if(V.sec==='cr_ped') body=cardNomeacoes(true)+secJuriGest(()=>true,false,'cr'); else if(V.sec==='cp_ped') body=secJuriGest(()=>true,false,'cp'); else if(V.sec==='hlim'&&CAP.gas) body=secHoraLimite(isAdmin()?()=>true:orgDe,false); else if(V.sec==='cr_av') body=secNotices(); else if(V.sec==='adm_cal') body=secAdmin('cal'); else if(V.sec==='adm_docs') body=secAdmin('docs'); else if(V.sec==='adm_epoca'&&isAdmin()) body=secEpoca(); else if(V.sec==='anteriores') body=secAnteriores();
   else if(V.sec==='avc'&&temAvctab()) body=secAvc(); else if(V.sec==='ir'&&temIRtab()) body=secIR(); else if(V.sec==='sinais') body=secSinais(); else if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsDaEtapa(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true,false,undefined,!isAdmin()); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin('acessos');
   return `<section class="band"><div class="wrap"><h1>Área reservada</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${fotoOn()?'':' · leitura de fotografias indisponível nesta vista'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
@@ -2156,12 +2166,13 @@ function viewJuri(){
   if(mine.length&&(!V.jIni||!mine.some(s=>s.id===V.stage))){ const nx=nextStage(); V.stage=(nx&&mine.some(s=>s.id===nx.id)?nx:mine[0]).id; V.jIni=true; }
   const st=mine.find(s=>s.id===V.stage), cp=!!st&&ehCP(st), cr=!!st&&ehCR(st);
   const rowsJ=st?[['Preparar a etapa',[['j_nom','As minhas nomeações'],['j_conf','Conflitos de interesse'],['j_insc','Inscritos'],...(podeEditarIR(st)?[['j_ir','Instruções de Regata']]:[]),['j_docs','Documentos']]],
-    ['Dia da prova',[...(cr?[['sinais','Sinais em terra'],['chegadas','Chegadas']]:[]),['juri','Pedidos'],...(cp?[['j_agua','Na água']]:[]),['j_avc','Avisos aos concorrentes']]]]:[];
+    ['Dia da prova',[...(cr?[['sinais','Sinais em terra'],['chegadas','Chegadas']]:[]),['j_hlim','Hora limite protestos'],['juri','Pedidos'],...(cp?[['j_agua','Na água']]:[]),['j_avc','Avisos aos concorrentes']]]]:[];
   const tabs=rowsJ.flatMap(r=>r[1]); if(temAtleta()) tabs.push(['eu','Eu, atleta']);
   const sec=tabs.some(([k])=>k===V.sec)?V.sec:'juri';
   let body='';
   if(!st) body=cardNomeacoes();
   else if(sec==='j_agua'||sec==='j_conf') body=!JURI.full?(loadPedidos(),'<p class="mute">A carregar…</p>'):JURI.full.err?`<div class="msg err">Não foi possível ler os dados (${esc(JURI.full.err)}).</div>`:(sec==='j_agua'?cardOTW(st):cardConflitos(st))+'<div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>';
+  else if(sec==='j_hlim') body=secHoraLimite(x=>x.id===st.id,true);
   else if(sec==='chegadas') body=draftBanner()+secChegadas(true);
   else if(sec==='sinais') body=secSinais();
   else if(sec==='j_ir') body=secIR(s=>s.id===st.id);
