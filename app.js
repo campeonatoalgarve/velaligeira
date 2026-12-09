@@ -2787,7 +2787,7 @@ async function irAviso(lib,st,E,d,op){
   B('Assunto:',25,120,11); doc.rect(45,115.2,127,6.4); B(op.livre?op.livre.assunto:'Alteração das Instruções de Regata',47,119.9,11);
   const ctx={y:130, cabe(h){ if(this.y+h>272){ doc.addPage(); this.y=22; } }};
   const bloco=b=>{ if(b.t==='p'){ irPara(doc,ctx,b.text,36,160,11); ctx.y+=2; return; }
-    if(!b.solta){ irTabela(doc,ctx,b,36,160); return; }
+    if(!b.solta||(b.head||[]).some(h=>String(h||'').trim())){ irTabela(doc,ctx,b,36,160); return; } /* linhas alteradas de uma tabela com cabeçalho levam sempre o cabeçalho */
     doc.autoTable({body:b.rows.map(r=>r.map(irWin)),startY:ctx.y-4,margin:{left:36,right:14,top:22,bottom:25},theme:'plain',styles:{font:'helvetica',fontSize:11,cellPadding:{top:1,bottom:1,left:0,right:3},textColor:[0,0,0]},rowPageBreak:'avoid'}); ctx.y=doc.lastAutoTable.finalY+5; };
   if(op.livre){ String(op.livre.texto||'').split(/\n+/).filter(t=>t.trim()).forEach(t=>{ irPara(doc,ctx,t.trim(),36,160,11); ctx.y+=3; }); }
   else { B('Parte 2',36,ctx.y,11); ctx.y+=8; } let cap='';
