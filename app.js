@@ -1222,6 +1222,10 @@ const canStage = st => isAdmin() || (V.role==='club' && st.club===V.club);
 const isChegadas = () => V.role==='chegadas';
 const canRes = st => canStage(st) || ehCR(st) || (isChegadas() && st.id===CAP.etapa); // chegadas: ARVS, clube organizador e Comissão de Regatas da etapa
 const canEntry = e => isAdmin() || (V.role==='club' && e.club===V.club) || (isCoach() && e.club===V.club && (CAP.tcls||[]).includes(V.cls));
+/* Abas em duas linhas pela ordem de uso: «Preparar a etapa» e «Dia da prova». rows=[[titulo,[[chave,texto],...]],...]; extra=abas soltas à direita */
+function tabRows(rows,sec,extra){ const btn=([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${k===sec}">${t}</button>`;
+  rows=rows.filter(r=>r[1].length);
+  return `<div class="tabrows" role="group" aria-label="Secção">${rows.map(([n,l],i)=>`<div class="tabrow"><span class="tabrow-n">${esc(n)}</span><div class="tabs">${l.map(btn).join('')}${i===rows.length-1&&extra&&extra.length?extra.map(x=>`<span class="tabeu">${btn(x)}</span>`).join(''):''}</div></div>`).join('')}</div>`; }
 function viewClubes(){
   if(V.role==='public') return CAP.gas?viewLogin():viewInicio();
   if(V.role==='pending'||V.role==='editor') return viewPedido();
@@ -1241,14 +1245,19 @@ function viewClubes(){
   if(temAtleta()) tabs.push(['eu','Eu, atleta']);
   const myStages=S.stages.filter(canRes);
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
+  const _pr=[['online','Inscrições online'+(nreg?` (${nreg})`:'')]]; if(temAnteriores()) _pr.push(['anteriores','Inscrição rápida']); _pr.push(['inscritos','Inscritos'],['slist','Inscritos na etapa']);
+  if(!isAdmin()&&temIRtab()) _pr.push(['ir','Instruções de Regata']); if(CAP.gas) _pr.push(['docsp','Documentos das etapas']);
+  const _dp=[['presencas','Presenças']]; if(CAP.gas&&!isAdmin()&&S.stages.some(podeSinal)) _dp.push(['sinais','Sinais em terra']); _dp.push(['chegadas','Chegadas']);
+  if(!isAdmin()&&temAvctab()) _dp.push(['avc','Avisos aos concorrentes']); if(CAP.gas) _dp.push(['juri','Comissões e pedidos']);
+  const rowsClube=[['Preparar a etapa',_pr],['Dia da prova',_dp]];
   /* ARVS: separadores por competência (Clubes, Comissão de Regatas, Comissão de Protestos, Administração) */
   let grupos=null, subtabs='';
   if(isAdmin()){
     const g=CAP.gas;
-    grupos=[['Clubes',[['presencas','Presenças'],['slist','Inscritos na etapa'],['inscritos','Inscritos'],...(temAnteriores()?[['anteriores','Inscrição rápida']]:[]),['online','Inscrições online'+(nreg?` (${nreg})`:'')]]],
-      ['Comissão de Regatas',[['chegadas','Chegadas'],['sinais','Sinais em terra'],...(g?[['cr_ped','Pedidos']]:[]),['cr_av','Avisos'],...(g?[['ir','Instruções de Regata'],['avc','Avisos aos concorrentes'],['docsp','Documentos das etapas']]:[])]],
+    grupos=[['Clubes',[['online','Inscrições online'+(nreg?` (${nreg})`:'')],...(temAnteriores()?[['anteriores','Inscrição rápida']]:[]),['inscritos','Inscritos'],['slist','Inscritos na etapa'],['presencas','Presenças']]],
+      ['Comissão de Regatas',[...(g?[['ir','Instruções de Regata'],['docsp','Documentos das etapas']]:[]),['sinais','Sinais em terra'],['chegadas','Chegadas'],...(g?[['cr_ped','Pedidos']]:[]),['cr_av','Avisos'],...(g?[['avc','Avisos aos concorrentes']]:[])]],
       ...(g?[['Comissão de Protestos',[['cp_ped','Pedidos e protestos']]]]:[]),
-      ['Administração',[['admin','Acessos'],['adm_cal','Calendário e regras'],['adm_docs','Links, documentos e PDFs'],...(g?[['adm_epoca','Fechar época']]:[]),...(g?[['users','Utilizadores']]:[])]]];
+      ['Administração',[['admin','Acessos'],['adm_cal','Calendário e regras'],['adm_docs','Links, documentos e PDFs'],...(g?[['users','Utilizadores']]:[]),...(g?[['adm_epoca','Fechar época']]:[])]]];
     if(temAtleta()) grupos.push(['Eu, atleta',[['eu','Eu, atleta']]]);
     if(!grupos.some(([,l])=>l.some(([k])=>k===V.sec))) V.sec='admin';
     const ga=grupos.find(([,l])=>l.some(([k])=>k===V.sec));
@@ -1259,7 +1268,7 @@ function viewClubes(){
   else if(V.sec==='avc'&&temAvctab()) body=secAvc(); else if(V.sec==='ir'&&temIRtab()) body=secIR(); else if(V.sec==='sinais') body=secSinais(); else if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsDaEtapa(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin('acessos');
   return `<section class="band"><div class="wrap"><h1>Área reservada</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${fotoOn()?'':' · leitura de fotografias indisponível nesta vista'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
-   <div class="tabs" role="group" aria-label="Secção">${grupos?grupos.map(([n,l])=>`<button class="tab" data-sec="${l[0][0]}" aria-pressed="${l.some(([k])=>k===V.sec)}">${n}</button>`).join(''):tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${subtabs}${body}</div></section>`;
+   ${grupos?`<div class="tabs" role="group" aria-label="Secção">${grupos.map(([n,l])=>`<button class="tab" data-sec="${l[0][0]}" aria-pressed="${l.some(([k])=>k===V.sec)}">${n}</button>`).join('')}</div>`:tabRows(rowsClube,V.sec,temAtleta()?[['eu','Eu, atleta']]:[])}${subtabs}${body}</div></section>`;
 }
 function viewTreinador(){
   const cs=coachCls(), temNom=Object.keys(CAP.nom||{}).length>0;
@@ -2125,8 +2134,9 @@ function viewJuri(){
   const mine=S.stages.filter(isJuizDe);
   if(mine.length&&(!V.jIni||!mine.some(s=>s.id===V.stage))){ const nx=nextStage(); V.stage=(nx&&mine.some(s=>s.id===nx.id)?nx:mine[0]).id; V.jIni=true; }
   const st=mine.find(s=>s.id===V.stage), cp=!!st&&ehCP(st), cr=!!st&&ehCR(st);
-  const tabs=st?[['juri','Pedidos'],...(cr?[['chegadas','Chegadas'],['sinais','Sinais em terra']]:[]),...(cp?[['j_agua','Na água']]:[]),['j_conf','Conflitos de interesse'],...(podeEditarIR(st)?[['j_ir','Instruções de Regata']]:[]),['j_avc','Avisos aos concorrentes'],['j_docs','Documentos'],['j_insc','Inscritos'],['j_nom','As minhas nomeações']]:[];
-  if(temAtleta()) tabs.push(['eu','Eu, atleta']);
+  const rowsJ=st?[['Preparar a etapa',[['j_nom','As minhas nomeações'],['j_conf','Conflitos de interesse'],['j_insc','Inscritos'],...(podeEditarIR(st)?[['j_ir','Instruções de Regata']]:[]),['j_docs','Documentos']]],
+    ['Dia da prova',[...(cr?[['sinais','Sinais em terra'],['chegadas','Chegadas']]:[]),['juri','Pedidos'],...(cp?[['j_agua','Na água']]:[]),['j_avc','Avisos aos concorrentes']]]]:[];
+  const tabs=rowsJ.flatMap(r=>r[1]); if(temAtleta()) tabs.push(['eu','Eu, atleta']);
   const sec=tabs.some(([k])=>k===V.sec)?V.sec:'juri';
   let body='';
   if(!st) body=cardNomeacoes();
@@ -2142,7 +2152,7 @@ function viewJuri(){
   return `<section class="band"><div class="wrap"><h1>${st?COMISSAO(st):'Comissões'}</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')}${st?' · '+esc(CARGOS[cargoEm(st)]||cargoEm(st)):''}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
    ${mine.length>1?`<div class="tabs" role="group" aria-label="Etapa">${mine.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${esc(s.name)} · ${esc(cargoEm(s))}</button>`).join('')}</div>`:st?`<h2>${esc(st.name)}</h2>`:''}
-   ${tabs.length?`<div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${k===sec}">${t}</button>`).join('')}</div>`:''}${body}</div></section>`;
+   ${tabs.length?tabRows(rowsJ,sec,temAtleta()?[['eu','Eu, atleta']]:[]):''}${body}</div></section>`;
 }
 const fmtSize = b => b>1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';
 function secDocsDaEtapa(filt,semTabs){
