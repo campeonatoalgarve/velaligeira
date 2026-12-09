@@ -2593,6 +2593,20 @@ async function irAprovar(st){
     if(r.ok){ E.rec=r.ir; E.dados=irCopia(r.ir.dados); await recarregarEstado(); render(); }
   }catch(e){ E.busy=''; V.msg=['err','Não foi possível criar o PDF: '+String(e&&e.message||e)]; render(); }
 }
+/* hora do 2.º dia: sai logo como aditamento numerado (instrução 5.1), sem aprovação */
+async function irPublicarHora(st,h){
+  const E=irEstado(st.id), d=E.rec.pub.dados;
+  V.msg=['warn','A criar o PDF…']; E.busy='pdf'; render();
+  try{
+    await recarregarEstado();
+    const n=irProxAdit(st), dia2=(d.programa||[]).filter(r=>r.dia==='2'), adv=dia2.filter(r=>/advert/i.test(r.oque));
+    const rows=(adv.length?adv:dia2.length?dia2.slice(0,1):[{classes:'Todas as Classes',oque:'Sinal de Advertência para 1ª Regata do dia'}]).map(r=>[irDM(d.dia2)+' às '+irHoraTxt(h),r.classes,r.oque]);
+    const bytes=await irPdf(st,E,{aditamento:n,alteracoes:[{num:'5.1',blocos:[{t:'t',head:['','',''],rows,solta:true}],antes:null}],assina:CAP.me||'',cargo:isAdmin()?'ARVS':CARGOS[cargoEm(st)]||'Clube organizador',papel:irPapel(st)});
+    E.busy='';
+    const r=await irPedir(st,'irHora',[h,u8b64(bytes),n],`Publicado o Aditamento n.º ${n} nos documentos e no quadro de avisos.`);
+    if(r.ok){ E.rec=r.ir; await recarregarEstado(); render(); }
+  }catch(e){ E.busy=''; V.msg=['err','Não foi possível criar o PDF: '+String(e&&e.message||e)]; render(); }
+}
 async function irPrever(st){
   /* se o navegador descarrega os PDF em vez de os mostrar, não abrir separador (ficava em branco) */
   const E=irEstado(st.id), w=navigator.pdfViewerEnabled===false?null:window.open('','_blank'); V.msg=['warn','A criar a pré-visualização…']; render();
@@ -2764,8 +2778,8 @@ function secIR(filt){
   const imgMapa=d.mapa==='lagos'&&!E.novoMapa?'ir-mapa-lagos.jpg':E.mapaB64?'data:image/jpeg;base64,'+E.mapaB64:'';
   const aprova=podeAprovarIR(st);
   const horaCard=pub&&pub.dados.dia2Depois&&gereIR(st)?`<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Hora do 2.º dia (${esc(irDM(pub.dados.dia2))})</h3>
-    <p class="note">As IR em vigor dizem que a hora é anunciada no final do 1.º dia. Este botão publica o aviso no Quadro Oficial de Avisos da etapa (não precisa de aprovação).${rec.hora2?` Último aviso publicado: <b>${esc(rec.hora2.hora)}</b>, ${esc(quandoTxt(rec.hora2.at))}.`:''}</p>
-    <div class="row"><input type="time" id="irHora2" aria-label="Hora do sinal de advertência no 2.º dia" value="${esc(E.hora2||'')}" data-irhora="1"><button class="pri" data-act="irhora2" ${E.busy?'disabled':''}>Publicar aviso</button></div></div>`:'';
+    <p class="note">As IR em vigor dizem que a hora é anunciada no final do 1.º dia. Este botão publica o <b>aditamento em PDF</b> nos documentos e no Quadro Oficial de Avisos da etapa (não precisa de aprovação).${rec.hora2?` Última hora publicada: <b>${esc(rec.hora2.hora)}</b>, ${esc(quandoTxt(rec.hora2.at))}.`:''}</p>
+    <div class="row"><input type="time" id="irHora2" aria-label="Hora do sinal de advertência no 2.º dia" value="${esc(E.hora2||'')}" data-irhora="1"><button class="pri" data-act="irhora2" ${E.busy?'disabled':''}>Publicar aditamento</button></div></div>`:'';
   const estadoCard=`<div class="card" style="margin-bottom:14px"><h2 style="margin-bottom:6px">Instruções de Regata · ${esc(st.name)}</h2>
     <p style="margin:0"><span class="badge ${(IR_EST[estado]||['b-none'])[0]}">${(IR_EST[estado]||['',E.base?'Por submeter (dados da época anterior)':'Por preencher (valores do modelo)'])[1]}</span>${pub?` <span class="note">IR em vigor desde ${esc(quandoTxt(pub.at))}${(rec.ads||[]).length?` · ${rec.ads.length} aditamento(s)`:''}</span>`:''}</p>
     ${!rec&&E.base?`<div class="msg warn">Já vem preenchido com o que o clube gravou na época <b>${esc(E.base)}</b>. Confirme as datas e reveja tudo antes de submeter.</div>`:''}
@@ -2818,7 +2832,7 @@ function irClick(a,t){
   if(a==='irretirar'){ irPedir(st,'irRetirar',[E.rec.ver],'Pedido retirado. Pode voltar a editar.').then(r=>{ if(r.ok){ E.rec=r.ir; render(); } }); return; }
   if(a==='irdescartar'){ askConfirm('Descartar as alterações e voltar ao que está em vigor?',async()=>{ const r=await irPedir(st,'irDescartar',[],'Alterações descartadas.'); if(r.ok){ delete IR.m[st.id]; render(); } }); return; }
   if(a==='irhora2'){ const h=E.hora2||''; if(!/^\d{2}:\d{2}$/.test(h)){ V.msg=['err','Indique a hora.']; render(); return; }
-    askConfirm(`Publicar no Quadro Oficial de Avisos: 2.º dia, sinal de advertência da 1.ª regata às ${h}?`,async()=>{ const r=await irPedir(st,'irHora',[h],'Aviso publicado no quadro da etapa.'); if(r.ok){ E.rec.hora2=r.ir.hora2; E.rec.hist=r.ir.hist; await recarregarEstado(); render(); } }); return; }
+    askConfirm(`Publicar o Aditamento n.º ${irProxAdit(st)}: 2.º dia, sinal de advertência da 1.ª regata às ${h}? Fica logo público.`,()=>irPublicarHora(st,h)); return; }
 }
 function irValor(t){
   const E=IR.m[V.stage]; if(!E) return false;
