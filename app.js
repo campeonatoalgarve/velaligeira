@@ -2570,6 +2570,7 @@ async function irSubmeter(st){
   if(falta.length){ V.msg=['err','Falta preencher: '+falta.join(', ')+'.']; render(); return; }
   if(E.rec&&E.rec.pub&&!irAlteracoes(E.rec.pub.dados,E.dados,st).length&&E.rec.pub.dados.mapa===E.dados.mapa&&!E.novoMapa&&E.rec.mapaId===E.rec.pub.mapaId){ V.msg=['err',IR_ERROS.semalteracoes]; render(); return; }
   if((E.dirty||!E.rec)&&!await irGravar(st,true)) return;
+  if(E.rec&&E.rec.pub){ askConfirm(`Publicar o Aditamento n.º ${irProxAdit(st)} da etapa ${st.name}? Fica logo público, sem aprovação.`,()=>irAprovar(st,true)); return; }
   const r=await irPedir(st,'irSubmeter',[E.rec.ver],'Submetido. Aguarda aprovação da ARVS ou do Presidente da Comissão de Regatas.');
   if(r.ok){ E.rec=r.ir; render(); }
 }
@@ -2581,15 +2582,15 @@ function irResumo(alt,mapa){ const n=alt.filter(a=>/^\d/.test(a.num)).map(a=>a.n
   if(alt.some(a=>a.num==='extra')) p.push('as instruções adicionais');
   if(mapa) p.push('o Anexo A (campos de regata)');
   return p.length?'Altera '+p.join(', ').replace(/, ([^,]*)$/,' e $1')+'.':''; }
-async function irAprovar(st){
-  const E=irEstado(st.id); if(!E.rec||E.rec.estado!=='submetido') return;
+async function irAprovar(st,direto){
+  const E=irEstado(st.id); if(!E.rec||(!direto&&E.rec.estado!=='submetido')) return;
   V.msg=['warn','A criar o PDF…']; E.busy='pdf'; render();
   try{
     await recarregarEstado();
     const adit=!!E.rec.pub, n=adit?irProxAdit(st):0, alt=adit?irAlteracoes(E.rec.pub.dados,E.rec.dados,st):[], mm=irMapaMudou(E);
-    const bytes=await irPdf(st,E,{aditamento:n,alteracoes:alt,mapaMudou:mm,aprovado:`${CAP.me||''} (${isAdmin()?'ARVS':'Presidente da Comissão de Regatas'})`,assina:CAP.me||'',cargo:isAdmin()?'ARVS':CARGOS[cargoEm(st)]||'',papel:(E.rec.sub||{}).papel});
+    const bytes=await irPdf(st,E,{aditamento:n,alteracoes:alt,mapaMudou:mm,aprovado:`${CAP.me||''} (${isAdmin()?'ARVS':'Presidente da Comissão de Regatas'})`,assina:CAP.me||'',cargo:isAdmin()?'ARVS':CARGOS[cargoEm(st)]||'Clube organizador',papel:direto?irPapel(st):(E.rec.sub||{}).papel});
     E.busy='';
-    const r=await irPedir(st,'irPublicar',[E.rec.ver,u8b64(bytes),n,adit?irResumo(alt,mm):''],adit?`Aprovado: Aditamento n.º ${n} publicado nos documentos e no quadro de avisos.`:'Aprovadas: Instruções de Regata publicadas nos documentos e no quadro de avisos.');
+    const r=await irPedir(st,'irPublicar',[E.rec.ver,u8b64(bytes),n,adit?irResumo(alt,mm):''],adit?`${direto?'Publicado':'Aprovado'}: Aditamento n.º ${n} publicado nos documentos e no quadro de avisos.`:'Aprovadas: Instruções de Regata publicadas nos documentos e no quadro de avisos.');
     if(r.ok){ E.rec=r.ir; E.dados=irCopia(r.ir.dados); await recarregarEstado(); render(); }
   }catch(e){ E.busy=''; V.msg=['err','Não foi possível criar o PDF: '+String(e&&e.message||e)]; render(); }
 }
@@ -2784,7 +2785,7 @@ function secIR(filt){
     <p style="margin:0"><span class="badge ${(IR_EST[estado]||['b-none'])[0]}">${(IR_EST[estado]||['',E.base?'Por submeter (dados da época anterior)':'Por preencher (valores do modelo)'])[1]}</span>${pub?` <span class="note">IR em vigor desde ${esc(quandoTxt(pub.at))}${(rec.ads||[]).length?` · ${rec.ads.length} aditamento(s)`:''}</span>`:''}</p>
     ${!rec&&E.base?`<div class="msg warn">Já vem preenchido com o que o clube gravou na época <b>${esc(E.base)}</b>. Confirme as datas e reveja tudo antes de submeter.</div>`:''}
     ${estado==='devolvido'?`<div class="msg warn"><b>Motivo da devolução:</b> ${esc(rec.motivo||'')}</div>`:''}
-    ${pub&&estado!=='submetido'?`<p class="note">As Instruções de Regata já estão publicadas. O que alterar aqui sai como <b>Aditamento n.º ${nAd}</b>, depois de aprovado. Atenção à instrução 3.1: afixar pelo menos 2 horas antes da 1.ª largada do dia (programa: até às 20:00 da véspera).</p>`:''}
+    ${pub&&estado!=='submetido'?`<p class="note">As Instruções de Regata já estão publicadas. O que alterar aqui sai como <b>Aditamento n.º ${nAd}</b>, publicado logo, sem aprovação. Atenção à instrução 3.1: afixar pelo menos 2 horas antes da 1.ª largada do dia (programa: até às 20:00 da véspera).</p>`:''}
     ${rec&&(rec.hist||[]).length?`<details><summary>Histórico</summary><ul class="log">${rec.hist.slice().reverse().map(h=>`<li>${esc(h.at)} · ${esc(h.by)} · ${esc(h.txt)}</li>`).join('')}</ul></details>`:''}</div>`;
   const form=`<div class="card" style="margin-bottom:14px"><p class="note" style="margin-top:0">A Parte 1 e os percursos (Anexo B) são fixos. Preencha só a Parte 2; já vem preenchida com os valores habituais.</p>
     <h3>Prova, datas e apoios</h3><div class="grid2"><div>${inp('clube','Clube organizador')}${inp('campo','Campo de regatas','placeholder="ex.: Baía de Lagos"')}${inp('localidade','Localidade')}</div><div>${inp('dia1','1.º dia','type="date"')}${inp('dia2','2.º dia (vazio se for só um dia)','type="date"')}${inp('apoios','Apoios (completa «com o apoio …»)','placeholder="ex.: do Município de … e da Marina de …"')}</div></div>
@@ -2807,7 +2808,7 @@ function secIR(filt){
     ${fechado?'':`<div class="row"><label class="btn" style="cursor:pointer">${imgMapa?'Trocar a imagem':'Escolher a imagem'}<input type="file" accept="image/*" data-irmapa="1" style="display:none"></label><button type="button" data-act="irmapacriar">Criar no mapa</button></div>`}</div>`;
   const altBox=(pub&&(alt.length||mm))?`<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Alterações em relação ao que está em vigor</h3>${alt.map(a=>`<p style="margin:8px 0 2px"><b>${irNomeSec(a.num)}</b>${a.fora?' – eliminada':''}</p>${(a.blocos||[]).map(irBlocoHtml).join('')}`).join('')}${mm?'<p><b>Anexo A</b> – mapa novo</p>':''}</div>`:'';
   const acoes=`<div class="card"><div class="row"><button data-act="irprever" ${E.busy?'disabled':''}>Pré-visualizar PDF</button>
-    ${!fechado?`<button data-act="irgravar" ${E.busy?'disabled':''}>Guardar rascunho</button><button class="pri" data-act="irsubmeter" ${E.busy?'disabled':''}>Submeter para aprovação</button>`:`<button class="ghost" data-act="irretirar" ${E.busy?'disabled':''}>Retirar o pedido (voltar a editar)</button>`}
+    ${!fechado?`<button data-act="irgravar" ${E.busy?'disabled':''}>Guardar rascunho</button><button class="pri" data-act="irsubmeter" ${E.busy?'disabled':''}>${pub?'Publicar aditamento':'Submeter para aprovação'}</button>`:`<button class="ghost" data-act="irretirar" ${E.busy?'disabled':''}>Retirar o pedido (voltar a editar)</button>`}
     ${pub&&!fechado&&(alt.length||mm||estado!=='publicado')?'<button class="ghost" data-act="irdescartar">Descartar alterações</button>':''}
     <button class="ghost" data-act="irrecarregar">Repor a versão gravada</button></div>
     ${fechado&&aprova?`<hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><h3 style="margin-top:0">Aprovação</h3><p class="note">Confira a pré-visualização. Ao aprovar, o PDF é criado e fica logo público nos documentos e no quadro de avisos da etapa.</p>
