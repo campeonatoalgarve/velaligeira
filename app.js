@@ -3126,3 +3126,13 @@ document.addEventListener('change', async ev=>{ const t=ev.target; if(!t.dataset
   const fs=[...(t.files||[])].filter(x=>/^image\//.test(x.type)).slice(0,3-(JURI.anexos||[]).length); JURI.anexos=JURI.anexos||[];
   for(const x of fs){ try{ const r=await fotoB64(x); JURI.anexos.push({b64:r.b64,mime:r.mime,name:(x.name||'foto').replace(/\.[^.]+$/,'')+'.jpg'}); }catch(e){} }
   render(); });
+
+/* «Olhinho» nos campos de palavra-passe (início de sessão, registo, conta): carregar mostra ou esconde. */
+(function(){ let t=0;
+  function olhos(){ t=0; document.querySelectorAll('input[type=password]:not([data-olho])').forEach(i=>{ i.dataset.olho='1'; if(!i.parentNode) return;
+    const w=document.createElement('span'); w.className='olho-w'; i.parentNode.insertBefore(w,i); w.appendChild(i);
+    const b=document.createElement('button'); b.type='button'; b.className='olho'; b.setAttribute('aria-label','Mostrar palavra-passe'); b.title='Mostrar palavra-passe'; b.setAttribute('aria-pressed','false'); b.textContent='👁';
+    b.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); const ver=i.type==='password'; i.type=ver?'text':'password'; b.setAttribute('aria-pressed',String(ver)); b.setAttribute('aria-label',ver?'Esconder palavra-passe':'Mostrar palavra-passe'); b.title=b.getAttribute('aria-label'); b.classList.toggle('on',ver); });
+    w.appendChild(b); }); }
+  new MutationObserver(()=>{ if(!t) t=setTimeout(olhos,0); }).observe(document.body,{childList:true,subtree:true}); olhos();
+})();
