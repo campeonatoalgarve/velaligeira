@@ -2776,9 +2776,15 @@ function secAvc(filt){
   if(!list.some(s=>s.id===V.stage)){ const nx=nextStage(); V.stage=(nx&&list.some(s=>s.id===nx.id)?nx:list[0]).id; }
   const st=stage(V.stage), e=avcEstado(st.id), dis=e.busy?'disabled':'';
   const tabs=list.length>1&&!filt?`<div class="tabs" role="group" aria-label="Etapa">${list.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${esc(s.name)}</button>`).join('')}</div>`:'';
-  return tabs+`<div class="card"><h2 style="margin-bottom:6px">Aviso aos Concorrentes · ${esc(st.name)}</h2>
-    <p class="note">Serve para aditamentos às Instruções de Regata que não cabem nos campos do editor, informações da Comissão de Protestos, alterações ao programa, etc. É publicado <b>logo</b>, sem aprovação, nos documentos e no Quadro Oficial de Avisos, como <b>n.º ${irProxAdit(st)}</b> (a mesma numeração dos aditamentos).</p>
-    <label class="fld"><span>Assunto</span><input data-avc="assunto" maxlength="80" value="${esc(e.assunto)}" placeholder="ex.: Alteração ao programa" ${dis}></label>
+  const E=irEstado(st.id); if(!E.lido&&!E.err){ irLer(st); return tabs+'<p class="mute">A carregar…</p>'; }
+  const pub=!E.err&&E.rec&&E.rec.pub, opts=[...(pub&&pub.dados.dia2Depois&&gereIR(st)?[['hora','Hora do 2.º dia de regatas']]:[]),...(!E.err&&(gereIR(st)||pub)?[['ir','Alteração às Instruções de Regata']]:[]),['outro','Outro assunto']];
+  const tipo=opts.some(o=>o[0]===e.tipo)?e.tipo:'outro';
+  const sel=`<div class="card" style="margin-bottom:14px"><label class="fld" style="margin:0"><span>Assunto do aviso · ${esc(st.name)}</span><select data-avc="tipo" ${dis}>${opts.map(([k,n])=>`<option value="${k}" ${k===tipo?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
+  if(tipo==='hora') return tabs+sel+irHoraCard(st,E);
+  if(tipo==='ir') return tabs+sel+secIR(s=>s.id===st.id);
+  return tabs+sel+`<div class="card"><h2 style="margin-bottom:6px">Aviso aos Concorrentes · ${esc(st.name)}</h2>
+    <p class="note">Para qualquer assunto que não seja a hora do 2.º dia nem uma alteração aos campos das Instruções de Regata: informações da Comissão de Protestos, ajustes ao programa, notas com imagem, etc. É publicado <b>logo</b>, sem aprovação, nos documentos e no Quadro Oficial de Avisos, como <b>n.º ${irProxAdit(st)}</b> (a mesma numeração dos aditamentos).</p>
+    <label class="fld"><span>Assunto (título do aviso)</span><input data-avc="assunto" maxlength="80" value="${esc(e.assunto)}" placeholder="ex.: Alteração ao programa" ${dis}></label>
     <label class="fld"><span>Texto (uma linha em branco separa parágrafos; **negrito** com asteriscos duplos)</span><textarea data-avc="texto" rows="8" ${dis}>${esc(e.texto)}</textarea></label>
     <div class="grid2"><div><span class="note">Imagens (JPG ou PNG; seguem em páginas a seguir ao aviso)</span><br><input type="file" accept="image/*" multiple data-avcimg="1" ${dis}>
       ${e.imgs.map((u,i)=>`<div class="row" style="gap:8px;margin-top:6px"><img src="${u}" alt="" style="height:48px;border:1px solid #ccc"><button class="sm ghost" data-act="avcdel" data-k="imgs" data-i="${i}" aria-label="Remover imagem" ${dis}>✕</button></div>`).join('')}</div>
@@ -2817,7 +2823,7 @@ async function avcClick(a,t){
     render(); }); }
 }
 document.addEventListener('input',ev=>{ const t=ev.target; if(t.dataset&&t.dataset.avc&&V.stage) avcEstado(V.stage)[t.dataset.avc]=t.value; });
-document.addEventListener('change',async ev=>{ const t=ev.target; if(!t.dataset||!(t.dataset.avcimg||t.dataset.avcpdf)||!V.stage) return; const e=avcEstado(V.stage);
+document.addEventListener('change',async ev=>{ const t=ev.target; if(t.dataset&&t.dataset.avc==='tipo'&&V.stage){ V.msg=null; render(); return; } if(!t.dataset||!(t.dataset.avcimg||t.dataset.avcpdf)||!V.stage) return; const e=avcEstado(V.stage);
   try{ for(const f of [...t.files]){ if(t.dataset.avcimg) e.imgs.push(await avcImagem(f)); else { if(f.size>8e6) throw new Error('O PDF «'+f.name+'» é demasiado grande (máx. 8 MB).'); e.pdfs.push(await avcPdfFicheiro(f)); } } V.msg=null; }
   catch(x){ V.msg=['err',String(x&&x.message||x)]; }
   render(); });
@@ -2826,6 +2832,9 @@ document.addEventListener('change',async ev=>{ const t=ev.target; if(!t.dataset|
 const irRico=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
 const irBlocoHtml=b=>b.t==='p'?`<p style="margin:4px 0">${irRico(b.text)}</p>`:`<div class="scroll" style="margin:4px 0"><table><thead><tr>${b.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=>`<tr>${r.map(c=>`<td style="white-space:normal">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const IR_EST={rascunho:['b-prov','Rascunho'],submetido:['b-prov','Submetido – aguarda aprovação'],devolvido:['b-prov','Devolvido ao clube'],publicado:['b-conf','Publicadas']};
+function irHoraCard(st,E){ const rec=E.rec, pub=rec&&rec.pub; return pub&&pub.dados.dia2Depois&&gereIR(st)?`<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Hora do 2.º dia (${esc(irDM(pub.dados.dia2))})</h3>
+    <p class="note">As IR em vigor dizem que a hora é anunciada no final do 1.º dia. Este botão publica o <b>aditamento em PDF</b> nos documentos e no Quadro Oficial de Avisos da etapa (não precisa de aprovação).${rec.hora2?` Última hora publicada: <b>${esc(rec.hora2.hora)}</b>, ${esc(quandoTxt(rec.hora2.at))}.`:''}</p>
+    <div class="row"><input type="time" id="irHora2" aria-label="Hora do sinal de advertência no 2.º dia" value="${esc(E.hora2||'')}" data-irhora="1"><button class="pri" data-act="irhora2" ${E.busy?'disabled':''}>Publicar aditamento</button></div></div>`:''; }
 function secIR(filt){
   const list=S.stages.filter(s=>podeEditarIR(s)&&(!filt||filt(s)));
   if(!list.length) return '<div class="empty">Não tem etapas para preparar Instruções de Regata.</div>';
@@ -2842,9 +2851,7 @@ function secIR(filt){
   const alt=pub?irAlteracoes(pub.dados,d,st):[], mm=irMapaMudou(E), nAd=irProxAdit(st);
   const imgMapa=d.mapa==='lagos'&&!E.novoMapa?'ir-mapa-lagos.jpg':E.mapaB64?'data:image/jpeg;base64,'+E.mapaB64:'';
   const aprova=podeAprovarIR(st);
-  const horaCard=pub&&pub.dados.dia2Depois&&gereIR(st)?`<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Hora do 2.º dia (${esc(irDM(pub.dados.dia2))})</h3>
-    <p class="note">As IR em vigor dizem que a hora é anunciada no final do 1.º dia. Este botão publica o <b>aditamento em PDF</b> nos documentos e no Quadro Oficial de Avisos da etapa (não precisa de aprovação).${rec.hora2?` Última hora publicada: <b>${esc(rec.hora2.hora)}</b>, ${esc(quandoTxt(rec.hora2.at))}.`:''}</p>
-    <div class="row"><input type="time" id="irHora2" aria-label="Hora do sinal de advertência no 2.º dia" value="${esc(E.hora2||'')}" data-irhora="1"><button class="pri" data-act="irhora2" ${E.busy?'disabled':''}>Publicar aditamento</button></div></div>`:'';
+
   const estadoCard=`<div class="card" style="margin-bottom:14px"><h2 style="margin-bottom:6px">Instruções de Regata · ${esc(st.name)}</h2>
     <p style="margin:0"><span class="badge ${(IR_EST[estado]||['b-none'])[0]}">${(IR_EST[estado]||['',E.base?'Por submeter (dados da época anterior)':'Por preencher (valores do modelo)'])[1]}</span>${pub?` <span class="note">IR em vigor desde ${esc(quandoTxt(pub.at))}${(rec.ads||[]).length?` · ${rec.ads.length} aditamento(s)`:''}</span>`:''}</p>
     ${!rec&&E.base?`<div class="msg warn">Já vem preenchido com o que o clube gravou na época <b>${esc(E.base)}</b>. Confirme as datas e reveja tudo antes de submeter.</div>`:''}
@@ -2879,7 +2886,7 @@ function secIR(filt){
       <div class="row"><button class="pri" data-act="iraprovar" ${E.busy?'disabled':''}>Aprovar e publicar</button></div>
       <label class="fld" style="margin-top:12px"><span>Motivo (obrigatório para devolver)</span><textarea data-irmotivo="1" rows="2">${esc(E.motivo||'')}</textarea></label><button class="warn" data-act="irdevolver" ${E.busy?'disabled':''}>Devolver ao clube</button>`:''}
     ${fechado&&!aprova?'<p class="note">Aguarda a aprovação da ARVS ou do Presidente da Comissão de Regatas da etapa.</p>':''}</div>`;
-  return tabs+estadoCard+horaCard+(fechado?`<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">${pub?'Alteração submetida':'Parte 2 submetida'}</h3>${pub?'<p class="note">Ver as alterações abaixo.</p>':irSecoes(d,st).map(s=>`<p style="margin:8px 0 2px"><b>${irNomeSec(s.num)}</b></p>${s.blocos.map(irBlocoHtml).join('')}`).join('')+(imgMapa?`<p><b>Anexo A</b></p><img class="photo" src="${imgMapa}" alt="Mapa da área de regata">`:'')}</div>`:form)+altBox+acoes;
+  return tabs+estadoCard+(fechado?`<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">${pub?'Alteração submetida':'Parte 2 submetida'}</h3>${pub?'<p class="note">Ver as alterações abaixo.</p>':irSecoes(d,st).map(s=>`<p style="margin:8px 0 2px"><b>${irNomeSec(s.num)}</b></p>${s.blocos.map(irBlocoHtml).join('')}`).join('')+(imgMapa?`<p><b>Anexo A</b></p><img class="photo" src="${imgMapa}" alt="Mapa da área de regata">`:'')}</div>`:form)+altBox+acoes;
 }
 function irClick(a,t){
   const st=stage(V.stage); if(!st) return; const E=irEstado(st.id);
