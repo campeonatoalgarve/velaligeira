@@ -429,26 +429,32 @@ const COMISSAO = st => ehCP(st)?'Comissão de Protestos':ehCR(st)?'Comissão de 
 const PED_TRATADO=['decidido','respondido','corrigido','sem_alteracao','registado','aprovado','recusado','retirado','invalido'];
 /* com: 'cr' (comissão de regatas) ou 'cp' (Comissão de Protestos) separa os pedidos por competência; sem com mostra tudo (clubes). */
 const comDe=p=>{ const g=pedGrupo(p.tipo); return (g==='d'||g==='n'||g==='s'||g==='r'||g==='e'||(g==='q'&&p.dest!=='juri'))?'cr':'cp'; };
-function secJuriGest(stFilt,semTabs,com){
+function secJuriGest(stFilt,semTabs,com,clubMode){
   if(!JURI.full){ loadPedidos(); return '<p class="mute">A carregar os pedidos…</p>'; }
   if(JURI.full.err) return `<div class="msg err">Não foi possível ler os pedidos (${esc(JURI.full.err)}).</div>`;
   if(!JURI.q) loadQuadro();
   const sts=S.stages.filter(stFilt); if(!sts.length) return '<div class="empty">Não tem etapas atribuídas.</div>';
   if(!sts.some(s=>s.id===V.stage)) V.stage=sts[0].id;
-  const st=juriStage(V.stage), ORD={d:-2,n:-1,a:0,r:1,e:2,s:2.5,q:3,p:4}, list=JURI.full.pedidos.filter(p=>p.stage===st.id&&(!com||comDe(p)===com)).sort((a,b)=>ORD[pedGrupo(a.tipo)]-ORD[pedGrupo(b.tipo)]||a.n-b.n);
+  const st=juriStage(V.stage);
+  /* Vista dos clubes: sub-abas «Para a organização» (só o clube organizador, pode responder), «Comissão de Regatas» e «Comissão de Protestos» (só leitura) */
+  const comX=p=>clubMode&&pedGrupo(p.tipo)==='q'&&p.dest==='org'?'org':comDe(p);
+  if(clubMode){ const subs0=[...(orgDe(st)?['org']:[]),'cr','cp']; if(!subs0.includes(V.jsub)) V.jsub=subs0[0]; com=V.jsub; }
+  const SUBN={org:'Para a organização',cr:'Comissão de Regatas',cp:'Comissão de Protestos'};
+  const subHtml=clubMode?`<div class="subtabs" role="group" aria-label="Pedidos">${[...(orgDe(st)?['org']:[]),'cr','cp'].map(k=>{ const nPend=k==='org'?JURI.full.pedidos.filter(p=>p.stage===st.id&&comX(p)==='org'&&!PED_TRATADO.includes(p.estado)).length:0; return `<button class="tab" data-jsub="${k}" aria-pressed="${com===k}">${SUBN[k]}${nPend?` (${nPend})`:''}</button>`; }).join('')}</div>`:'';
+  const ORD={d:-2,n:-1,a:0,r:1,e:2,s:2.5,q:3,p:4}, list=JURI.full.pedidos.filter(p=>p.stage===st.id&&(!com||comX(p)===com)).sort((a,b)=>ORD[pedGrupo(a.tipo)]-ORD[pedGrupo(b.tipo)]||a.n-b.n);
   let gAnt=''; const feitos=list.filter(p=>PED_TRATADO.includes(p.estado)), pend=list.filter(p=>!PED_TRATADO.includes(p.estado));
   const cartoes=L=>{ gAnt=''; return L.map(p=>{ const g=pedGrupo(p.tipo), h=g!==gAnt?`<h3 style="margin:18px 0 6px">${{d:'Avisos de desistência (comissão de regatas)',a:'Audiências (Comissão de Protestos)',r:'Revisões da classificação (comissão de regatas)',e:'Substituições de equipamento (comissão de regatas)',s:'Substituições de tripulante (comissão de regatas)',n:'Barcos que não saem para a água (comissão de regatas)',q:'Perguntas aos oficiais',p:'Declarações de penalização'}[g]}</h3>`:''; gAnt=g; return h+cardPedido(p); }).join(''); };
   const pp=(JURI.full.prazos||{})[st.id]||{}, podePrazo=isAdmin()||isJuizDe(st)||orgDe(st), cpOk=!com||com==='cp', crOk=!com||com==='cr';
   return `${semTabs?'':`<div class="tabs" role="group" aria-label="Etapa">${sts.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===st.id}">${esc(s.name)}</button>`).join('')}</div>`}
-   ${pend.some(p=>pedGrupo(p.tipo)==='d')?`<h3 style="margin:12px 0 6px;color:#b91c1c">⚠ Desistências por tratar</h3>${pend.filter(p=>pedGrupo(p.tipo)==='d').map(cardPedido).join('')}`:''}
+   ${subHtml}${pend.some(p=>pedGrupo(p.tipo)==='d')?`<h3 style="margin:12px 0 6px;color:#b91c1c">⚠ Desistências por tratar</h3>${pend.filter(p=>pedGrupo(p.tipo)==='d').map(cardPedido).join('')}`:''}
    ${cpOk?`<div class="card"><h2>Prazo para pedidos · ${esc(st.name)}</h2>${prazosTxt(JURI.full.prazos,st.id)}<p class="note">Automático: hora de chegada do último barco da última regata do dia de cada classe + ${prazoMin(st.id)} min (preenchida no editor da regata). O prazo manual abaixo, se existir, substitui o automático nesse dia para todas as classes.</p>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem prazo marcado.</p>'}
     ${podePrazo?`<div class="row"><input type="date" id="przDia" value="${hojeISO()}"><input type="time" id="przHora"><button class="sm" data-act="przsave">Gravar prazo</button><span class="mute">Hora vazia apaga o prazo desse dia.</span></div>`:''}</div>`:''}
-   ${cpOk?cardAlertas(st):''}${semTabs?'':(cpOk?cardOTW(st):'')+cardConflitos(st)}
+   ${cpOk?cardAlertas(st):''}${semTabs?'':(cpOk?cardOTW(st):'')+(clubMode&&com!=='cp'?'':cardConflitos(st))}
    ${isAdmin()&&crOk?`<p class="note" style="margin:8px 0"><a href="${esc(location.href.split('#')[0])}#tv-${esc(st.id)}" target="_blank" rel="noopener">Abrir o ecrã para a TV do secretariado ↗</a> (audiências, decisões e avisos a passar sozinhos · só com a sessão da ARVS)</p>`:''}
    ${podePedirOficial(st)&&cpOk?formOficial(st):''}
    ${!list.length?'<div class="empty">Sem pedidos nesta etapa.</div>':pend.length?cartoes(pend.filter(p=>pedGrupo(p.tipo)!=='d')):'<div class="empty">Nada por tratar.</div>'}
    ${feitos.length?`<div class="row" style="margin:14px 0 6px"><button class="ghost sm" data-act="vertrat" aria-expanded="${!!V.verTrat}">${V.verTrat?'Esconder':'Mostrar'} pedidos já tratados (${feitos.length})</button></div>${V.verTrat?cartoes(feitos):''}`:''}
-   <div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>${com?'':cardAvisosWa(st)}`; }
+   <div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>${com&&!(clubMode&&com==='org')?'':cardAvisosWa(st)}`; }
 function cardAvisosWa(st){ const l=podeWa(st.id)?sortedNotices(n=>n.stage===st.id):[];
   return l.length?`<div class="card noticecard"><h2>Avisos publicados · ${esc(st.name)}</h2>${noticeList(l,false)}</div>`:''; }
 const anexosHtml=p=>(p.anexos||[]).length?`<p class="note">Anexos: ${p.anexos.map(x=>`<button class="sm ghost" data-act="docopen" data-id="${esc(x.id)}">📎 ${esc(x.name)}</button>`).join(' ')}</p>`:'';
@@ -1266,7 +1272,7 @@ function viewClubes(){
   if(V.sec==='slist'||V.sec==='presencas') V.sec='inscritos'; /* abas retiradas: a lista de inscritos da época vale para todas as etapas */
   let body='';
   if(V.sec==='cr_ped') body=cardNomeacoes(true)+secJuriGest(()=>true,false,'cr'); else if(V.sec==='cp_ped') body=secJuriGest(()=>true,false,'cp'); else if(V.sec==='cr_av') body=secNotices(); else if(V.sec==='adm_cal') body=secAdmin('cal'); else if(V.sec==='adm_docs') body=secAdmin('docs'); else if(V.sec==='adm_epoca'&&isAdmin()) body=secEpoca(); else if(V.sec==='anteriores') body=secAnteriores();
-  else if(V.sec==='avc'&&temAvctab()) body=secAvc(); else if(V.sec==='ir'&&temIRtab()) body=secIR(); else if(V.sec==='sinais') body=secSinais(); else if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsDaEtapa(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin('acessos');
+  else if(V.sec==='avc'&&temAvctab()) body=secAvc(); else if(V.sec==='ir'&&temIRtab()) body=secIR(); else if(V.sec==='sinais') body=secSinais(); else if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='slist') body=secInscEtapa(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsDaEtapa(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true,false,undefined,!isAdmin()); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin('acessos');
   return `<section class="band"><div class="wrap"><h1>Área reservada</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${fotoOn()?'':' · leitura de fotografias indisponível nesta vista'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
    ${grupos?`<div class="tabs" role="group" aria-label="Secção">${grupos.map(([n,l])=>`<button class="tab" data-sec="${l[0][0]}" aria-pressed="${l.some(([k])=>k===V.sec)}">${n}</button>`).join('')}</div>`:tabRows(rowsClube,V.sec,temAtleta()?[['eu','Eu, atleta']]:[])}${subtabs}${body}</div></section>`;
@@ -2291,6 +2297,7 @@ document.addEventListener('click', async ev=>{
   if(t.dataset.etab){ if(V.etab==='quadro'&&t.dataset.etab!=='quadro') delete LIDO[V.stage]; V.etab=t.dataset.etab; V.etabStage=V.stage; if(V.etab==='pedidos'){ JURI.sent=null; JURI.rec=null; } const id=V.stage; history.replaceState(null,'',location.pathname+location.search+'#'+({class:'resultados',quadro:'quadro',pedidos:'pedidos'}[V.etab])+'-'+id); render(); return; }
   if(t.dataset.hseason){ V.hseason=+t.dataset.hseason; V.hcls=null; render(); return; }
   if(t.dataset.hcls){ V.hcls=t.dataset.hcls; render(); return; }
+  if(t.dataset.jsub){ V.jsub=t.dataset.jsub; render(); return; }
   if(t.dataset.sec){ V.sec=t.dataset.sec; V.msg=null; V.editor=null; render(); return; }
   const a=t.dataset.act; if(!a) return; const E=V.editor;
   if(a.startsWith('avc')){ avcClick(a,t); return; }
