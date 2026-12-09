@@ -876,7 +876,7 @@ function formPrazos(st,pp){ const dia=V.przDia||hojeISO(), CL=classesDe(st);
    <tr><td><b>Todas as classes</b></td><td>${hr('*',pp[dia])} <button class="sm" type="button" data-act="przaplicar">Aplicar a todas</button></td><td class="mute">—</td></tr>
    ${CL.map(c=>`<tr><td>${esc(c.name)}</td><td>${hr(c.id,pp[dia+'|'+c.id])}</td><td class="mute">${esc(prazoAuto(st.id,c.id,dia)||'sem hora do último barco')}</td></tr>`).join('')}
    </tbody></table></div>
-   <div class="row" style="margin-top:8px"><button class="sm" type="button" data-act="przsave">Gravar prazos</button><span class="mute">Hora vazia = usa o automático. Uma classe com hora própria passa à frente de «Todas as classes».</span></div></div>`; }
+   <div class="row" style="margin-top:8px"><button class="sm" type="button" data-act="przsave">Gravar prazos</button><span class="mute">Hora vazia = usa o automático.</span></div></div>`; }
 async function prazoGravar(){ const dia=($('#przDia')||{}).value||'', hora=(document.querySelector('[data-prz="*"]')||{}).value||''; const mapa={};
   document.querySelectorAll('[data-prz]').forEach(x=>{ if(x.dataset.prz!=='*') mapa[x.dataset.prz]=x.value||''; });
   try{ const r=JSON.parse(await gasCall('gravarPrazo',CAP.code||'',V.stage,dia,hora,mapa)); if(r.ok){ V.przDia=dia; JURI.full.prazos=r.prazos; JURI.q=null; V.msg=['ok','Prazos gravados.']; } else V.msg=['err','Prazo não gravado ('+r.code+').']; }
