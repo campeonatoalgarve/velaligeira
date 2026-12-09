@@ -313,10 +313,12 @@ const prazoMin=stId=>+((S.stages.find(s=>s.id===stId)||{}).prazoMin)||PRAZO_MIN;
 function prazoAuto(stId,clsId,dia){ const rs=S.races.filter(r=>r.stage===stId&&r.cls===clsId&&r.dia===dia); if(!rs.length) return '';
   const u=rs.reduce((a,b)=>b.n>a.n?b:a); if(!/^\d{2}:\d{2}$/.test(u.ult||'')) return '';
   const m=Math.min(+u.ult.slice(0,2)*60+ +u.ult.slice(3)+prazoMin(stId),23*60+59); return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
-function prazoDe(prz,stId,clsId,dia){ return ((prz||{})[stId]||{})[dia]||prazoAuto(stId,clsId,dia); }
-function prazosHoje(prz,stId){ const dia=hojeISO(), man=((prz||{})[stId]||{})[dia];
-  if(man) return [{txt:'todas as classes',h:man}];
-  return S.classes.map(c=>({txt:c.name,h:prazoAuto(stId,c.id,dia)})).filter(x=>x.h); }
+/* Prazo manual: «dia|classe» (só essa classe) passa à frente de «dia» (todas as classes), que passa à frente do automático. */
+function prazoDe(prz,stId,clsId,dia){ const pz=(prz||{})[stId]||{}; return pz[dia+'|'+clsId]||pz[dia]||prazoAuto(stId,clsId,dia); }
+function prazosHoje(prz,stId){ const dia=hojeISO(), pz=(prz||{})[stId]||{}, man=pz[dia];
+  const esp=S.classes.some(c=>pz[dia+'|'+c.id]);
+  if(man&&!esp) return [{txt:'todas as classes',h:man}];
+  return S.classes.map(c=>({txt:c.name,h:prazoDe(prz,stId,c.id,dia)})).filter(x=>x.h); }
 function prazosTxt(prz,stId){ const L=prazosHoje(prz,stId); if(!L.length) return '';
   return `<p class="note"><b>Prazo para pedidos à Comissão de Protestos hoje:</b> ${L.map(x=>`${esc(x.txt)} até às <b>${esc(x.h)}</b>`).join(' · ')}. <span class="mute">(Hora de chegada do último barco da última regata do dia + ${prazoMin(stId)} min.)</span></p>`; }
 function audTxt(a){ return a&&(a.hora||a.dia)?`${esc(fmtDia(a.dia))} ${esc(a.hora||'')}${a.local?' · '+esc(a.local):''}`:'a marcar'; }
@@ -447,8 +449,8 @@ function secJuriGest(stFilt,semTabs,com,clubMode){
   const pp=(JURI.full.prazos||{})[st.id]||{}, podePrazo=isAdmin()||isJuizDe(st)||orgDe(st), cpOk=!com||com==='cp', crOk=!com||com==='cr';
   return `${semTabs?'':`<div class="tabs" role="group" aria-label="Etapa">${sts.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===st.id}">${esc(s.name)}</button>`).join('')}</div>`}
    ${subHtml}${pend.some(p=>pedGrupo(p.tipo)==='d')?`<h3 style="margin:12px 0 6px;color:#b91c1c">⚠ Desistências por tratar</h3>${pend.filter(p=>pedGrupo(p.tipo)==='d').map(cardPedido).join('')}`:''}
-   ${cpOk?`<div class="card"><h2>Prazo para pedidos · ${esc(st.name)}</h2>${prazosTxt(JURI.full.prazos,st.id)}<p class="note">Automático: hora de chegada do último barco da última regata do dia de cada classe + ${prazoMin(st.id)} min (preenchida no editor da regata). O prazo manual abaixo, se existir, substitui o automático nesse dia para todas as classes.</p>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem prazo marcado.</p>'}
-    ${podePrazo?`<div class="row"><input type="date" id="przDia" value="${hojeISO()}"><input type="time" id="przHora"><button class="sm" data-act="przsave">Gravar prazo</button><span class="mute">Hora vazia apaga o prazo desse dia.</span></div>`:''}</div>`:''}
+   ${cpOk?`<div class="card"><h2>Prazo para pedidos · ${esc(st.name)}</h2>${prazosTxt(JURI.full.prazos,st.id)}<p class="note">Automático: hora de chegada do último barco da última regata do dia de cada classe + ${prazoMin(st.id)} min (preenchida no editor da regata). O prazo manual abaixo substitui o automático: pode ser só de uma classe ou de todas ao mesmo tempo («Aplicar a todas»).</p>${Object.keys(pp).length?`<p>${Object.keys(pp).sort().map(k=>`${esc(fmtDia(k))} até às <b>${esc(pp[k])}</b>`).join(' · ')}</p>`:'<p class="mute">Sem prazo marcado.</p>'}
+    ${podePrazo?formPrazos(st,pp):''}</div>`:''}
    ${cpOk?cardAlertas(st):''}${semTabs?'':(cpOk?cardOTW(st):'')+(clubMode&&com!=='cp'?'':cardConflitos(st))}
    ${isAdmin()&&crOk?`<p class="note" style="margin:8px 0"><a href="${esc(location.href.split('#')[0])}#tv-${esc(st.id)}" target="_blank" rel="noopener">Abrir o ecrã para a TV do secretariado ↗</a> (audiências, decisões e avisos a passar sozinhos · só com a sessão da ARVS)</p>`:''}
    ${podePedirOficial(st)&&cpOk?formOficial(st):''}
@@ -854,8 +856,18 @@ const TV_CSS=`body.tv{background:#06192a;color:#e6eff5;overflow:hidden}.tvw{box-
  .tvav{background:#0b2437;border-radius:1vh;padding:1.6vh 1.6vw;margin-bottom:1.6vh;font-size:3vh}.tvvazio{font-size:3.4vh;color:#9fb3c2;margin-top:6vh}
  .tvfoot{margin-top:auto;display:flex;gap:.8vw;align-items:center;padding-top:2vh}.tvfoot span:not(.tvl){width:1.4vh;height:1.4vh;border-radius:50%;background:#1d3a50}.tvfoot span.on{background:#f4c20d}
  .tvbtn{display:inline-block;margin:.6vh;padding:1.4vh 2vw;border-radius:1vh;background:#0b2437;color:#e6eff5;text-decoration:none;font-size:3vh}`;
-async function prazoGravar(){ const dia=($('#przDia')||{}).value||'', hora=($('#przHora')||{}).value||'';
-  try{ const r=JSON.parse(await gasCall('gravarPrazo',CAP.code||'',V.stage,dia,hora)); if(r.ok){ JURI.full.prazos=r.prazos; JURI.q=null; V.msg=['ok','Prazo gravado.']; } else V.msg=['err','Prazo não gravado ('+r.code+').']; }
+/* Prazo manual por classe, com «Todas as classes» na 1.ª linha e o botão «Aplicar a todas». */
+function formPrazos(st,pp){ const dia=V.przDia||hojeISO(), CL=classesDe(st);
+  const hr=(id,val)=>`<input type="time" data-prz="${esc(id)}" value="${esc(val||'')}">`;
+  return `<div class="prazos-ed" style="margin-top:10px"><div class="row"><label class="fld"><span>Dia</span><input type="date" id="przDia" value="${esc(dia)}"></label><button class="sm ghost" type="button" data-act="przver">Ver este dia</button></div>
+   <div class="scroll"><table><thead><tr><th>Classe</th><th>Hora limite (manual)</th><th>Automático</th></tr></thead><tbody>
+   <tr><td><b>Todas as classes</b></td><td>${hr('*',pp[dia])} <button class="sm" type="button" data-act="przaplicar">Aplicar a todas</button></td><td class="mute">—</td></tr>
+   ${CL.map(c=>`<tr><td>${esc(c.name)}</td><td>${hr(c.id,pp[dia+'|'+c.id])}</td><td class="mute">${esc(prazoAuto(st.id,c.id,dia)||'sem hora do último barco')}</td></tr>`).join('')}
+   </tbody></table></div>
+   <div class="row" style="margin-top:8px"><button class="sm" type="button" data-act="przsave">Gravar prazos</button><span class="mute">Hora vazia = usa o automático. Uma classe com hora própria passa à frente de «Todas as classes».</span></div></div>`; }
+async function prazoGravar(){ const dia=($('#przDia')||{}).value||'', hora=(document.querySelector('[data-prz="*"]')||{}).value||''; const mapa={};
+  document.querySelectorAll('[data-prz]').forEach(x=>{ if(x.dataset.prz!=='*') mapa[x.dataset.prz]=x.value||''; });
+  try{ const r=JSON.parse(await gasCall('gravarPrazo',CAP.code||'',V.stage,dia,hora,mapa)); if(r.ok){ V.przDia=dia; JURI.full.prazos=r.prazos; JURI.q=null; V.msg=['ok','Prazos gravados.']; } else V.msg=['err','Prazo não gravado ('+r.code+').']; }
   catch(e){ V.msg=['err','Prazo não gravado: '+String(e&&e.message||e)]; } render(); }
 document.addEventListener('input', ev=>{ const t=ev.target;
   if(t.dataset&&t.dataset.pf){ JURI.form[t.dataset.pf]=t.value; if(t.dataset.pf==='_eu'){ ['cls','sail','ld','nome','_acls'].forEach(k=>delete JURI.form[k]); }
@@ -2348,6 +2360,8 @@ document.addEventListener('click', async ev=>{
   if(a==='retconf'){ const id=t.dataset.id; (JURI.edit[id]=JURI.edit[id]||{}).estado='registado'; await pedGravar(id); return; }
   if(a==='pedsave'){ await pedGravar(t.dataset.id); return; }
   if(a==='przsave'){ await prazoGravar(); return; }
+  if(a==='przver'){ V.przDia=($('#przDia')||{}).value||hojeISO(); render(); return; }
+  if(a==='przaplicar'){ const v=(document.querySelector('[data-prz="*"]')||{}).value||''; document.querySelectorAll('[data-prz]').forEach(x=>{ if(x.dataset.prz!=='*') x.value=v; }); return; }
   if(a==='apladd'){ aplSet(t.dataset.id,(L,p)=>L.push(aplNova(p))); render(); return; }
   if(a==='apldel'){ aplSet(t.dataset.id,L=>L.splice(+t.dataset.i,1)); render(); return; }
   if(a==='rascusar'){ JURI.use[t.dataset.id]=true; render(); return; }
