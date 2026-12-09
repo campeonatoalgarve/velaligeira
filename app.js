@@ -2444,7 +2444,11 @@ function closeDlg(){ $('#dlg')?.remove(); }
    Depois de publicadas, as alterações saem como aditamentos numerados, pelo mesmo circuito.
    Rascunhos e mapa ficam no servidor (privados); só o PDF aprovado e o aviso são públicos. */
 const IR={m:{}, pdf:null};
-const podeEditarIR=st=>!!CAP.code&&!!st&&(isAdmin()||orgDe(st)||cargoEm(st)==='PCR');
+/* IR: ARVS, clube organizador e PCR preparam tudo; os restantes nomeados (CR/CP) só aditamentos às IR já publicadas */
+const gereIR=st=>!!CAP.code&&!!st&&(isAdmin()||orgDe(st)||cargoEm(st)==='PCR');
+const podeEditarIR=st=>gereIR(st)||(!!CAP.code&&!!st&&!!cargoEm(st)&&S.docs.some(d=>d.stage===st.id&&d.type==='Instruções de Regata'));
+/* quadrado a assinalar no aditamento, conforme quem o cria */
+const irPapel=st=>isAdmin()?'AO':/CR$/.test(cargoEm(st))?'CR':/CP$/.test(cargoEm(st))?'CP':'AO';
 const podeAprovarIR=st=>!!CAP.code&&!!st&&(isAdmin()||cargoEm(st)==='PCR');
 const temIRtab=()=>!!CAP.gas&&S.stages.some(podeEditarIR);
 const irCopia=o=>JSON.parse(JSON.stringify(o));
@@ -2518,7 +2522,7 @@ const irNomeSec=n=>n==='pre'?'Preâmbulo':n==='extra'?'Instruções adicionais':
 /* Diferenças entre o que está em vigor e o que se vai aprovar */
 function irAlteracoes(antes,depois,st){
   const A=new Map(irSecoes(antes,st).map(s=>[s.num,s])), B=irSecoes(depois,st), out=[];
-  B.forEach(s=>{ const a=A.get(s.num); if(!a||JSON.stringify(a.blocos)!==JSON.stringify(s.blocos)) out.push({num:s.num,blocos:s.blocos,novo:!a}); A.delete(s.num); });
+  B.forEach(s=>{ const a=A.get(s.num); if(!a||JSON.stringify(a.blocos)!==JSON.stringify(s.blocos)) out.push({num:s.num,blocos:s.blocos,antes:a?a.blocos:null,novo:!a}); A.delete(s.num); });
   A.forEach(s=>out.push({num:s.num,fora:true}));
   return out;
 }
@@ -2583,7 +2587,7 @@ async function irAprovar(st){
   try{
     await recarregarEstado();
     const adit=!!E.rec.pub, n=adit?irProxAdit(st):0, alt=adit?irAlteracoes(E.rec.pub.dados,E.rec.dados,st):[], mm=irMapaMudou(E);
-    const bytes=await irPdf(st,E,{aditamento:n,alteracoes:alt,mapaMudou:mm,aprovado:`${CAP.me||''} (${isAdmin()?'ARVS':'Presidente da Comissão de Regatas'})`});
+    const bytes=await irPdf(st,E,{aditamento:n,alteracoes:alt,mapaMudou:mm,aprovado:`${CAP.me||''} (${isAdmin()?'ARVS':'Presidente da Comissão de Regatas'})`,assina:CAP.me||'',cargo:isAdmin()?'ARVS':CARGOS[cargoEm(st)]||'',papel:(E.rec.sub||{}).papel});
     E.busy='';
     const r=await irPedir(st,'irPublicar',[E.rec.ver,u8b64(bytes),n,adit?irResumo(alt,mm):''],adit?`Aprovado: Aditamento n.º ${n} publicado nos documentos e no quadro de avisos.`:'Aprovadas: Instruções de Regata publicadas nos documentos e no quadro de avisos.');
     if(r.ok){ E.rec=r.ir; E.dados=irCopia(r.ir.dados); await recarregarEstado(); render(); }
@@ -2593,7 +2597,7 @@ async function irPrever(st){
   /* se o navegador descarrega os PDF em vez de os mostrar, não abrir separador (ficava em branco) */
   const E=irEstado(st.id), w=navigator.pdfViewerEnabled===false?null:window.open('','_blank'); V.msg=['warn','A criar a pré-visualização…']; render();
   try{ const adit=!!(E.rec&&E.rec.pub);
-    const bytes=await irPdf(st,E,{aditamento:adit?irProxAdit(st):0,alteracoes:adit?irAlteracoes(E.rec.pub.dados,E.dados,st):[],mapaMudou:irMapaMudou(E),previa:true});
+    const bytes=await irPdf(st,E,{aditamento:adit?irProxAdit(st):0,alteracoes:adit?irAlteracoes(E.rec.pub.dados,E.dados,st):[],mapaMudou:irMapaMudou(E),papel:E.rec&&E.rec.estado==='submetido'?(E.rec.sub||{}).papel:irPapel(st),previa:true});
     const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
     if(w) w.location=url; else { const a=document.createElement('a'); a.href=url; a.download='IR_previsualizacao.pdf'; document.body.appendChild(a); a.click(); a.remove(); }
     setTimeout(()=>URL.revokeObjectURL(url),600000); V.msg=w?null:['ok','Pré-visualização descarregada: IR_previsualizacao.pdf.']; }
@@ -2639,6 +2643,7 @@ function irCaixa(doc,ctx,linhas,size){
 }
 async function irPdf(st,E,op){
   const lib=await irLibs(), d=(op.previa?E.dados:E.rec.dados), {PDFDocument,StandardFonts,rgb,degrees}=window.PDFLib;
+  if(op.aditamento) return irAviso(lib,st,E,d,op);
   const doc=new lib.jsPDF({unit:'mm',format:'a4'});
   const ctx={y:20, cabe(h){ if(this.y+h>254){ doc.addPage(); this.y=20; } }};
   const cabecalho=()=>{ doc.addImage(lib.cab,'JPEG',14,10,182,182*357/2150); ctx.y=50; };
@@ -2648,7 +2653,7 @@ async function irPdf(st,E,op){
     doc.addImage(img,'JPEG',105-w/2,ctx.y,w,h); };
   cabecalho();
   const bloco=(b,x,w)=>{ if(b.t==='p'){ irPara(doc,ctx,b.text,x,w,10); ctx.y+=1.6; } else irTabela(doc,ctx,b,x,w); };
-  if(!op.aditamento){
+  {
     irPara(doc,ctx,'**Parte 2**',15,180,14,true); ctx.y+=.8; irPara(doc,ctx,`**Campeonato do Algarve ${S.season} – Etapa ${st.name}**`,15,180,13,true); ctx.y+=3;
     irCaixa(doc,ctx,['A Parte 2 contém todos os elementos específicos da prova e completa ou altera o conteúdo da Parte 1'],9);
     let cap=0;
@@ -2657,35 +2662,73 @@ async function irPdf(st,E,op){
       ctx.cabe(s.blocos.length>1?22:10);
       if(s.num!=='extra'){ doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.text(s.num+'.',18,ctx.y); }
       s.blocos.forEach(b=>bloco(b,29,166)); });
-  } else {
-    irPara(doc,ctx,`**Aditamento n.º ${op.aditamento} às Instruções de Regata**`,15,180,14,true);
-    irPara(doc,ctx,`**Campeonato do Algarve ${S.season} – Etapa ${st.name}**`,15,180,13,true); ctx.y+=6;
-    op.alteracoes.forEach((a,i)=>{ const nome=a.num==='pre'?'O preâmbulo':a.num==='extra'?'As instruções adicionais':'A instrução '+a.num, pl=a.num==='extra';
-      ctx.cabe(20); irPara(doc,ctx,`**${i+1}.** ${nome} ${a.fora?(pl?'são eliminadas.':'é eliminada.'):a.novo?(pl?'são acrescentadas:':'é acrescentada:'):(pl?'passam':'passa')+' a ter a seguinte redação:'}`,15,180,10); ctx.y+=2;
-      (a.blocos||[]).forEach(b=>bloco(b,22,173)); ctx.y+=3; });
-    if(op.mapaMudou){ ctx.cabe(10); irPara(doc,ctx,`**${op.alteracoes.length+1}.** O Anexo A (campos de regata) é substituído pelo mapa em anexo.`,15,180,10); }
   }
   ctx.y+=8; ctx.cabe(12); const quando=new Date().toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
   irPara(doc,ctx,'**A Comissão de Regatas**',15,180,10); if(op.aprovado) irPara(doc,ctx,`Aprovado por ${op.aprovado} em ${quando}.`,15,180,9);
-  if(!op.aditamento||op.mapaMudou) mapa();
+  mapa();
   const nParte2=doc.internal.getNumberOfPages();
 
   const modelo=await PDFDocument.load(lib.modelo), meio=await PDFDocument.load(doc.output('arraybuffer')), out=await PDFDocument.create();
   const F=await out.embedFont(StandardFonts.Helvetica), FB=await out.embedFont(StandardFonts.HelveticaBold);
   const junta=async(src,idx)=>{ (await out.copyPages(src,idx)).forEach(p=>out.addPage(p)); };
-  if(!op.aditamento) await junta(modelo,[0,1,2,3]);
+  await junta(modelo,[0,1,2,3]);
   await junta(meio,meio.getPageIndices());
-  if(!op.aditamento) await junta(modelo,[4]);
+  await junta(modelo,[4]);
   const pags=out.getPages(), dir=(p,t,y,f,s)=>p.drawText(irWin(t),{x:553-f.widthOfTextAtSize(irWin(t),s),y,size:s,font:f,color:rgb(0,0,0)});
   const rod=await out.embedJpg(lib.rod);
   pags.forEach((p,i)=>{ p.drawImage(rod,{x:42.8,y:29,width:54*399/387,height:54});
-    const doMeio=op.aditamento||(i>=4&&i<4+nParte2);
+    const doMeio=i>=4&&i<4+nParte2;
     if(doMeio) dir(p,'CONSELHO DE ARBITRAGEM REGIONAL – ASSOCIAÇÃO REGIONAL DE VELA DO SUL',67,F,8);
     dir(p,`PROVA DO CAMPEONATO DO ALGARVE ${S.season}`,55,FB,8); dir(p,`Página ${i+1} de ${pags.length}`,44,F,7);
     if(op.previa) p.drawText('PRÉ-VISUALIZAÇÃO – NÃO APROVADO',{x:105,y:210,size:28,font:FB,color:rgb(.8,.1,.1),opacity:.22,rotate:degrees(45)}); });
-  if(!op.aditamento) pags[0].drawImage(await out.embedJpg(lib.cab),{x:39.7,y:842-48-516*357/2150,width:516,height:516*357/2150});
-  if(!op.aditamento) irPreambulo(pags[0],irSecoes(d,st)[0].blocos[0].text,F,FB,rgb);
+  pags[0].drawImage(await out.embedJpg(lib.cab),{x:39.7,y:842-48-516*357/2150,width:516,height:516*357/2150});
+  irPreambulo(pags[0],irSecoes(d,st)[0].blocos[0].text,F,FB,rgb);
   return out.save();
+}
+/* Logótipo do clube em PNG (o jsPDF não aceita todos os formatos) */
+function irLogoPng(src){ return new Promise(ok=>{ if(!src) return ok(null); const im=new Image(); im.crossOrigin='anonymous';
+  im.onload=()=>{ try{ const c=document.createElement('canvas'), k=Math.min(1,600/Math.max(im.width,im.height)); c.width=Math.round(im.width*k)||300; c.height=Math.round(im.height*k)||300; c.getContext('2d').drawImage(im,0,0,c.width,c.height); ok({url:c.toDataURL('image/png'),w:c.width,h:c.height}); }catch(e){ ok(null); } };
+  im.onerror=()=>ok(null); im.src=src; }); }
+/* Do que mudou numa instrução, só as linhas e frases novas (se desapareceu alguma linha de um quadro, vai o quadro inteiro). */
+function irSoNovo(a){
+  const velhos=a.antes||[], tabs=velhos.filter(b=>b.t==='tab'), frases=new Set(velhos.filter(b=>b.t==='p').map(b=>b.text)); let k=0; const out=[];
+  (a.blocos||[]).forEach(b=>{ if(b.t==='p'){ if(!frases.has(b.text)) out.push(b); return; }
+    const v=tabs[k++], tinha=new Set((v?v.rows:[]).map(r=>JSON.stringify(r))), novas=b.rows.filter(r=>!tinha.has(JSON.stringify(r)));
+    if(v&&b.rows.length<v.rows.length) out.push(b); else if(novas.length) out.push({t:'tab',head:b.head,rows:novas,solta:true}); });
+  return out.length?out:(a.blocos||[]);
+}
+/* Aditamento no formato de «Aviso aos Concorrentes» */
+async function irAviso(lib,st,E,d,op){
+  const doc=new lib.jsPDF({unit:'mm',format:'a4'}), logo=await irLogoPng(st.club&&Object.assign({},LOGO_BASE,S.logos||{})[st.club]), arvs=await irLogoPng('logo-arvs.png');
+  const B=(t,x,y,size,al,estilo='bold')=>{ doc.setFont('helvetica',estilo); doc.setFontSize(size); doc.text(irWin(t),x,y,al?{align:al}:undefined); };
+  doc.setDrawColor(0); doc.setTextColor(0); doc.setLineWidth(.25);
+  const poe=(l,cx,cy,maxW,maxH)=>{ if(!l) return; const k=Math.min(maxW/l.w,maxH/l.h), w=l.w*k, h=l.h*k; doc.addImage(l.url,'PNG',cx-w/2,cy-h/2,w,h); };
+  poe(arvs,37,42,46,30); poe(logo,177,42,32,32);
+  B('Campeonato do Algarve',109,40,21,'center'); B(`Etapa ${st.name}`,109,52,21,'center');
+  const marca={CP:1,CR:2}[op.papel]||0; ['Autoridade Organizadora','Comissão de Protestos','Comissão de Regatas'].forEach((n,i)=>{ const y=73+i*5.5; doc.rect(28,y,7.5,5.5); if(i===marca) B('x',31.75,y+3.9,11,'center'); B(n,37.5,y+4,11); });
+  B('AVISO AOS',129,83,24,'center'); B('CONCORRENTES',129,98,24,'center');
+  doc.setFillColor(68,114,196); doc.rect(171,73,27,26,'F'); doc.setTextColor(255); B(String(op.aditamento),184.5,91,40,'center','normal'); doc.setTextColor(0);
+  B('Assunto:',25,120,11); doc.rect(45,115.2,127,6.4); B('Alteração das Instruções de Regata',47,119.9,11);
+  const ctx={y:130, cabe(h){ if(this.y+h>272){ doc.addPage(); this.y=22; } }};
+  const bloco=b=>{ if(b.t==='p'){ irPara(doc,ctx,b.text,36,160,11); ctx.y+=2; return; }
+    if(!b.solta){ irTabela(doc,ctx,b,36,160); return; }
+    doc.autoTable({body:b.rows.map(r=>r.map(irWin)),startY:ctx.y-4,margin:{left:36,right:14,top:22,bottom:25},theme:'plain',styles:{font:'helvetica',fontSize:11,cellPadding:{top:1,bottom:1,left:0,right:3},textColor:[0,0,0]},rowPageBreak:'avoid'}); ctx.y=doc.lastAutoTable.finalY+5; };
+  B('Parte 2',36,ctx.y,11); ctx.y+=8; let cap='';
+  op.alteracoes.forEach(a=>{ const g=a.num==='pre'?'Preâmbulo':a.num==='extra'?'Instruções adicionais':`${parseInt(a.num,10)}. ${IR_CAP[parseInt(a.num,10)]||''}`;
+    ctx.cabe(30); if(g!==cap){ cap=g; irPara(doc,ctx,`**${g}**`,36,160,11); ctx.y+=3; }
+    if(/^\d/.test(a.num)){ irPara(doc,ctx,`**${a.num}${a.num==='5.1'?' Programa':''}**${a.fora?' – eliminada.':''}`,36,160,11); ctx.y+=3; } else if(a.fora){ irPara(doc,ctx,'Eliminadas.',36,160,11); ctx.y+=3; }
+    if(!a.fora) irSoNovo(a).filter(b=>!(b.t==='p'&&b.text==='Programa:')).forEach(bloco); ctx.y+=2; });
+  if(op.mapaMudou){ ctx.cabe(20); irPara(doc,ctx,'**Anexo A – Campos de regata**',36,160,11); ctx.y+=3; irPara(doc,ctx,'O mapa é substituído pelo que segue em anexo.',36,160,11); }
+  ctx.y+=14; ctx.cabe(16); const agora=new Date();
+  if(op.assina){ B(op.assina,36,ctx.y,11,null,'normal'); ctx.y+=6; if(op.cargo){ B(op.cargo,36,ctx.y,11,null,'normal'); ctx.y+=6; } B(agora.toLocaleDateString('pt-PT',{day:'2-digit',month:'2-digit',year:'numeric'})+' às '+agora.toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}),36,ctx.y,11,null,'normal'); }
+  const img=op.mapaMudou&&(d.mapa==='lagos'&&!E.novoMapa?lib.mapaLagos:E.mapaB64?'data:image/jpeg;base64,'+E.mapaB64:null);
+  if(img){ doc.addPage(); const ctx2={y:20,cabe(){}}; irCaixa(doc,ctx2,['ANEXO A','CAMPOS DE REGATA'],13);
+    const ip=doc.getImageProperties(img); let w=180, h=w*ip.height/ip.width; if(h>265-ctx2.y){ h=265-ctx2.y; w=h*ip.width/ip.height; }
+    doc.addImage(img,'JPEG',105-w/2,ctx2.y,w,h); }
+  const n=doc.internal.getNumberOfPages();
+  for(let i=1;i<=n;i++){ doc.setPage(i); doc.setTextColor(0); if(n>1) B(`Página ${i} de ${n}`,196,287,8,'right','normal');
+    if(op.previa){ doc.saveGraphicsState(); doc.setGState(new doc.GState({opacity:.22})); doc.setTextColor(204,26,26); doc.setFont('helvetica','bold'); doc.setFontSize(28); doc.text('PRÉ-VISUALIZAÇÃO – NÃO APROVADO',38,222,{angle:45}); doc.restoreGraphicsState(); } }
+  return new Uint8Array(doc.output('arraybuffer'));
 }
 /* Preâmbulo na 1.ª página (justificado, a acabar logo acima de «Parte 1») */
 function irPreambulo(pag,text,F,FB,rgb){
@@ -2712,6 +2755,7 @@ function secIR(filt){
   const tabs=list.length>1&&!filt?`<div class="tabs" role="group" aria-label="Etapa">${list.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${esc(s.name)}</button>`).join('')}</div>`:'';
   if(!E.lido){ irLer(st); return tabs+'<p class="mute">A carregar as Instruções de Regata…</p>'; }
   if(E.err) return tabs+`<div class="msg err">${esc(E.err)}</div><button class="sm" data-act="irrecarregar">Recarregar</button>`;
+  if(!gereIR(st)&&!(E.rec&&E.rec.pub)) return tabs+'<div class="empty">Pode preparar aditamentos depois de as Instruções de Regata desta etapa serem publicadas pelo editor.</div>';
   const rec=E.rec, d=E.dados, estado=rec?rec.estado:'', fechado=estado==='submetido', pub=rec&&rec.pub, dis=fechado||E.busy?'disabled':'';
   const inp=(k,label,extra='')=>`<label class="fld"><span>${label}</span><input data-ir="${k}" value="${esc(d[k]||'')}" ${extra} ${dis}></label>`;
   const area=(k,label,rows,ph='')=>`<label class="fld"><span>${label}</span><textarea data-ir="${k}" rows="${rows}" placeholder="${esc(ph)}" ${dis}>${esc(d[k]||'')}</textarea></label>`;
@@ -2719,7 +2763,7 @@ function secIR(filt){
   const alt=pub?irAlteracoes(pub.dados,d,st):[], mm=irMapaMudou(E), nAd=irProxAdit(st);
   const imgMapa=d.mapa==='lagos'&&!E.novoMapa?'ir-mapa-lagos.jpg':E.mapaB64?'data:image/jpeg;base64,'+E.mapaB64:'';
   const aprova=podeAprovarIR(st);
-  const horaCard=pub&&pub.dados.dia2Depois?`<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Hora do 2.º dia (${esc(irDM(pub.dados.dia2))})</h3>
+  const horaCard=pub&&pub.dados.dia2Depois&&gereIR(st)?`<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Hora do 2.º dia (${esc(irDM(pub.dados.dia2))})</h3>
     <p class="note">As IR em vigor dizem que a hora é anunciada no final do 1.º dia. Este botão publica o aviso no Quadro Oficial de Avisos da etapa (não precisa de aprovação).${rec.hora2?` Último aviso publicado: <b>${esc(rec.hora2.hora)}</b>, ${esc(quandoTxt(rec.hora2.at))}.`:''}</p>
     <div class="row"><input type="time" id="irHora2" aria-label="Hora do sinal de advertência no 2.º dia" value="${esc(E.hora2||'')}" data-irhora="1"><button class="pri" data-act="irhora2" ${E.busy?'disabled':''}>Publicar aviso</button></div></div>`:'';
   const estadoCard=`<div class="card" style="margin-bottom:14px"><h2 style="margin-bottom:6px">Instruções de Regata · ${esc(st.name)}</h2>
