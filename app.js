@@ -264,7 +264,7 @@ function viewTreinReg(){
 function secTreinMeu(){
   if(TR.minha===null&&!TR.busyM){ TR.busyM=true; gasCall('treinMinha',CAP.code||'').then(t=>{ const r=JSON.parse(t); TR.minha=r.ok?r:{err:1}; if(r.ok){ V.club=r.clube; CAP.tcls=r.classes; } }).catch(()=>{ TR.minha={err:1}; }).finally(()=>{ TR.busyM=false; render(); }); }
   const m=TR.minha; if(!m||m.err) return `<div class="card"><p class="note">${m?'Não foi possível carregar.':'A carregar…'}</p></div>`;
-  const juiz=V.role==='juiz'; const atual=juiz?'<p>Tem acesso de oficial. Se também é treinador, peça aqui para se juntar a um clube: depois de o clube (ou a ARVS) validar, <b>termine a sessão e entre de novo</b> para ver os separadores de treinador. Mantém os acessos de oficial (e de atleta, se os tiver).</p>':m.clube?`<p>Está no clube <b>${esc(clubName(m.clube))}</b>. Classes que treina:</p><div style="margin:6px 0">${trClsBox('data-trk',null,m.classes)}</div><p class="note">Desmarque as classes que deixa de treinar. Para deixar o clube, desmarque todas.</p><div class="row"><button class="ghost" data-act="trsair">Deixar as classes desmarcadas</button></div>`:'<p>De momento não está associado a nenhum clube: não vê atletas nem pode alterar inscrições. Peça para se juntar a um clube aqui em baixo.</p>';
+  const juiz=V.role!=='coach'; const atual=juiz?'<p>Tem acesso de oficial. Se também é treinador, peça aqui para se juntar a um clube: depois de o clube (ou a ARVS) validar, <b>termine a sessão e entre de novo</b> para ver os separadores de treinador. Mantém os acessos de oficial (e de atleta, se os tiver).</p>':m.clube?`<p>Está no clube <b>${esc(clubName(m.clube))}</b>. Classes que treina:</p><div style="margin:6px 0">${trClsBox('data-trk',null,m.classes)}</div><p class="note">Desmarque as classes que deixa de treinar. Para deixar o clube, desmarque todas.</p><div class="row"><button class="ghost" data-act="trsair">Deixar as classes desmarcadas</button></div>`:'<p>De momento não está associado a nenhum clube: não vê atletas nem pode alterar inscrições. Peça para se juntar a um clube aqui em baixo.</p>';
   const pend=m.pend?`<div class="msg warn" style="margin-top:12px">Pedido pendente para o clube <b>${esc(clubName(m.pend.clube))}</b> (${m.pend.classes.map(c=>esc(trClsNome(c))).join(', ')}): aguarda validação. <button class="sm ghost" data-act="trcancel">Cancelar pedido</button></div>`:'';
   return `<div class="card"><h2>O meu clube</h2>${atual}${pend}<h3 style="margin-top:18px">Pedir para se juntar a um clube</h3><p class="note">Serve para mudar de clube ou acrescentar classes. O clube escolhido (ou a ARVS) tem de validar; até lá mantém o acesso atual.</p>
    <label class="f" style="max-width:26em">Clube<select id="trpClube"><option value="">—</option>${(m.clubes||[]).map(c=>`<option value="${esc(c)}">${esc(clubName(c))}</option>`).join('')}</select></label>
@@ -276,7 +276,7 @@ function secTreins(){
   const pend=L.pend.length?L.pend.map(p=>`<div class="card" style="margin:8px 0"><p><b>${esc(p.nome)}</b> (${esc(p.user)}) pede acesso${arvs?' ao clube <b>'+esc(clubName(p.clube))+'</b>':''}${p.novo?' · conta nova':' · já é treinador (mudança de clube ou de classes)'}</p><div style="margin:4px 0">${trClsBox('data-trd="'+esc(p.user)+'"',null,p.classes)}</div><div class="row"><button class="pri sm" data-act="trok" data-u="${esc(p.user)}">Validar</button><button class="ghost sm" data-act="trno" data-u="${esc(p.user)}">Rejeitar</button></div></div>`).join(''):'<p class="note">Não há pedidos por validar.</p>';
   const act=L.act.length?`<div class="scroll"><table><thead><tr><th>Treinador</th>${arvs?'<th>Clube</th>':''}<th>Classes</th><th></th></tr></thead><tbody>${L.act.map(a=>`<tr><td>${esc(a.nome)} <span class="mute">(${esc(a.user)})</span></td>${arvs?`<td>${esc(clubName(a.clube))}</td>`:''}<td>${a.classes.map(c=>esc(trClsNome(c))).join(', ')}</td><td><button class="ghost sm" data-act="trret" data-u="${esc(a.user)}">Retirar acesso</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Ainda não há treinadores com acesso.</p>';
   return `<div class="card"><h2>Treinadores</h2><p class="note">Os treinadores pedem acesso ao seu clube na página de entrada. Valide só quem treina mesmo no clube. Pode retirar o acesso a um treinador em qualquer altura (a conta dele fica, sem clube, e pode pedir outro). ${arvs?'A ARVS pode validar e retirar em todos os clubes.':''}</p><h3 style="margin-top:12px">Pedidos por validar</h3>${pend}<h3 style="margin-top:16px">Treinadores com acesso</h3>${act}</div>`; }
-function gasSessao(r){ NASC.m=null; ATL.ins=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.etapa=r.etapa||''; CAP.nom=r.nomeacoes||{}; CAP.tcls=r.classes||[]; CAP.ldConta=r.ld||''; CAP.atlEstado=r.estado||''; CAP.ld=(r.tipo==='atleta'&&r.estado&&r.estado!=='ok')?'':(r.ld||''); ATL.conta=null; CONF.c=null; CONF.err=''; setTimeout(loadConf,0); if(r.tipo==='chegadas'){ V.role='chegadas'; V.club=null; V.sec='chegadas'; V.stage=CAP.etapa; } else if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.tipo==='atleta'){ V.role='athlete'; V.club=null; } else if(r.tipo==='treinador'){ V.role='coach'; V.club=r.clube; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
+function gasSessao(r){ V.vista=''; TR.minha=null; NASC.m=null; ATL.ins=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.etapa=r.etapa||''; CAP.nom=r.nomeacoes||{}; CAP.tcls=r.classes||[]; CAP.ldConta=r.ld||''; CAP.atlEstado=r.estado||''; CAP.ld=(r.tipo==='atleta'&&r.estado&&r.estado!=='ok')?'':(r.ld||''); ATL.conta=null; CONF.c=null; CONF.err=''; setTimeout(loadConf,0); if(r.tipo==='chegadas'){ V.role='chegadas'; V.club=null; V.sec='chegadas'; V.stage=CAP.etapa; } else if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.tipo==='atleta'){ V.role='athlete'; V.club=null; } else if(r.tipo==='treinador'){ V.role='coach'; V.club=r.clube; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
 /* Datas de nascimento completas: só com sessão iniciada (nascimentos.json na pasta privada do Drive).
    O estado público (estado.json) só tem o ano. Chave: licença desportiva; sem licença, 'id:'+id do inscrito. */
 const NASC={m:null,busy:false};
@@ -1337,8 +1337,12 @@ function tabRows(rows,sec,extra){ const btn=([k,t])=>`<button class="tab" data-s
 function viewClubes(){
   if(V.role==='public') return CAP.gas?viewLogin():viewInicio();
   if(V.role==='pending'||V.role==='editor') return viewPedido();
-  if(temAtleta()&&/^eu/.test(V.sec||'')) return viewAtleta();
   if(isChegadas()) return viewChegadas();
+  { const P=papeis(); if(P.length>1){ if(!P.some(([k])=>k===V.vista)) V.vista=V.role==='coach'?'treinador':'oficial';
+    if(V.vista==='atleta'&&!/^eu/.test(V.sec||'')) V.sec='eu';
+    const h=V.vista==='atleta'?viewAtleta():V.vista==='treinador'?(V.role==='coach'?viewTreinador():viewTreinReq()):viewJuri();
+    return h.replace('<div class="wrap">','<div class="wrap">'+rolBar(P)); } }
+  if(temAtleta()&&/^eu/.test(V.sec||'')) return viewAtleta();
   if(V.role==='juiz') return viewJuri();
   if(isCoach()) return viewTreinador();
   if(isAthlete()) return viewAtleta();
@@ -1379,17 +1383,18 @@ function viewClubes(){
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
    ${grupos?`<div class="tabs" role="group" aria-label="Secção">${grupos.map(([n,l])=>`<button class="tab" data-sec="${l[0][0]}" aria-pressed="${l.some(([k])=>k===V.sec)}">${n}</button>`).join('')}</div>`:tabRows(rowsClube,V.sec,temAtleta()?[['eu','Eu, atleta']]:[])}${subtabs}${body}</div></section>`;
 }
+/* Uma conta pode ter vários papéis (oficial, treinador, atleta): a barra «Vista» escolhe qual se mostra, cada um com as suas opções */
+const papeis = () => { const P=[]; if(V.role==='juiz'||(V.role==='coach'&&Object.keys(CAP.nom||{}).length>0)) P.push(['oficial','Oficial']); if(V.role==='coach'||V.role==='juiz') P.push(['treinador','Treinador']); if(temAtleta()) P.push(['atleta','Atleta']); return P; };
+const rolBar = P => `<div class="tabs" role="group" aria-label="Vista" style="margin-bottom:12px"><span class="mute" style="align-self:center;margin-right:8px;font-weight:700">Vista:</span>${P.map(([k,l])=>`<button class="tab" data-vista="${k}" aria-pressed="${k===V.vista}">${l}</button>`).join('')}</div>`;
+function viewTreinReq(){ return `<section class="band"><div class="wrap"><h1>Treinador</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')}</p>${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${secTreinMeu()}</div></section>`; }
 function viewTreinador(){
   const cs=coachCls(), temNom=Object.keys(CAP.nom||{}).length>0;
   const tabs=[['slist','Confirmação de inscrições'],['atletas','Os meus atletas'],['juri','Pedidos e comissões'],['meu','O meu clube']];
   if(temAnteriores()) tabs.splice(2,0,['anteriores','Inscrição rápida']);
-  if(temNom) tabs.push(['docsp','Documentos das etapas']);
-  if(S.stages.some(ehCR)) tabs.push(['chegadas','Chegadas'],['sinais','Sinais em terra']);
-  if(temAtleta()) tabs.push(['eu','Eu, atleta']);
   if(!tabs.some(([k])=>k===V.sec)) V.sec='slist';
   let body='';
   if(V.sec==='slist') body=secConfirma(); else if(V.sec==='chegadas') body=draftBanner()+secChegadas(); else if(V.sec==='sinais') body=secSinais(); else if(V.sec==='meu') body=secTreinMeu(); else if(V.sec==='atletas') body=secAtletasTr(); else if(V.sec==='anteriores') body=secAnteriores(); else if(V.sec==='docsp') body=secDocsDaEtapa(isJuizDe);
-  else body=`<p class="note" style="margin-bottom:10px">Aqui aparecem os pedidos (protestos, reparações, revisões, perguntas, declarações, substituições de equipamento) que envolvem os atletas do ${esc(clubName(V.club))} nas classes que treina, com o estado, as audiências e as decisões. O contacto aparece quando o pedido foi entregue por um atleta seu. Os pedidos dos atletas continuam a ser entregues por eles no formulário da página da etapa.</p>`+cardNomeacoes(true)+secJuriGest(()=>true);
+  else body=`<p class="note" style="margin-bottom:10px">Aqui aparecem os pedidos (protestos, reparações, revisões, perguntas, declarações, substituições de equipamento) que envolvem os atletas do ${esc(clubName(V.club))} nas classes que treina, com o estado, as audiências e as decisões. O contacto aparece quando o pedido foi entregue por um atleta seu. Os pedidos dos atletas continuam a ser entregues por eles no formulário da página da etapa.</p>`+secJuriGest(()=>true);
   return `<section class="band"><div class="wrap"><h1>Área reservada</h1><p class="note" style="margin-bottom:14px">Treinador · ${esc(CAP.me||'')} · ${esc(clubName(V.club))} · ${cs.length?cs.map(c=>esc(c.name)).join(', '):'sem classes atribuídas'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
    <div class="tabs" role="group" aria-label="Secção">${tabs.map(([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${t}</button>`).join('')}</div>${body}</div></section>`;
@@ -1479,7 +1484,7 @@ function viewAtleta(){
   if(isAthlete()){ const m0=minhasEnts()[0]; if(m0) nomeSessao(m0.e.name); }
   const M=minhasEnts(), A=isAthlete(), K=A?{meus:'meus',etapas:'etapas',juri:'juri'}:{meus:'eu',etapas:'eu-etapas',juri:'eu-juri'};
   const tabs=[[K.meus,'Os meus dados'],[K.etapas,'Inscrição nas etapas'],[K.juri,'Os meus pedidos']];
-  if(A) tabs.push(['conta','Conta e contactos']); else tabs.unshift([V.role==='juiz'?'juri':isCoach()?'slist':'chegadas','← '+(V.role==='juiz'?'Comissões':'Área reservada')]);
+  if(A) tabs.push(['conta','Conta e contactos']); else if(papeis().length<2) tabs.unshift([V.role==='juiz'?'juri':isCoach()?'slist':'chegadas','← '+(V.role==='juiz'?'Comissões':'Área reservada')]);
   if(!tabs.some(([k])=>k===V.sec)) V.sec=K.meus;
   let body='';
   if(V.sec==='conta') body=secAtlConta(M);
@@ -2252,11 +2257,10 @@ function viewJuri(){
   const st=mine.find(s=>s.id===V.stage), cp=!!st&&ehCP(st), cr=!!st&&ehCR(st);
   const rowsJ=st?[['Preparar a etapa',[['j_nom','As minhas nomeações'],['j_conf','Conflitos de interesse'],['j_insc','Inscritos'],...(podeEditarIR(st)?[['j_ir','Instruções de Regata']]:[]),['j_docs','Documentos']]],
     ['Dia da prova',[...(cr?[['sinais','Sinais em terra'],['chegadas','Chegadas']]:[]),['j_hlim','Hora limite protestos'],['juri','Pedidos'],...(cp?[['j_agua','Na água']]:[]),['j_avc','Avisos aos concorrentes']]]]:[];
-  const tabs=rowsJ.flatMap(r=>r[1]); if(temAtleta()) tabs.push(['eu','Eu, atleta']); tabs.push(['j_treino','Treinador']);
+  const tabs=rowsJ.flatMap(r=>r[1]); if(temAtleta()) tabs.push(['eu','Eu, atleta']); 
   const sec=tabs.some(([k])=>k===V.sec)?V.sec:'juri';
   let body='';
-  if(sec==='j_treino') body=secTreinMeu();
-  else if(!st) body=cardNomeacoes();
+  if(!st) body=cardNomeacoes();
   else if(sec==='j_agua'||sec==='j_conf') body=!JURI.full?(loadPedidos(),'<p class="mute">A carregar…</p>'):JURI.full.err?`<div class="msg err">Não foi possível ler os dados (${esc(JURI.full.err)}).</div>`:(sec==='j_agua'?cardOTW(st):cardConflitos(st))+'<div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>';
   else if(sec==='j_hlim') body=secHoraLimite(x=>x.id===st.id,true);
   else if(sec==='chegadas') body=draftBanner()+secChegadas(true);
@@ -2270,7 +2274,7 @@ function viewJuri(){
   return `<section class="band"><div class="wrap"><h1>${st?COMISSAO(st):'Comissões'}</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')}${st?' · '+esc(CARGOS[cargoEm(st)]||cargoEm(st)):''}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
    ${mine.length>1?`<div class="tabs" role="group" aria-label="Etapa">${mine.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${esc(s.name)} · ${esc(cargoEm(s))}</button>`).join('')}</div>`:st?`<h2>${esc(st.name)}</h2>`:''}
-   ${tabs.length?tabRows(rowsJ,sec,[...(temAtleta()?[['eu','Eu, atleta']]:[]),['j_treino','Treinador']]):''}${body}</div></section>`;
+   ${tabs.length?tabRows(rowsJ,sec,temAtleta()?[['eu','Eu, atleta']]:[]):''}${body}</div></section>`;
 }
 const fmtSize = b => b>1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';
 function secDocsDaEtapa(filt,semTabs){
@@ -2398,6 +2402,7 @@ async function saveUsers(){
 function lineOf(k){ return V.editor.lines.find(l=>l.k===k); }
 document.addEventListener('click', async ev=>{
   const t=ev.target.closest('button,[data-gocls],[data-gostage]'); if(!t) return;
+  if(t.dataset.vista){ V.vista=t.dataset.vista; V.msg=null; V.sec=V.vista==='atleta'?'eu':V.vista==='treinador'?(V.role==='coach'?'slist':'meu'):'juri'; render(); return; }
   if(t.dataset.slst){ V.slStage=t.dataset.slst; V.msg=null; render(); return; }
   if(t.dataset.gocls){ V.cls=t.dataset.gocls; return; }
   if(t.dataset.gostage){ V.stage=t.dataset.gostage; if(location.hash==='#etapas'){ ev.preventDefault(); render(); } return; }
