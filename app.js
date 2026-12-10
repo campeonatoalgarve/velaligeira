@@ -2401,7 +2401,7 @@ async function saveUsers(){
 /* ---------- eventos ---------- */
 function lineOf(k){ return V.editor.lines.find(l=>l.k===k); }
 document.addEventListener('click', async ev=>{
-  const t=ev.target.closest('button,[data-gocls],[data-gostage]'); if(!t) return;
+  const t=ev.target.closest('button,[data-gocls],[data-gostage]'); if(!t) return; V.anc=null;
   if(t.dataset.vista){ V.vista=t.dataset.vista; V.msg=null; V.sec=V.vista==='atleta'?'eu':V.vista==='treinador'?(V.role==='coach'?'slist':'meu'):'juri'; render(); return; }
   if(t.dataset.slst){ V.slStage=t.dataset.slst; V.msg=null; render(); return; }
   if(t.dataset.gocls){ V.cls=t.dataset.gocls; return; }
@@ -2418,6 +2418,8 @@ document.addEventListener('click', async ev=>{
   if(t.dataset.jsub){ V.jsub=t.dataset.jsub; render(); return; }
   if(t.dataset.sec){ V.sec=t.dataset.sec; V.msg=null; V.editor=null; render(); return; }
   const a=t.dataset.act; if(!a) return; const E=V.editor;
+  { const L=[...document.querySelectorAll('[data-act="'+a+'"]')]; V.anc={a,i:L.indexOf(t)}; V.near=V.near&&/^(conf|slist)/.test(V.near)&&(a==='confok'||a==='saveslist')?V.near:null;
+    clearTimeout(window._procT); window._procT=setTimeout(()=>{ if(t.isConnected&&!t.disabled&&!t.nextElementSibling?.classList?.contains('procmsg')&&!/^(avc)/.test(a)){ const sp=document.createElement('span'); sp.className='note procmsg'; sp.style.margin='0 0 0 8px'; sp.textContent='A processar…'; t.after(sp); } },500); }
   if(a.startsWith('avc')){ avcClick(a,t); return; }
   if(a.startsWith('ir')){ irClick(a,t); return; }
   if(a==='histretry'){ HIST.err=false; render(); return; }
@@ -3184,7 +3186,11 @@ function render(){
   const r=V.route; document.body.classList.toggle('tv',r==='tv');
   if(r==='tv'){ if(!document.getElementById('tvcss')){ const c=document.createElement('style'); c.id='tvcss'; c.textContent=TV_CSS; document.head.append(c); } $('#root').innerHTML=viewTV(); return; } const v=r==='ranking'?viewRanking():r==='etapas'?viewEtapas():r==='historico'?viewHistorico():r==='documentos'?viewDocumentos():r==='clubes'?viewClubes():viewInicio();
   $('#root').innerHTML=header()+loginBox()+'<main>'+v+'</main>'+`<footer class="band"><div class="wrap">Associação Regional de Vela do Sul · Campeonato do Algarve ${esc(S.season)}. ${S.updated?'Atualizado: '+esc(new Date(S.updated).toLocaleString('pt-PT')):''}${gasFootLink()}</div></footer>`;
-  if(V.near&&V.msg){ const sl=document.querySelector('.nearmsg[data-near="'+V.near+'"]'); if(sl){ document.querySelectorAll('main .msg').forEach(m=>{ if(!sl.contains(m)&&m.textContent===V.msg[1]) m.remove(); }); sl.innerHTML='<div class="msg '+V.msg[0]+'" role="status">'+esc(V.msg[1])+'</div>'; } }
+  if(V.msg){ let sl=V.near?document.querySelector('.nearmsg[data-near="'+V.near+'"]'):null, ref=null;
+    if(!sl&&V.anc){ const b=document.querySelectorAll('[data-act="'+V.anc.a+'"]')[V.anc.i]; if(b&&b.closest('main')){ ref=b.closest('.row')||b; } }
+    if(sl||ref){ document.querySelectorAll('main .msg,main .nearmsg2').forEach(m=>{ if((!sl||!sl.contains(m))&&m.textContent===V.msg[1]) m.remove(); });
+      const h='<div class="msg '+V.msg[0]+'" role="status">'+esc(V.msg[1])+'</div>';
+      if(sl) sl.innerHTML=h; else { const d=document.createElement('div'); d.className='nearmsg2'; d.innerHTML=h; ref.after(d); } } }
   const cz=document.getElementById('coast'); if(cz){ coastRO.disconnect(); coastRO.observe(cz); drawCoast(); }
   try{ sessionStorage.setItem('ca_pos',JSON.stringify({stage:V.stage,cls:V.cls,cat:V.cat,etab:V.etab,etabStage:V.etabStage,sec:V.sec,rk:V.rk,hseason:V.hseason,hcls:V.hcls})); }catch(e){}
 }
