@@ -247,7 +247,7 @@ async function gasEntrar(user, pass){
   return false; }
 /* Treinadores: registo, validação pelo clube e mudança de clube */
 const TR={clubes:null,lista:null,minha:null,err:'',feito:''};
-const TR_ERR={user:'O utilizador tem de ter 3 a 30 letras, números, ponto, hífen ou _ (sem espaços).',nome:'Escreva o seu nome completo.',senha:'A palavra-passe tem de ter pelo menos 6 caracteres.',clube:'Escolha o clube.',classes:'Escolha pelo menos uma classe.',existe:'Esse nome de utilizador já existe ou já tem um pedido pendente. Escolha outro.',limite:'Demasiados pedidos agora. Tente mais tarde ou fale com a ARVS.',denied:'Sem permissão ou sessão expirada.',nao:'Já não existe.'};
+const TR_ERR={user:'O utilizador tem de ter 3 a 30 letras, números, ponto, hífen ou _ (sem espaços).',nome:'Escreva o seu nome completo.',senha:'A palavra-passe tem de ter pelo menos 6 caracteres.',clube:'Escolha o clube.',classes:'Escolha pelo menos uma classe.',existe:'Esse nome de utilizador já existe ou já tem um pedido pendente. Escolha outro.',limite:'Demasiados pedidos agora. Tente mais tarde ou fale com a ARVS.',denied:'Sem permissão ou sessão expirada.',nao:'Já não existe.',idade:'O acesso de treinador a partir da conta de atleta é só para quem tem 18 anos ou mais.',conta:'A sua conta de atleta ainda não está ativa.',senhaAtual:'A palavra-passe não está certa.',senhaCurta:'A sua palavra-passe tem mais de 60 caracteres: mude-a primeiro em «Mudar a palavra-passe».',temconta:'Esta licença desportiva já tem um utilizador com acesso. Fale com a ARVS.'};
 const trClsNome = c => (S.classes.find(x=>x.id===c)||{}).name||c;
 const trClsBox = (attr,sel,lista) => (lista||clsCampeonato().map(c=>c.id)).map(c=>`<label style="margin-right:14px;white-space:nowrap"><input type="checkbox" ${attr} value="${esc(c)}" ${sel===null||(sel||[]).includes(c)?'checked':''}> ${esc(trClsNome(c))}</label>`).join('');
 function viewTreinReg(){
@@ -273,7 +273,7 @@ function secTreins(){
   if(TR.lista===null&&!TR.busyL){ TR.busyL=true; gasCall('treinLista',CAP.code||'').then(t=>{ const r=JSON.parse(t); TR.lista=r.ok?r:{err:1}; }).catch(()=>{ TR.lista={err:1}; }).finally(()=>{ TR.busyL=false; render(); }); }
   const L=TR.lista; if(!L||L.err) return `<div class="card"><p class="note">${L?'Não foi possível carregar os treinadores.':'A carregar…'}</p></div>`;
   const arvs=isAdmin();
-  const pend=L.pend.length?L.pend.map(p=>`<div class="card" style="margin:8px 0"><p><b>${esc(p.nome)}</b> (${esc(p.user)}) pede acesso${arvs?' ao clube <b>'+esc(clubName(p.clube))+'</b>':''}${p.novo?' · conta nova':' · já é treinador (mudança de clube ou de classes)'}</p><div style="margin:4px 0">${trClsBox('data-trd="'+esc(p.user)+'"',null,p.classes)}</div><div class="row"><button class="pri sm" data-act="trok" data-u="${esc(p.user)}">Validar</button><button class="ghost sm" data-act="trno" data-u="${esc(p.user)}">Rejeitar</button></div></div>`).join(''):'<p class="note">Não há pedidos por validar.</p>';
+  const pend=L.pend.length?L.pend.map(p=>`<div class="card" style="margin:8px 0"><p><b>${esc(p.nome)}</b> (${esc(p.user)}) pede acesso${arvs?' ao clube <b>'+esc(clubName(p.clube))+'</b>':''}${p.atleta?' · atleta (L.D. '+esc(p.ld||'')+'): a conta de atleta passa a treinador':p.novo?' · conta nova':' · já é treinador (mudança de clube ou de classes)'}</p><div style="margin:4px 0">${trClsBox('data-trd="'+esc(p.user)+'"',null,p.classes)}</div><div class="row"><button class="pri sm" data-act="trok" data-u="${esc(p.user)}">Validar</button><button class="ghost sm" data-act="trno" data-u="${esc(p.user)}">Rejeitar</button></div></div>`).join(''):'<p class="note">Não há pedidos por validar.</p>';
   const act=L.act.length?`<div class="scroll"><table><thead><tr><th>Treinador</th>${arvs?'<th>Clube</th>':''}<th>Classes</th><th></th></tr></thead><tbody>${L.act.map(a=>`<tr><td>${esc(a.nome)} <span class="mute">(${esc(a.user)})</span></td>${arvs?`<td>${esc(clubName(a.clube))}</td>`:''}<td>${a.classes.map(c=>esc(trClsNome(c))).join(', ')}</td><td><button class="ghost sm" data-act="trret" data-u="${esc(a.user)}">Retirar acesso</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Ainda não há treinadores com acesso.</p>';
   return `<div class="card"><h2>Treinadores</h2><p class="note">Os treinadores pedem acesso ao seu clube na página de entrada. Valide só quem treina mesmo no clube. Pode retirar o acesso a um treinador em qualquer altura (a conta dele fica, sem clube, e pode pedir outro). ${arvs?'A ARVS pode validar e retirar em todos os clubes.':''}</p><h3 style="margin-top:12px">Pedidos por validar</h3>${pend}<h3 style="margin-top:16px">Treinadores com acesso</h3>${act}</div>`; }
 /* Sessão guardada no dispositivo (6 h, como no servidor). Em localStorage para o telemóvel não perder a sessão
@@ -1568,7 +1568,22 @@ function secAtlConta(M){ const a=ATL.conta; if(!a){ loadConta(); return '<p clas
    <div class="grid2"><label class="fld"><span>Palavra-passe atual</span><input data-ac="senhaAtual" type="password" maxlength="100" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')"></label><span></span>
     <label class="fld"><span>Nova palavra-passe</span><input data-ac="senhaNova" type="password" maxlength="100" autocomplete="new-password"></label>
     <label class="fld"><span>Repita a nova</span><input data-ac="senhaNova2" type="password" maxlength="100" autocomplete="new-password"></label></div>
-   <div class="row" style="margin-top:12px"><button class="pri" data-act="atlconta">Gravar</button></div></div>`; }
+   <div class="row" style="margin-top:12px"><button class="pri" data-act="atlconta">Gravar</button></div></div>`+cardAtlTreinador(a); }
+/* Atleta com 18 anos ou mais que começa a treinar: pede acesso de treinador com esta conta. Quando o clube valida, a conta passa a treinador (mesmo utilizador e palavra-passe) e mantém o «Eu, atleta». */
+function cardAtlTreinador(a){
+  if(!a||(a.estado||CAP.atlEstado||'ok')!=='ok') return '';
+  const p=a.trPend, near='<div class="nearmsg" data-near="atltr"></div>';
+  if(p) return `<div class="card" style="max-width:560px;margin-top:14px"><h2>Acesso de treinador</h2><p>Pedido enviado ao clube <b>${esc(clubName(p.clube))}</b> (${(p.classes||[]).map(c=>esc(trClsNome(c))).join(', ')})${p.at?', em '+esc(fmtData(String(p.at).slice(0,10))):''}. Falta o clube validar.</p>
+   <p class="note">Quando o clube validar, esta conta passa a ser de treinador: entra com o mesmo utilizador e a mesma palavra-passe e continua a ver os seus dados de atleta no separador «Eu, atleta».</p>
+   <div class="row" style="margin-top:12px"><button class="ghost" data-act="atltrcanc">Cancelar o pedido</button></div>${near}</div>`;
+  if(!a.maior) return '';
+  if(!TR.clubes&&!TR.busyC){ TR.busyC=true; gasCall('treinClubes').then(t=>{ const r=JSON.parse(t); TR.clubes=r.ok?r.clubes:[]; }).catch(()=>{ TR.clubes=[]; }).finally(()=>{ TR.busyC=false; render(); }); }
+  return `<div class="card" style="max-width:560px;margin-top:14px"><h2>Também é treinador?</h2>
+   <p class="note">Se começou a treinar num clube, pode pedir acesso de treinador com esta conta. O clube tem de validar o pedido. Depois disso, a conta passa a ser de treinador (mesmo utilizador e palavra-passe) e continua a ter os seus dados de atleta no separador «Eu, atleta».</p>
+   <label class="f" style="margin-top:8px;max-width:26em">Clube onde treina<select id="atrClube"><option value="">—</option>${(TR.clubes||[]).map(c=>`<option value="${esc(c)}">${esc(clubName(c))}</option>`).join('')}</select></label>
+   <div style="margin-top:8px"><b>Classes que treina</b><div style="margin-top:4px">${trClsBox('data-atrc',[])}</div></div>
+   <label class="f" style="margin-top:8px;max-width:26em">Palavra-passe atual (para confirmar)<input id="atrPass" type="password" maxlength="100" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')"></label>
+   <div class="row" style="margin-top:12px"><button class="pri" data-act="atltrped">Pedir acesso de treinador</button></div>${near}</div>`; }
 async function atlGravarConta(){ const f={}; document.querySelectorAll('[data-ac]').forEach(i=>f[i.dataset.ac]=i.value.trim());
   if(f.senhaNova&&f.senhaNova!==f.senhaNova2){ V.msg=['err','As duas palavras-passe novas não são iguais.']; render(); return; }
   if(f.senhaNova&&f.senhaNova.length<6){ V.msg=['err',ATL_ERR.senha]; render(); return; }
@@ -2603,6 +2618,14 @@ document.addEventListener('click', async ev=>{
   if(a==='atlsave'&&(isAthlete()||temAtleta())){ await atlGravarDados(); return; }
   if(a==='atlslist'&&(isAthlete()||temAtleta())){ V.near='atl'; await atlGravarInscricao(); return; }
   if(a==='atlconta'&&isAthlete()){ await atlGravarConta(); return; }
+  if(a==='atltrped'&&isAthlete()){ V.near='atltr'; const cl=[...document.querySelectorAll('[data-atrc]:checked')].map(x=>x.value), clube=(($('#atrClube')||{}).value||''), senha=(($('#atrPass')||{}).value||'');
+    if(!clube){ V.msg=['err',TR_ERR.clube]; render(); return; } if(!cl.length){ V.msg=['err',TR_ERR.classes]; render(); return; } if(!senha){ V.msg=['err','Escreva a sua palavra-passe atual.']; render(); return; }
+    V.msg=['warn','A enviar…']; render();
+    try{ const r=JSON.parse(await gasCall('treinPedirAtleta',CAP.code||'',{clube,classes:cl,senha})); if(r.ok){ if(ATL.conta) ATL.conta.trPend={clube,classes:cl,at:new Date().toISOString()}; V.msg=['ok','Pedido enviado ao clube '+clubName(clube)+'.']; } else V.msg=['err',TR_ERR[r.code]||('Não foi possível enviar ('+r.code+').')]; }
+    catch(e){ V.msg=['err','Não foi possível enviar: '+String(e&&e.message||e)]; } render(); return; }
+  if(a==='atltrcanc'&&isAthlete()){ askConfirm('Cancelar o pedido de acesso de treinador?',async()=>{ V.near='atltr'; V.msg=['warn','A cancelar…']; render();
+    try{ const r=JSON.parse(await gasCall('treinCancelar',CAP.code||'')); if(r.ok){ if(ATL.conta) ATL.conta.trPend=null; V.msg=['ok','Pedido cancelado.']; } else V.msg=['err',TR_ERR[r.code]||('Não foi possível cancelar ('+r.code+').')]; }
+    catch(e){ V.msg=['err','Não foi possível cancelar: '+String(e&&e.message||e)]; } render(); }); return; }
   if(a==='atlinscrever'&&isAthlete()){ await atlInscrever(); return; }
   if(a==='atlreload'){ ATLS=null; V.msg=null; render(); return; }
   if(a==='atldel'){ const u=t.dataset.u; askConfirm(`Apagar a conta de atleta «${u}»? A sessão dele termina e ele pode voltar a criar a conta (com a licença e a data de nascimento).`, async()=>{
