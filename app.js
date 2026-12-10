@@ -1236,7 +1236,7 @@ const canOutEntry = (st,e) => isAdmin() || (V.role==='club' && (st.club===V.club
    vê os dados deles e os pedidos que os envolvem. Não tem os poderes do clube (chegadas, presenças, gestão da etapa). */
 const isCoach = () => V.role==='coach';
 const coachCls = () => clsCampeonato().filter(c=>(CAP.tcls||[]).includes(c.id));
-function secInscEtapa(semTabs){
+function secInscEtapa(semTabs,semGravar){
   const st=slStage(), ab=abertas(), tbE=semTabs?'':slTabs(ab,st);
   if(!st) return '<div class="empty">Não há nenhuma etapa com inscrições abertas. A etapa seguinte abre quando a anterior estiver confirmada.</div>';
   const cs=isCoach()?coachCls().filter(c=>classesDe(st).includes(c)):null; if(cs&&!cs.length) return tbE+'<div class="empty">Não tem classes atribuídas nesta etapa. Fale com a ARVS.</div>';
@@ -1250,7 +1250,7 @@ function secInscEtapa(semTabs){
    ${rows.map(e=>{ const ed=canOutEntry(st,e), eds=ed&&canEntry(e)&&!velaGelada(); return `<tr${isOut(st.id,e.id)?' class="mute"':''}><td><input type="checkbox" data-sl="${e.id}" data-f="in" ${isOut(st.id,e.id)?'':'checked'} ${ed?'':'disabled'} aria-label="participa"></td>
      <td>${eds?`<input class="sail" data-sl="${e.id}" data-f="sail" value="${esc(e.sail)}">`:esc(e.sail)}</td><td class="stick">${esc(e.name)}</td><td>${esc(e.club)}</td><td>${esc(entCats(V.cls,e,yr).join(' · '))}</td></tr>`; }).join('')}
    </tbody></table></div>
-   <div class="row" style="margin-top:12px"><button class="pri" data-act="saveslist">Gravar inscritos na etapa</button></div><div class="nearmsg" data-near="slist"></div></div>`;
+   ${semGravar?'':'<div class="row" style="margin-top:12px"><button class="pri" data-act="saveslist">Gravar inscritos na etapa</button></div><div class="nearmsg" data-near="slist"></div>'}</div>`;
 }
 /* Confirmação das inscrições (clubes, treinadores, ARVS): estado da janela, «Confirmo», painel da organização e a lista de inscritos da etapa */
 function secConfirma(){
@@ -1272,8 +1272,8 @@ function secConfirma(){
      ${gere?`<h3 style="margin:14px 0 6px">Estado por clube · ${nOk} de ${clubes.length} confirmaram</h3><div class="scroll"><table><thead><tr><th>Clube</th><th>Estado</th></tr></thead><tbody>${clubes.map(k=>{ const o=j.ok&&j.ok[k]; return `<tr><td>${esc(clubName(k))}</td><td>${o?`Confirmou · ${esc(confFmt(o.at))} · ${esc(o.by||'')}`:'<span class="mute">Sem confirmação (sem alterações)</span>'}</td></tr>`; }).join('')}</tbody></table></div>
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="sm ${j.man==='abre'?'pri':'ghost'}" data-act="confabre">Abrir agora</button><button class="sm ${j.man==='fecha'?'pri':'ghost'}" data-act="confecha">Fechar agora</button>${j.man?'<button class="sm ghost" data-act="confauto">Voltar ao horário automático</button>':''}<button class="sm ghost" data-act="confrel">Atualizar</button></div>`:''}</div>`;
   }
-  if(j&&pode) fimC=`<div class="card"><h2>Confirmar</h2><p class="note">Confira a lista acima e, se estiver tudo certo, confirme.</p><div class="row" style="margin:8px 0;align-items:center;gap:10px"><button class="pri" data-act="confok" ${j.aberta?'':'disabled'}>Confirmo</button>${meu?`<span class="note" style="margin:0">Confirmado a ${esc(confFmt(meu.at))} por ${esc(meu.by||'')}.</span>`:'<span class="note" style="margin:0">Carregue quando os dados do seu clube estiverem certos.</span>'}</div><div class="nearmsg" data-near="conf"></div></div>`;
-  return slTabs(ab,st)+est+secInscEtapa(true)+fimC;
+  if(j&&pode) fimC=`<div class="card"><h2>Confirmar</h2><p class="note">Confira a lista acima. Se não houver nada a alterar, confirme. Se alterou alguma coisa, ao confirmar fica tudo gravado.</p><div class="row" style="margin:8px 0;align-items:center;gap:10px"><button class="pri" data-act="confok" ${j.aberta?'':'disabled'}>Confirmo</button>${meu?`<span class="note" style="margin:0">Confirmado a ${esc(confFmt(meu.at))} por ${esc(meu.by||'')}.</span>`:'<span class="note" style="margin:0">Carregue quando os dados do seu clube estiverem certos.</span>'}</div><div class="nearmsg" data-near="conf"></div></div>`;
+  return slTabs(ab,st)+est+secInscEtapa(true,!!fimC)+fimC;
 }
 function slTabs(L,st){ return L.length>1?`<div class="tabs" role="group" aria-label="Etapa ou prova">${L.map(x=>`<button class="chip" data-slst="${x.id}" aria-pressed="${x.id===st.id}">${esc(x.name)}</button>`).join('')}</div>`:''; }
 function readStageList(){ const st=slStage(); if(!st) return; S.out=S.out||{}; const o=S.out[st.id]=S.out[st.id]||{};
