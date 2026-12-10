@@ -1499,7 +1499,7 @@ function viewAtleta(){
   if(isAthlete()&&((CAP.atlEstado&&CAP.atlEstado!=='ok')||!minhasEnts().length)) return viewAtletaPendente();
   if(isAthlete()){ const m0=minhasEnts()[0]; if(m0) nomeSessao(m0.e.name); }
   const M=minhasEnts(), A=isAthlete(), K=A?{meus:'meus',etapas:'etapas',juri:'juri'}:{meus:'eu',etapas:'eu-etapas',juri:'eu-juri'};
-  const tabs=[[K.meus,'Os meus dados'],[K.etapas,'Inscrição nas etapas'],[K.juri,'Os meus pedidos']];
+  const tabs=[[K.meus,'Os meus dados'],[K.etapas,'Confirmação da inscrição'],[K.juri,'Os meus pedidos']];
   if(A) tabs.push(['conta','Conta e contactos']); else if(papeis().length<2) tabs.unshift([V.role==='juiz'?'juri':isCoach()?'slist':'chegadas','← '+(V.role==='juiz'?'Comissões':'Área reservada')]);
   if(!tabs.some(([k])=>k===V.sec)) V.sec=K.meus;
   let body='';
@@ -1531,14 +1531,15 @@ function secAtlDados(M){ const ry=refYear();
    +`<p class="note">Situação em cada etapa: <b>P</b> presente · <b>I</b> inscrito · <b>R</b> retirado · <b>–</b> não esteve. Se mudou de barco, corrija a vela: a nova vale da próxima etapa em diante (as etapas já feitas ficam com a vela antiga). No nome pode corrigir a grafia (acentos, nomes do meio, apelidos), mas o primeiro nome fica. A licença desportiva e a data de nascimento não se alteram aqui: se estiverem erradas, fale com o seu clube.</p>
    <div class="row" style="margin-top:12px"><button class="pri" data-act="atlsave">Gravar</button></div>`; }
 /* Inscrição: só a etapa seguinte (a que tem inscrições abertas) e só até começar a 1.ª regata */
-function secAtlEtapas(M){ const nx=nextStage(), ab=abertas();
-  return `<div class="card"><h2>Inscrição nas etapas</h2><p class="note">A inscrição vale para a época toda: está inscrito em todas as etapas, a não ser que se retire. ${nx?`As inscrições da etapa <b>${esc(nx.name)}</b> estão abertas até começar a primeira regata: desmarque se não vai.`:'Não há nenhuma etapa com inscrições abertas (a etapa seguinte abre quando a anterior estiver confirmada).'}</p>
+function secAtlEtapas(M){ const nx=nextStage(), ab=abertas(), aberta=ab.find(st=>confAberta(st))||null;
+  return `<div class="card"><h2>${aberta?`Confirmação da inscrição · ${esc(aberta.name)}`:'Confirmação da inscrição'}</h2>
+   <p class="note">A inscrição vale para a época toda: está inscrito em todas as etapas, a não ser que se retire. Em cada etapa confirma se participa e se o número de vela se mantém. ${aberta?`A etapa <b>${esc(aberta.name)}</b> está aberta: confirme abaixo.`:'Não há nenhuma etapa aberta para confirmar (a etapa seguinte abre quando a anterior estiver confirmada).'}</p>
    <div class="grid2" style="margin:10px 0">${M.map(({c,e})=>`<label class="fld"><span>Vela · ${esc(clsNome(c))}</span><input class="sail" data-atl="${c.id}|${e.id}" data-f="sail" value="${esc(e.sail)}" maxlength="20"${velaGelada()?' disabled title="Velas congeladas: a etapa está a decorrer. Fale com a organização."':''}></label>`).join('')}</div>
-   <p class="note">Se mudou de barco, corrija aqui a vela: vale desta etapa em diante (as etapas já feitas ficam com a vela antiga). Fica tudo gravado no mesmo botão.</p>
+   <p class="note">Se mudou de barco, corrija aqui a vela: vale desta etapa em diante (as etapas já feitas ficam com a vela antiga). Se não mudou, deixe como está.</p>
    <div class="scroll"><table><thead><tr><th>Etapa</th>${M.map(({c})=>`<th style="text-align:center">${esc(clsNome(c))}</th>`).join('')}</tr></thead><tbody>
-   ${S.stages.filter(st=>M.some(({c})=>classesDe(st).includes(c))).map(st=>`<tr><td>${esc(st.name)}</td>${M.map(({c,e})=>`<td style="text-align:center">${!classesDe(st).includes(c)?'<span class="mute">—</span>':ab.includes(st)&&confAberta(st)?`<label><input type="checkbox" data-atlin="${st.id}|${e.id}" ${isOut(st.id,e.id)?'':'checked'}> participo</label>`:atlEst(st,c,e)}</td>`).join('')}</tr>`).join('')}
+   ${S.stages.filter(st=>M.some(({c})=>classesDe(st).includes(c))).map(st=>`<tr${aberta&&st.id===aberta.id?' style="background:#f3f6fb"':''}><td>${esc(st.name)}</td>${M.map(({c,e})=>`<td style="text-align:center">${!classesDe(st).includes(c)?'<span class="mute">—</span>':ab.includes(st)&&confAberta(st)?`<label><input type="checkbox" data-atlin="${st.id}|${e.id}" ${isOut(st.id,e.id)?'':'checked'}> participo</label>`:atlEst(st,c,e)}</td>`).join('')}</tr>`).join('')}
    </tbody></table></div>
-   <div class="row" style="margin-top:12px"><button class="pri" data-act="atlslist">Gravar inscrição e vela</button></div><div class="nearmsg" data-near="atl"></div></div>`; }
+   <div class="row" style="margin-top:12px"><button class="pri" data-act="atlslist">${aberta?'Confirmo a inscrição':'Gravar a vela'}</button></div><div class="nearmsg" data-near="atl"></div></div>`; }
 function secAtlPedidos(){ const L=S.stages.filter(st=>stageStarted(st)).slice(-1).concat(nextStage()?[nextStage()]:[]).filter((x,i,a)=>x&&a.indexOf(x)===i);
   return `<p class="note" style="margin-bottom:10px">Aqui aparecem os pedidos (protestos, reparações, revisões, perguntas, declarações, substituições de equipamento) entregues por si ou que o envolvem, com o estado, as audiências e as decisões. Para entregar um pedido use o formulário da página da etapa: com a sessão iniciada já vem com os seus dados e não pede a data de nascimento.</p>
    ${L.length?`<div class="row" style="margin-bottom:12px">${L.map(st=>`<a class="btnlink" href="#pedidos-${esc(st.id)}">Entregar pedido · ${esc(st.name)}</a>`).join('')}</div>`:''}${isAthlete()?secJuriGest(()=>true):secMeusPedidos(minhasEnts())}`; }
@@ -1603,7 +1604,7 @@ async function atlGravarInscricao(){ const L=abertas().filter(st=>confAberta(st)
       if(!minhasEnts().some(x=>x.e.id===eid)) return;
       if(i.checked&&o[eid]){ delete o[eid]; n++; } else if(!i.checked&&!o[eid]){ o[eid]=true; n++; } });
     if(!Object.keys(o).length) delete S.out[st.id]; if(n>n0) nomes.push(st.name); });
-  if(!n&&!mud.length){ V.msg=['ok','Não há alterações para gravar.']; render(); return; }
+  if(!n&&!mud.length){ V.msg=['ok',L.length?'Inscrição confirmada: não havia nada a alterar.':'Não há alterações para gravar.']; render(); return; }
   const nm=(minhasEnts()[0]||{}).e, q=[]; if(n) q.push(`inscrição atualizada (${nomes.join(', ')})`); if(mud.length) q.push(`vela corrigida (${[...new Set(mud)].join(', ')})`);
   await save(`${nm?nm.name:CAP.me}: ${q.join(' e ')} pelo atleta`); }
 function viewPedido(){
