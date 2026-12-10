@@ -1250,7 +1250,7 @@ function secInscEtapa(semTabs){
    ${rows.map(e=>{ const ed=canOutEntry(st,e), eds=ed&&canEntry(e)&&!velaGelada(); return `<tr${isOut(st.id,e.id)?' class="mute"':''}><td><input type="checkbox" data-sl="${e.id}" data-f="in" ${isOut(st.id,e.id)?'':'checked'} ${ed?'':'disabled'} aria-label="participa"></td>
      <td>${eds?`<input class="sail" data-sl="${e.id}" data-f="sail" value="${esc(e.sail)}">`:esc(e.sail)}</td><td class="stick">${esc(e.name)}</td><td>${esc(e.club)}</td><td>${esc(entCats(V.cls,e,yr).join(' · '))}</td></tr>`; }).join('')}
    </tbody></table></div>
-   <div class="row" style="margin-top:12px"><button class="pri" data-act="saveslist">Gravar inscritos na etapa</button></div></div>`;
+   <div class="row" style="margin-top:12px"><button class="pri" data-act="saveslist">Gravar inscritos na etapa</button></div><div class="nearmsg" data-near="slist"></div></div>`;
 }
 /* Confirmação das inscrições (clubes, treinadores, ARVS): estado da janela, «Confirmo», painel da organização e a lista de inscritos da etapa */
 function secConfirma(){
@@ -1258,7 +1258,7 @@ function secConfirma(){
   if(!st) return '<div class="empty">Não há nenhuma etapa com inscrições abertas. A etapa seguinte abre quando a anterior estiver confirmada.</div>';
   if(!CONF.c&&!CONF.err&&!CONF.busy) loadConf();
   const j=confDe(st), gere=isAdmin()||orgDe(st), pode=V.role==='club'||isCoach(), meu=j&&j.ok&&j.ok[V.club];
-  let est;
+  let est, fimC='';
   if(!j) est=CONF.err?'<div class="msg warn">Não foi possível ler o estado da confirmação. <button class="sm" data-act="confrel">Tentar de novo</button></div>':'<p class="mute">A carregar…</p>';
   else {
     const txt=j.man==='abre'?'<b>Aberta</b> pela organização.':j.man==='fecha'?'<b>Fechada</b> pela organização.'
@@ -1269,11 +1269,11 @@ function secConfirma(){
     est=`<div class="card"><h2>Confirmação das inscrições · ${esc(st.name)}</h2>
      <p>${txt}</p>
      <p class="note">Estão inscritos todos os atletas da época. Até ao fecho, o clube, o treinador e o atleta maior de idade podem corrigir o número de vela (vale desta etapa em diante) ou retirar quem não vai participar. Se não houver nada a alterar, está tudo correto. O fecho é 1 hora antes do sinal de advertência da 1.ª regata.${j.gelada&&!gere?' Neste momento as velas estão congeladas: só a organização as altera.':''}</p>
-     ${pode?`<div class="row" style="margin:8px 0;align-items:center;gap:10px"><button class="pri" data-act="confok" ${j.aberta?'':'disabled'}>Confirmo</button>${meu?`<span class="note" style="margin:0">Confirmado a ${esc(confFmt(meu.at))} por ${esc(meu.by||'')}.</span>`:'<span class="note" style="margin:0">Carregue quando os dados do seu clube estiverem certos.</span>'}</div>`:''}
      ${gere?`<h3 style="margin:14px 0 6px">Estado por clube · ${nOk} de ${clubes.length} confirmaram</h3><div class="scroll"><table><thead><tr><th>Clube</th><th>Estado</th></tr></thead><tbody>${clubes.map(k=>{ const o=j.ok&&j.ok[k]; return `<tr><td>${esc(clubName(k))}</td><td>${o?`Confirmou · ${esc(confFmt(o.at))} · ${esc(o.by||'')}`:'<span class="mute">Sem confirmação (sem alterações)</span>'}</td></tr>`; }).join('')}</tbody></table></div>
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="sm ${j.man==='abre'?'pri':'ghost'}" data-act="confabre">Abrir agora</button><button class="sm ${j.man==='fecha'?'pri':'ghost'}" data-act="confecha">Fechar agora</button>${j.man?'<button class="sm ghost" data-act="confauto">Voltar ao horário automático</button>':''}<button class="sm ghost" data-act="confrel">Atualizar</button></div>`:''}</div>`;
   }
-  return slTabs(ab,st)+est+secInscEtapa(true);
+  if(j&&pode) fimC=`<div class="card"><h2>Confirmar</h2><p class="note">Confira a lista acima e, se estiver tudo certo, confirme.</p><div class="row" style="margin:8px 0;align-items:center;gap:10px"><button class="pri" data-act="confok" ${j.aberta?'':'disabled'}>Confirmo</button>${meu?`<span class="note" style="margin:0">Confirmado a ${esc(confFmt(meu.at))} por ${esc(meu.by||'')}.</span>`:'<span class="note" style="margin:0">Carregue quando os dados do seu clube estiverem certos.</span>'}</div><div class="nearmsg" data-near="conf"></div></div>`;
+  return slTabs(ab,st)+est+secInscEtapa(true)+fimC;
 }
 function slTabs(L,st){ return L.length>1?`<div class="tabs" role="group" aria-label="Etapa ou prova">${L.map(x=>`<button class="chip" data-slst="${x.id}" aria-pressed="${x.id===st.id}">${esc(x.name)}</button>`).join('')}</div>`:''; }
 function readStageList(){ const st=slStage(); if(!st) return; S.out=S.out||{}; const o=S.out[st.id]=S.out[st.id]||{};
@@ -2435,14 +2435,15 @@ document.addEventListener('click', async ev=>{
   if(a==='gasentrar'){ const u=($('#gasUser')||{}).value||'', pw=($('#gasPass')||{}).value||''; if(u.trim()&&pw) await gasEntrar(u.trim(),pw); return; }
   if(a==='pdfdrive'){ publicarPdfsDrive(); return; }
   if(a==='confrel'){ CONF.c=null; CONF.err=''; render(); return; }
-  if(a==='confok'){ const st=slStage(); if(!st) return; readStageList();
+  if(a==='confok'){ const st=slStage(); if(!st) return; V.near='conf'; readStageList();
     const okS=await save(`Confirmação das inscrições · ${st.name} (${CAP.me||V.club||''})`); if(okS===false) return;
+    V.msg=['warn','A confirmar…']; render();
     try{ const r=JSON.parse(await gasCall('confOk',CAP.code||'',st.id)); if(r.ok){ CONF.c=r.c; V.msg=['ok','Confirmado. Obrigado.']; } else V.msg=['err',r.code==='fechada'?'A confirmação já fechou.':'Não foi possível confirmar.']; }
     catch(e){ V.msg=['err','Não foi possível confirmar: '+String(e&&e.message||e)]; } render(); return; }
-  if(a==='confabre'||a==='confecha'||a==='confauto'){ const st=slStage(); if(!st) return;
+  if(a==='confabre'||a==='confecha'||a==='confauto'){ const st=slStage(); if(!st) return; V.near=null;
     try{ const r=JSON.parse(await gasCall('confManual',CAP.code||'',st.id,a==='confabre'?'abre':a==='confecha'?'fecha':'')); if(r.ok){ CONF.c=r.c; V.msg=['ok',a==='confabre'?'Confirmação aberta.':a==='confecha'?'Confirmação fechada.':'Voltou ao horário automático.']; } else V.msg=['err','Não foi possível alterar ('+(r.code||'erro')+').']; }
     catch(e){ V.msg=['err','Não foi possível alterar: '+String(e&&e.message||e)]; } render(); return; }
-  if(a==='saveslist'){ readStageList(); const st=slStage(); await save(`Inscritos na etapa ${st?st.name:''} · ${cls(V.cls).name} (${CAP.me||V.club||''})`); return; }
+  if(a==='saveslist'){ V.near='slist'; readStageList(); const st=slStage(); await save(`Inscritos na etapa ${st?st.name:''} · ${cls(V.cls).name} (${CAP.me||V.club||''})`); return; }
   if(a==='docopen'){ docOpen(t.dataset.id,t); return; }
   if(a==='usradd'){ readUsers(); const tb=V.usrTab||'todos', ac=['arvs','clube','treinador'].includes(tb)?tb:'oficial';
     USERS.push({user:'',senha:genPass(),nome:'',tipo:'juiz',clube:ac==='arvs'?'ARVS':ac==='oficial'?'JURI':clube1(),nomeacoes:{},classes:[],acs:{[ac]:true},_fica:tb}); render();
@@ -3183,6 +3184,7 @@ function render(){
   const r=V.route; document.body.classList.toggle('tv',r==='tv');
   if(r==='tv'){ if(!document.getElementById('tvcss')){ const c=document.createElement('style'); c.id='tvcss'; c.textContent=TV_CSS; document.head.append(c); } $('#root').innerHTML=viewTV(); return; } const v=r==='ranking'?viewRanking():r==='etapas'?viewEtapas():r==='historico'?viewHistorico():r==='documentos'?viewDocumentos():r==='clubes'?viewClubes():viewInicio();
   $('#root').innerHTML=header()+loginBox()+'<main>'+v+'</main>'+`<footer class="band"><div class="wrap">Associação Regional de Vela do Sul · Campeonato do Algarve ${esc(S.season)}. ${S.updated?'Atualizado: '+esc(new Date(S.updated).toLocaleString('pt-PT')):''}${gasFootLink()}</div></footer>`;
+  if(V.near&&V.msg){ const sl=document.querySelector('.nearmsg[data-near="'+V.near+'"]'); if(sl){ document.querySelectorAll('main .msg').forEach(m=>{ if(!sl.contains(m)&&m.textContent===V.msg[1]) m.remove(); }); sl.innerHTML='<div class="msg '+V.msg[0]+'" role="status">'+esc(V.msg[1])+'</div>'; } }
   const cz=document.getElementById('coast'); if(cz){ coastRO.disconnect(); coastRO.observe(cz); drawCoast(); }
   try{ sessionStorage.setItem('ca_pos',JSON.stringify({stage:V.stage,cls:V.cls,cat:V.cat,etab:V.etab,etabStage:V.etabStage,sec:V.sec,rk:V.rk,hseason:V.hseason,hcls:V.hcls})); }catch(e){}
 }
