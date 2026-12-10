@@ -234,14 +234,14 @@ async function atlCriar(){ const f={}; document.querySelectorAll('[data-an]').fo
   if(f.senha!==f.senha2){ ATL.err='As duas palavras-passe não são iguais.'; render(); return; }
   delete f.senha2; ATL.busy=true; render();
   try{ const r=JSON.parse(await gasCall('criarContaAtleta',f));
-    if(r.ok){ r.user=f.user; ATL.nova={}; V.atlNova=false; gasSessao(r); try{ sessionStorage.setItem('ca_ses',JSON.stringify(r)); }catch(e){} V.sec='meus'; V.msg=['ok','Conta criada com o utilizador «'+f.user+'».'+(r.estado&&r.estado!=='ok'?'':' Já está ativa.')]; }
+    if(r.ok){ r.user=f.user; ATL.nova={}; V.atlNova=false; gasSessao(r); sesGrav(r); V.sec='meus'; V.msg=['ok','Conta criada com o utilizador «'+f.user+'».'+(r.estado&&r.estado!=='ok'?'':' Já está ativa.')]; }
     else ATL.err=ATL_ERR[r.code]||('Não foi possível criar a conta ('+r.code+').'); }
   catch(e){ ATL.err='Não foi possível criar a conta: '+String(e&&e.message||e); }
   finally{ ATL.busy=false; render(); } }
 async function gasEntrar(user, pass){
   V.loginMsg=''; 
   try{ const r=JSON.parse(await gasCall('entrar', user, pass));
-    if(r.ok){ r.user=String(user||'').trim().toLowerCase(); gasSessao(r); try{ sessionStorage.setItem('ca_ses',JSON.stringify(r)); }catch(e){} trazerRascunho(); V.sec=r.tipo==='chegadas'?'chegadas':r.tipo==='juiz'?'juri':r.tipo==='treinador'?'slist':r.tipo==='atleta'?'meus':r.clube==='ARVS'?'admin':'chegadas'; render(); return true; }
+    if(r.ok){ r.user=String(user||'').trim().toLowerCase(); gasSessao(r); sesGrav(r); trazerRascunho(); V.sec=r.tipo==='chegadas'?'chegadas':r.tipo==='juiz'?'juri':r.tipo==='treinador'?'slist':r.tipo==='atleta'?'meus':r.clube==='ARVS'?'admin':'chegadas'; render(); return true; }
     V.loginMsg=r.code==='pendente'?'O seu pedido de acesso ainda aguarda a validação do clube (ou da ARVS).':'Utilizador ou palavra-passe errados.'; render();
   }catch(e){ V.loginMsg='Não foi possível entrar: '+String(e&&e.message||e); render(); }
   return false; }
@@ -276,6 +276,15 @@ function secTreins(){
   const pend=L.pend.length?L.pend.map(p=>`<div class="card" style="margin:8px 0"><p><b>${esc(p.nome)}</b> (${esc(p.user)}) pede acesso${arvs?' ao clube <b>'+esc(clubName(p.clube))+'</b>':''}${p.novo?' · conta nova':' · já é treinador (mudança de clube ou de classes)'}</p><div style="margin:4px 0">${trClsBox('data-trd="'+esc(p.user)+'"',null,p.classes)}</div><div class="row"><button class="pri sm" data-act="trok" data-u="${esc(p.user)}">Validar</button><button class="ghost sm" data-act="trno" data-u="${esc(p.user)}">Rejeitar</button></div></div>`).join(''):'<p class="note">Não há pedidos por validar.</p>';
   const act=L.act.length?`<div class="scroll"><table><thead><tr><th>Treinador</th>${arvs?'<th>Clube</th>':''}<th>Classes</th><th></th></tr></thead><tbody>${L.act.map(a=>`<tr><td>${esc(a.nome)} <span class="mute">(${esc(a.user)})</span></td>${arvs?`<td>${esc(clubName(a.clube))}</td>`:''}<td>${a.classes.map(c=>esc(trClsNome(c))).join(', ')}</td><td><button class="ghost sm" data-act="trret" data-u="${esc(a.user)}">Retirar acesso</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Ainda não há treinadores com acesso.</p>';
   return `<div class="card"><h2>Treinadores</h2><p class="note">Os treinadores pedem acesso ao seu clube na página de entrada. Valide só quem treina mesmo no clube. Pode retirar o acesso a um treinador em qualquer altura (a conta dele fica, sem clube, e pode pedir outro). ${arvs?'A ARVS pode validar e retirar em todos os clubes.':''}</p><h3 style="margin-top:12px">Pedidos por validar</h3>${pend}<h3 style="margin-top:16px">Treinadores com acesso</h3>${act}</div>`; }
+/* Sessão guardada no dispositivo (6 h, como no servidor). Em localStorage para o telemóvel não perder a sessão
+   quando o navegador descarta o separador (trocar de aplicação, gravar, voltar). */
+const SES_H=6*3600*1000;
+function sesLer(){ try{ const o=JSON.parse(localStorage.getItem('ca_ses')||'null'); if(!o) return null;
+    if(o.at&&Date.now()-o.at>SES_H){ sesApagar(); return null; } return o.r||o; }catch(e){ return null; } }
+function sesGrav(r){ try{ let at=0; try{ at=(JSON.parse(localStorage.getItem('ca_ses')||'{}')||{}).at||0; }catch(e){}
+    if(!at||Date.now()-at>SES_H) at=Date.now();
+    localStorage.setItem('ca_ses',JSON.stringify({at:at,r:r})); }catch(e){} }
+function sesApagar(){ try{ localStorage.removeItem('ca_ses'); sessionStorage.removeItem('ca_ses'); }catch(e){} }
 function gasSessao(r){ V.vista=''; TR.minha=null; NASC.m=null; ATL.ins=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.etapa=r.etapa||''; CAP.nom=r.nomeacoes||{}; CAP.tcls=r.classes||[]; CAP.ldConta=r.ld||''; CAP.atlEstado=r.estado||''; CAP.ld=(r.tipo==='atleta'&&r.estado&&r.estado!=='ok')?'':(r.ld||''); ATL.conta=null; CONF.c=null; CONF.err=''; setTimeout(loadConf,0); if(r.tipo==='chegadas'){ V.role='chegadas'; V.club=null; V.sec='chegadas'; V.stage=CAP.etapa; } else if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.tipo==='atleta'){ V.role='athlete'; V.club=null; } else if(r.tipo==='treinador'){ V.role='coach'; V.club=r.clube; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
 /* Datas de nascimento completas: só com sessão iniciada (nascimentos.json na pasta privada do Drive).
    O estado público (estado.json) só tem o ano. Chave: licença desportiva; sem licença, 'id:'+id do inscrito. */
@@ -1437,7 +1446,7 @@ const minhasEnts = () => { const ld=ldN(CAP.ld), out=[]; if(!ld) return out;
   S.classes.forEach(c=>(S.entries[c.id]||[]).forEach(e=>{ if(ldN(e.ld)===ld) out.push({c,e}); })); return out; };
 const primeiroNome = n => norm(String(n||'').trim().split(/\s+/)[0]);
 /* Nome mostrado na sessão (topo e rodapé): o da inscrição, ou o da conta enquanto não há inscrição; guardado também na sessão do navegador */
-function nomeSessao(nm){ if(!nm||nm===CAP.me) return; CAP.me=nm; try{ const s1=JSON.parse(sessionStorage.getItem('ca_ses')||'{}'); s1.nome=nm; sessionStorage.setItem('ca_ses',JSON.stringify(s1)); }catch(e){} }
+function nomeSessao(nm){ if(!nm||nm===CAP.me) return; CAP.me=nm; { const x=sesLer()||{}; x.nome=nm; sesGrav(x); } }
 async function loadConta(){ if(ATL.busy||!CAP.code) return; ATL.busy=true;
   try{ const r=JSON.parse(await gasCall('minhaConta',CAP.code)); ATL.conta=r.ok?r:{err:r.code}; if(r.ok) nomeSessao(((minhasEnts()[0]||{}).e||{}).name||r.nome); }
   catch(e){ ATL.conta={err:String(e&&e.message||e)}; } finally{ ATL.busy=false; render(); } }
@@ -1475,7 +1484,7 @@ async function atlInscrever(){ lerIns(); const x=ATL.ins; if(!x) return;
     if(!r.ok){ V.msg=['err',INS_ERR[r.code]||'Não foi possível inscrever ('+r.code+').']; render(); return; }
     await recarregarEstado();
     CAP.atlEstado='ok'; CAP.ld=CAP.ldConta; ATL.conta=null; ATL.ins=null; NASC.m=null; setTimeout(loadNasc,0);
-    try{ const s1=JSON.parse(sessionStorage.getItem('ca_ses')||'{}'); s1.estado='ok'; sessionStorage.setItem('ca_ses',JSON.stringify(s1)); }catch(e){}
+    { const x=sesLer()||{}; x.estado='ok'; sesGrav(x); }
     V.sec='meus'; V.msg=['ok','Ficou inscrito na época '+S.season+'.']; render();
   }catch(e){ V.msg=['err','Sem resposta do servidor. Atualize a página e confirme se ficou inscrito.']; render(); } }
 function viewAtletaPendente(){ const e=CAP.atlEstado&&CAP.atlEstado!=='ok'?CAP.atlEstado:'semins', ld=esc(CAP.ldConta||'');
@@ -1524,10 +1533,12 @@ function secAtlDados(M){ const ry=refYear();
 /* Inscrição: só a etapa seguinte (a que tem inscrições abertas) e só até começar a 1.ª regata */
 function secAtlEtapas(M){ const nx=nextStage(), ab=abertas();
   return `<div class="card"><h2>Inscrição nas etapas</h2><p class="note">A inscrição vale para a época toda: está inscrito em todas as etapas, a não ser que se retire. ${nx?`As inscrições da etapa <b>${esc(nx.name)}</b> estão abertas até começar a primeira regata: desmarque se não vai.`:'Não há nenhuma etapa com inscrições abertas (a etapa seguinte abre quando a anterior estiver confirmada).'}</p>
+   <div class="grid2" style="margin:10px 0">${M.map(({c,e})=>`<label class="fld"><span>Vela · ${esc(clsNome(c))}</span><input class="sail" data-atl="${c.id}|${e.id}" data-f="sail" value="${esc(e.sail)}" maxlength="20"${velaGelada()?' disabled title="Velas congeladas: a etapa está a decorrer. Fale com a organização."':''}></label>`).join('')}</div>
+   <p class="note">Se mudou de barco, corrija aqui a vela: vale desta etapa em diante (as etapas já feitas ficam com a vela antiga). Fica tudo gravado no mesmo botão.</p>
    <div class="scroll"><table><thead><tr><th>Etapa</th>${M.map(({c})=>`<th style="text-align:center">${esc(clsNome(c))}</th>`).join('')}</tr></thead><tbody>
    ${S.stages.filter(st=>M.some(({c})=>classesDe(st).includes(c))).map(st=>`<tr><td>${esc(st.name)}</td>${M.map(({c,e})=>`<td style="text-align:center">${!classesDe(st).includes(c)?'<span class="mute">—</span>':ab.includes(st)&&confAberta(st)?`<label><input type="checkbox" data-atlin="${st.id}|${e.id}" ${isOut(st.id,e.id)?'':'checked'}> participo</label>`:atlEst(st,c,e)}</td>`).join('')}</tr>`).join('')}
    </tbody></table></div>
-   ${ab.some(x=>!stageStarted(x))?'<div class="row" style="margin-top:12px"><button class="pri" data-act="atlslist">Gravar inscrição</button></div>':''}</div>`; }
+   <div class="row" style="margin-top:12px"><button class="pri" data-act="atlslist">Gravar inscrição e vela</button></div><div class="nearmsg" data-near="atl"></div></div>`; }
 function secAtlPedidos(){ const L=S.stages.filter(st=>stageStarted(st)).slice(-1).concat(nextStage()?[nextStage()]:[]).filter((x,i,a)=>x&&a.indexOf(x)===i);
   return `<p class="note" style="margin-bottom:10px">Aqui aparecem os pedidos (protestos, reparações, revisões, perguntas, declarações, substituições de equipamento) entregues por si ou que o envolvem, com o estado, as audiências e as decisões. Para entregar um pedido use o formulário da página da etapa: com a sessão iniciada já vem com os seus dados e não pede a data de nascimento.</p>
    ${L.length?`<div class="row" style="margin-bottom:12px">${L.map(st=>`<a class="btnlink" href="#pedidos-${esc(st.id)}">Entregar pedido · ${esc(st.name)}</a>`).join('')}</div>`:''}${isAthlete()?secJuriGest(()=>true):secMeusPedidos(minhasEnts())}`; }
@@ -1566,7 +1577,7 @@ async function atlGravarConta(){ const f={}; document.querySelectorAll('[data-ac
   try{ const r=JSON.parse(await gasCall('gravarConta',CAP.code,f));
     if(r.ok){ ATL.conta=Object.assign({},ATL.conta,{tel:f.tel,email:f.email},f.nome?{nome:f.nome}:{});
       if(f.nome) nomeSessao(f.nome);
-      if(r.token){ CAP.code=r.token; try{ const s0=JSON.parse(sessionStorage.getItem('ca_ses')||'{}'); s0.token=r.token; sessionStorage.setItem('ca_ses',JSON.stringify(s0)); }catch(e){} }
+      if(r.token){ CAP.code=r.token; { const x=sesLer()||{}; x.token=r.token; sesGrav(x); } }
       DIRTY=false; V.msg=['ok',r.token?'Gravado. A palavra-passe foi mudada (as sessões noutros dispositivos terminaram).':'Gravado.']; }
     else V.msg=['err',ATL_ERR[r.code]||(r.code==='denied'?'A sessão expirou. Saia e entre outra vez.':'Não foi possível gravar ('+r.code+').')]; }
   catch(e){ ATL.conta=null; V.msg=['warn',e&&e.code==='tempo'?'O servidor não respondeu a tempo, mas pode ter gravado: os dados abaixo foram lidos outra vez do servidor. Confirme-os.':'Não foi possível gravar: '+String(e&&e.message||e)]; }
@@ -1582,14 +1593,19 @@ async function atlGravarDados(){ const mud=[];
       e.name=v; mud.push('nome'); } }
   if(!mud.length){ V.msg=['ok','Não há alterações para gravar.']; render(); return; }
   const nm=(minhasEnts()[0]||{}).e; await save(`${nm?nm.name:CAP.me}: ${[...new Set(mud)].join(' e ')} corrigido${mud.length>1?'s':''} pelo atleta`); }
-async function atlGravarInscricao(){ const L=abertas().filter(st=>confAberta(st)); if(!L.length) return; S.out=S.out||{}; let n=0; const nomes=[];
+async function atlGravarInscricao(){ const L=abertas().filter(st=>confAberta(st)); S.out=S.out||{}; let n=0; const nomes=[], mud=[];
+  for(const i of document.querySelectorAll('[data-atl][data-f="sail"]')){ if(i.disabled) continue;
+    const [cid,eid]=i.dataset.atl.split('|'), e=(S.entries[cid]||[]).find(x=>x.id===eid);
+    if(!e||ldN(e.ld)!==ldN(CAP.ld)) continue;
+    const v=i.value.trim(); if(v&&v!==e.sail){ mudaVela(e,v); mud.push(cls(cid)?cls(cid).name:cid); } }
   L.forEach(st=>{ const o=S.out[st.id]=S.out[st.id]||{}, n0=n;
     document.querySelectorAll('[data-atlin]').forEach(i=>{ const [sid,eid]=i.dataset.atlin.split('|'); if(sid!==st.id) return;
       if(!minhasEnts().some(x=>x.e.id===eid)) return;
       if(i.checked&&o[eid]){ delete o[eid]; n++; } else if(!i.checked&&!o[eid]){ o[eid]=true; n++; } });
     if(!Object.keys(o).length) delete S.out[st.id]; if(n>n0) nomes.push(st.name); });
-  if(!n){ V.msg=['ok','Não há alterações para gravar.']; render(); return; }
-  const nm=(minhasEnts()[0]||{}).e; await save(`${nomes.join(', ')}: inscrição atualizada pelo atleta ${nm?nm.name:''}`); }
+  if(!n&&!mud.length){ V.msg=['ok','Não há alterações para gravar.']; render(); return; }
+  const nm=(minhasEnts()[0]||{}).e, q=[]; if(n) q.push(`inscrição atualizada (${nomes.join(', ')})`); if(mud.length) q.push(`vela corrigida (${[...new Set(mud)].join(', ')})`);
+  await save(`${nm?nm.name:CAP.me}: ${q.join(' e ')} pelo atleta`); }
 function viewPedido(){
   const p=S.pending?.[CAP.me];
   return `<section class="band"><div class="wrap"><h1>Área reservada</h1>${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
@@ -2038,7 +2054,7 @@ function guardarRascunho(){ const d=draftPendente(), k=rascKey(); if(!d||!k) ret
 function trazerRascunho(){ const k=rascKey(); if(!k) return; try{ const t=localStorage.getItem(k); if(t){ sessionStorage.setItem('ca_draft',t); localStorage.removeItem(k); } }catch(e){} }
 async function terminarSessao(){ try{ await rascFlushAll(); }catch(e){} const tk=CAP.code; if(tk){ try{ await Promise.race([gasCall('sair',tk), new Promise(r=>setTimeout(r,2500))]); }catch(e){} }
   NASC.m=null; CAP.code=''; CAP.me=null; CAP.user=''; V.role='public'; LEAVING=true;
-  try{ ['ca_ses','ca_draft','ca_view'].forEach(k=>sessionStorage.removeItem(k)); }catch(e){}
+  sesApagar(); try{ ['ca_draft','ca_view'].forEach(k=>sessionStorage.removeItem(k)); }catch(e){}
   history.replaceState(null,'',location.pathname+'#inicio'); location.reload(); }
 function avisoSair(){ const d=draftPendente(); if(V.editor) stash({race:editorToRace(V.editor,true)}); const dd=draftPendente();
   const txt=dd?`Há uma regata por gravar (${esc(cls(dd.race.cls)?.name||'')} R${esc(dd.race.n)}). Pode guardá-la como rascunho neste dispositivo: volta a aparecer quando ${esc(CAP.me||'este utilizador')} entrar outra vez. Mais ninguém a vê.`
@@ -2073,7 +2089,7 @@ let SESS_CHK=false;
 function gasCall(fn,...args){ const p=gasCall0(fn,...args);
   if(!window.GAS||!GAS.api||['sair','sessaoValida'].includes(fn)) return p;
   return p.then(t=>{ if(typeof t==='string'&&CAP.code&&!SESS_CHK&&t.indexOf('"denied"')>=0&&t.length<200){ SESS_CHK=true; const tk=CAP.code;
-      gasCallT(15000,'sessaoValida',tk).then(x=>{ const r=JSON.parse(x); if(r.ok&&r.valida===false&&CAP.code===tk){ try{ ['ca_ses','ca_draft','ca_view'].forEach(k=>sessionStorage.removeItem(k)); }catch(e){} CAP.code=''; CAP.me=null; CAP.user=''; V.role='public'; alert('A sua sessão expirou. Entre outra vez.'); LEAVING=true; history.replaceState(null,'',location.pathname+'#inicio'); location.reload(); } }).catch(()=>{}).finally(()=>{ SESS_CHK=false; }); }
+      gasCallT(15000,'sessaoValida',tk).then(x=>{ const r=JSON.parse(x); if(r.ok&&r.valida===false&&CAP.code===tk){ sesApagar(); try{ ['ca_draft','ca_view'].forEach(k=>sessionStorage.removeItem(k)); }catch(e){} CAP.code=''; CAP.me=null; CAP.user=''; V.role='public'; alert('A sua sessão expirou. Entre outra vez.'); LEAVING=true; history.replaceState(null,'',location.pathname+'#inicio'); location.reload(); } }).catch(()=>{}).finally(()=>{ SESS_CHK=false; }); }
     return t; }); }
 function gasCall0(fn,...args){
   if(window.GAS&&GAS.api){
@@ -2572,7 +2588,7 @@ document.addEventListener('click', async ev=>{
   if(a==='atlvoltar'){ V.atlNova=false; ATL.err=''; render(); return; }
   if(a==='atlcriar'){ await atlCriar(); return; }
   if(a==='atlsave'&&(isAthlete()||temAtleta())){ await atlGravarDados(); return; }
-  if(a==='atlslist'&&(isAthlete()||temAtleta())){ await atlGravarInscricao(); return; }
+  if(a==='atlslist'&&(isAthlete()||temAtleta())){ V.near='atl'; await atlGravarInscricao(); return; }
   if(a==='atlconta'&&isAthlete()){ await atlGravarConta(); return; }
   if(a==='atlinscrever'&&isAthlete()){ await atlInscrever(); return; }
   if(a==='atlreload'){ ATLS=null; V.msg=null; render(); return; }
@@ -3222,7 +3238,7 @@ if(window.GAS){ CAP.gas=true;
   // Chegadas à mão: «Enter» na caixa da vela faz o mesmo que «+ Acrescentar chegada».
   document.addEventListener('keydown',ev=>{ if(ev.key==='Enter'&&ev.target&&ev.target.id==='addSail'){ ev.preventDefault(); document.querySelector('[data-act="addline"]')?.click(); } });
   document.addEventListener('keydown',ev=>{ if(ev.key==='Enter'&&ev.target&&(ev.target.id==='gasPass'||ev.target.id==='gasUser')){ ev.preventDefault(); const u=($('#gasUser')||{}).value||'', pw=($('#gasPass')||{}).value||''; if(u.trim()&&pw) gasEntrar(u.trim(),pw); } });
-  try{ const r0=JSON.parse(sessionStorage.getItem('ca_ses')||'null'); if(r0&&r0.token){ gasSessao(r0); if(POS){ if(POS.sec) V.sec=POS.sec; if(POS.stage&&S.stages.some(s=>s.id===POS.stage)&&!/^(quadro|pedidos|resultados|sinais)-/.test((location.hash||'').slice(1))){ V.stage=POS.stage; V.jIni=true; } } } }catch(e){}
+  try{ const r0=sesLer(); if(r0&&r0.token){ gasSessao(r0); if(POS){ if(POS.sec) V.sec=POS.sec; if(POS.stage&&S.stages.some(s=>s.id===POS.stage)&&!/^(quadro|pedidos|resultados|sinais)-/.test((location.hash||'').slice(1))){ V.stage=POS.stage; V.jIni=true; } } } }catch(e){}
   render();
 }
 (async()=>{ try{ if(!window.claude?.use) return; const d=await claude.use('downloads');
