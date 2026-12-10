@@ -2022,7 +2022,14 @@ function gasCallT(ms,fn,...args){
       .finally(()=>clearTimeout(lim)); };
   const p=GAS_FILA.then(run,run); GAS_FILA=p.catch(()=>{}); return p; }
 const GAS_LEITURAS=['irLer','listarChegadas','minhaConta','listarAtletas','pedidosJuri','nascimentos','quadroJuri','pdfsAssinaturas','listarUtilizadores','docsEtapa'];
-function gasCall(fn,...args){
+/* Sessão expirada (a cache do servidor esquece-a, ou foi publicada nova versão): uma resposta «denied» com sessão aberta é confirmada no servidor e, se a sessão já não existe, termina-se e pede-se novo login */
+let SESS_CHK=false;
+function gasCall(fn,...args){ const p=gasCall0(fn,...args);
+  if(!window.GAS||!GAS.api||['sair','sessaoValida'].includes(fn)) return p;
+  return p.then(t=>{ if(typeof t==='string'&&CAP.code&&!SESS_CHK&&t.indexOf('"denied"')>=0&&t.length<200){ SESS_CHK=true; const tk=CAP.code;
+      gasCallT(15000,'sessaoValida',tk).then(x=>{ const r=JSON.parse(x); if(r.ok&&r.valida===false&&CAP.code===tk){ try{ ['ca_ses','ca_draft','ca_view'].forEach(k=>sessionStorage.removeItem(k)); }catch(e){} CAP.code=''; CAP.me=null; CAP.user=''; V.role='public'; alert('A sua sessão expirou. Entre outra vez.'); LEAVING=true; history.replaceState(null,'',location.pathname+'#inicio'); location.reload(); } }).catch(()=>{}).finally(()=>{ SESS_CHK=false; }); }
+    return t; }); }
+function gasCall0(fn,...args){
   if(window.GAS&&GAS.api){
     const leitura=GAS_LEITURAS.includes(fn)||(fn==='rascunho'&&args.length<3);
     if(!leitura) return gasCallT(fn==='lerFoto'?75000:60000,fn,...args);
