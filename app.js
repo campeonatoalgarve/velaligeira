@@ -264,7 +264,7 @@ function viewTreinReg(){
 function secTreinMeu(){
   if(TR.minha===null&&!TR.busyM){ TR.busyM=true; gasCall('treinMinha',CAP.code||'').then(t=>{ const r=JSON.parse(t); TR.minha=r.ok?r:{err:1}; if(r.ok){ V.club=r.clube; CAP.tcls=r.classes; } }).catch(()=>{ TR.minha={err:1}; }).finally(()=>{ TR.busyM=false; render(); }); }
   const m=TR.minha; if(!m||m.err) return `<div class="card"><p class="note">${m?'Não foi possível carregar.':'A carregar…'}</p></div>`;
-  const atual=m.clube?`<p>Está no clube <b>${esc(clubName(m.clube))}</b>. Classes que treina:</p><div style="margin:6px 0">${trClsBox('data-trk',null,m.classes)}</div><p class="note">Desmarque as classes que deixa de treinar. Para deixar o clube, desmarque todas.</p><div class="row"><button class="ghost" data-act="trsair">Deixar as classes desmarcadas</button></div>`:'<p>De momento não está associado a nenhum clube: não vê atletas nem pode alterar inscrições. Peça para se juntar a um clube aqui em baixo.</p>';
+  const juiz=V.role==='juiz'; const atual=juiz?'<p>Tem acesso de oficial. Se também é treinador, peça aqui para se juntar a um clube: depois de o clube (ou a ARVS) validar, <b>termine a sessão e entre de novo</b> para ver os separadores de treinador. Mantém os acessos de oficial (e de atleta, se os tiver).</p>':m.clube?`<p>Está no clube <b>${esc(clubName(m.clube))}</b>. Classes que treina:</p><div style="margin:6px 0">${trClsBox('data-trk',null,m.classes)}</div><p class="note">Desmarque as classes que deixa de treinar. Para deixar o clube, desmarque todas.</p><div class="row"><button class="ghost" data-act="trsair">Deixar as classes desmarcadas</button></div>`:'<p>De momento não está associado a nenhum clube: não vê atletas nem pode alterar inscrições. Peça para se juntar a um clube aqui em baixo.</p>';
   const pend=m.pend?`<div class="msg warn" style="margin-top:12px">Pedido pendente para o clube <b>${esc(clubName(m.pend.clube))}</b> (${m.pend.classes.map(c=>esc(trClsNome(c))).join(', ')}): aguarda validação. <button class="sm ghost" data-act="trcancel">Cancelar pedido</button></div>`:'';
   return `<div class="card"><h2>O meu clube</h2>${atual}${pend}<h3 style="margin-top:18px">Pedir para se juntar a um clube</h3><p class="note">Serve para mudar de clube ou acrescentar classes. O clube escolhido (ou a ARVS) tem de validar; até lá mantém o acesso atual.</p>
    <label class="f" style="max-width:26em">Clube<select id="trpClube"><option value="">—</option>${(m.clubes||[]).map(c=>`<option value="${esc(c)}">${esc(clubName(c))}</option>`).join('')}</select></label>
@@ -2252,10 +2252,11 @@ function viewJuri(){
   const st=mine.find(s=>s.id===V.stage), cp=!!st&&ehCP(st), cr=!!st&&ehCR(st);
   const rowsJ=st?[['Preparar a etapa',[['j_nom','As minhas nomeações'],['j_conf','Conflitos de interesse'],['j_insc','Inscritos'],...(podeEditarIR(st)?[['j_ir','Instruções de Regata']]:[]),['j_docs','Documentos']]],
     ['Dia da prova',[...(cr?[['sinais','Sinais em terra'],['chegadas','Chegadas']]:[]),['j_hlim','Hora limite protestos'],['juri','Pedidos'],...(cp?[['j_agua','Na água']]:[]),['j_avc','Avisos aos concorrentes']]]]:[];
-  const tabs=rowsJ.flatMap(r=>r[1]); if(temAtleta()) tabs.push(['eu','Eu, atleta']);
+  const tabs=rowsJ.flatMap(r=>r[1]); if(temAtleta()) tabs.push(['eu','Eu, atleta']); tabs.push(['j_treino','Treinador']);
   const sec=tabs.some(([k])=>k===V.sec)?V.sec:'juri';
   let body='';
-  if(!st) body=cardNomeacoes();
+  if(sec==='j_treino') body=secTreinMeu();
+  else if(!st) body=cardNomeacoes();
   else if(sec==='j_agua'||sec==='j_conf') body=!JURI.full?(loadPedidos(),'<p class="mute">A carregar…</p>'):JURI.full.err?`<div class="msg err">Não foi possível ler os dados (${esc(JURI.full.err)}).</div>`:(sec==='j_agua'?cardOTW(st):cardConflitos(st))+'<div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>';
   else if(sec==='j_hlim') body=secHoraLimite(x=>x.id===st.id,true);
   else if(sec==='chegadas') body=draftBanner()+secChegadas(true);
@@ -2269,7 +2270,7 @@ function viewJuri(){
   return `<section class="band"><div class="wrap"><h1>${st?COMISSAO(st):'Comissões'}</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')}${st?' · '+esc(CARGOS[cargoEm(st)]||cargoEm(st)):''}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
    ${mine.length>1?`<div class="tabs" role="group" aria-label="Etapa">${mine.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${esc(s.name)} · ${esc(cargoEm(s))}</button>`).join('')}</div>`:st?`<h2>${esc(st.name)}</h2>`:''}
-   ${tabs.length?tabRows(rowsJ,sec,temAtleta()?[['eu','Eu, atleta']]:[]):''}${body}</div></section>`;
+   ${tabs.length?tabRows(rowsJ,sec,[...(temAtleta()?[['eu','Eu, atleta']]:[]),['j_treino','Treinador']]):''}${body}</div></section>`;
 }
 const fmtSize = b => b>1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';
 function secDocsDaEtapa(filt,semTabs){
