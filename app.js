@@ -1361,7 +1361,7 @@ function viewClubes(){
   if(!isAdmin()&&temIRtab()) _pr.push(['ir','Instruções de Regata']); if(CAP.gas) _pr.push(['docsp','Documentos das etapas']);
   const _dp=[]; if(CAP.gas&&!isAdmin()&&S.stages.some(podeSinal)) _dp.push(['sinais','Sinais em terra']); _dp.push(['chegadas','Chegadas']); if(CAP.gas&&!isAdmin()&&S.stages.some(orgDe)) _dp.push(['hlim','Hora limite protestos']);
   if(!isAdmin()&&temAvctab()) _dp.push(['avc','Avisos aos concorrentes']); if(CAP.gas) _dp.push(['juri','Comissões e pedidos']);
-  const rowsClube=[['Preparar a etapa',_pr],['Dia da prova',_dp],...(CAP.gas&&!isAdmin()?[['O meu clube',[['treins','Treinadores do meu clube']]]]:[])];
+  const rowsClube=[...(CAP.gas&&!isAdmin()?[['O meu clube',[['treins','Treinadores do meu clube']]]]:[]),['Preparar a etapa',_pr],['Dia da prova',_dp]];
   /* ARVS: separadores por competência (Clubes, Comissão de Regatas, Comissão de Protestos, Administração) */
   let grupos=null, subtabs='';
   if(isAdmin()){
