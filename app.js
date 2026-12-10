@@ -1082,7 +1082,7 @@ function zipStore(files){
 function fnv(str){ let h=0x811c9dc5; for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,0x01000193); } return (h>>>0).toString(16); }
 const etapaConfirmada=id=>{ const rs=S.races.filter(r=>r.stage===id); return rs.length>0&&rs.every(r=>r.status==='confirmada'); };
 function pdfJobs(){
-  const keep={route:V.route,rk:V.rk,stage:V.stage,cls:V.cls,cat:V.cat,hseason:V.hseason,hcls:V.hcls,pdf:V.pdf,dl:CAP.downloads}, jobs=[];
+  const keep={route:V.route,rk:V.rk,stage:V.stage,cls:V.cls,cat:V.cat,hseason:V.hseason,hcls:V.hcls,hcat:V.hcat,pdf:V.pdf,dl:CAP.downloads}, jobs=[];
   const grab=fn=>{ V.pdf=null; const html=fn(); const tb=V.pdf&&htmlTable(html); if(tb&&V.pdf) jobs.push({M:V.pdf,data:tableData(tb)}); };
   CAP.downloads=CAP.downloads||{};
   try{
@@ -1092,8 +1092,8 @@ function pdfJobs(){
       const rk=S.races.filter(r=>r.cls===c.id&&pontua(stage(r.stage)));
       if(rk.length&&rk.every(r=>r.status==='confirmada')){ V.rk='ca'; grab(viewRanking); if(hasPar(c.id)&&S.races.some(r=>r.cls===c.id&&parStages().includes(r.stage))){ V.rk='par'; grab(viewRanking); } V.rk='ca'; } }
     V.cat='';
-    (S.history||[]).forEach((H,hi)=>{ V.hseason=hi; [...H.classes,...(H.orc||[])].forEach(x=>{ V.hcls=x.id; grab(viewHistorico); }); });
-  } finally { CAP.downloads=keep.dl; Object.assign(V,{route:keep.route,rk:keep.rk,stage:keep.stage,cls:keep.cls,cat:keep.cat,hseason:keep.hseason,hcls:keep.hcls,pdf:keep.pdf}); }
+    V.hcat=''; (S.history||[]).forEach((H,hi)=>{ V.hseason=hi; [...H.classes,...(H.orc||[])].forEach(x=>{ V.hcls=x.id; grab(viewHistorico); }); });
+  } finally { CAP.downloads=keep.dl; Object.assign(V,{route:keep.route,rk:keep.rk,stage:keep.stage,cls:keep.cls,cat:keep.cat,hseason:keep.hseason,hcls:keep.hcls,hcat:keep.hcat,pdf:keep.pdf}); }
   jobs.forEach(j=>j.sig=fnv(JSON.stringify([j.M.title,j.M.sub,j.data.head,j.data.body])));
   return jobs;
 }
@@ -1236,14 +1236,19 @@ function viewHistorico(){
   if(!V.hcls||!tabs.some(t=>t.id===V.hcls)) V.hcls=tabs[0].id;
   let body='';
   const hc=H.classes.find(c=>c.id===V.hcls), ho=(H.orc||[]).find(o=>o.id===V.hcls); V.pdf=null;
-  const hname=(hc||ho)?.name||'', hb=x=>`<div class="notebar">${x}${pdfBtn({season:H.season,title:`Ranking final · ${hname}`,sub:x.replace(/<[^>]+>/g,''),file:`Ranking final ${H.season} ${hname}`,key:`h:${H.season}:${V.hcls}`})}${hc&&isAdmin()&&CAP.code?`<button class="sm ghost" data-act="blwh" data-bh="${V.hseason}" data-bhc="${esc(hc.id)}" type="button" title="Ficheiro para abrir no Sailwave">Sailwave (.blw)</button>`:''}</div>`;
-  if(hc) body=`${hb(`<p class="note">${hc.rows.length} atletas · ${hc.races.length} regatas · classificação final (Sailwave).</p>`)}<div class="scroll"><table><thead><tr><th class="n">Pos.</th><th class="stick">Atleta</th><th>Vela</th><th>Clube</th><th>Cat.</th>${hc.races.map(r=>`<th class="n">${esc(r)}</th>`).join('')}<th class="n">Total</th><th class="n">Líq.</th></tr></thead><tbody>
-    ${hc.rows.map(r=>`<tr class="${r.rank<=3?'top3':''}"><td class="n pos">${r.rank}</td><td class="stick big">${esc(r.name)}</td><td>${esc(r.sail)}</td><td>${esc(r.club)}</td><td>${esc(r.cats.join(' · '))}</td>${r.r.map(x=>{ if(typeof x==='string'){ const d=x[0]==='(', t=d?x.slice(1,-1):x, i=t.indexOf(' '); x=[i<0?t:t.slice(0,i), i<0?'':t.slice(i+1), d]; } return `<td class="r ${x[2]?'d':''}">${x[2]?'('+esc(x[0])+')':esc(x[0])}${x[1]?`<span class="c">${esc(x[1])}</span>`:''}</td>`; }).join('')}<td class="n">${esc(r.total)}</td><td class="n big">${esc(r.nett)}</td></tr>`).join('')}</tbody></table></div>`;
+  /* Categorias da classe nessa época (ex.: Feminino, Sub 11, Master): chips como no ranking atual; a ordem segue a da classe atual */
+  const hcats=hc?(()=>{ const u=[...new Set(hc.rows.flatMap(r=>r.cats||[]))].filter(Boolean), ord=(cls(hc.id)||{}).cats||[]; return u.sort((a,b)=>{ const x=ord.indexOf(a), y=ord.indexOf(b); return (x<0?99:x)-(y<0?99:y)||String(a).localeCompare(String(b),'pt'); }); })():[];
+  if(V.hcat&&!hcats.includes(V.hcat)) V.hcat='';
+  const hrows=hc?(V.hcat?hc.rows.filter(r=>(r.cats||[]).includes(V.hcat)):hc.rows):[];
+  const hchips=hcats.length?`<div class="tabs" role="group" aria-label="Categoria"><button class="chip" data-hcat="" aria-pressed="${!V.hcat}">Geral</button>${hcats.map(k=>`<button class="chip" data-hcat="${esc(k)}" aria-pressed="${V.hcat===k}">${esc(k)}</button>`).join('')}</div>`:'';
+  const hname=(hc||ho)?.name||'', hb=x=>`<div class="notebar">${x}${pdfBtn({season:H.season,title:`Ranking final · ${hname}${V.hcat?' · '+V.hcat:''}`,sub:x.replace(/<[^>]+>/g,''),file:`Ranking final ${H.season} ${hname}${V.hcat?' '+V.hcat:''}`,key:`h:${H.season}:${V.hcls}${V.hcat?':'+V.hcat:''}`})}${hc&&isAdmin()&&CAP.code?`<button class="sm ghost" data-act="blwh" data-bh="${V.hseason}" data-bhc="${esc(hc.id)}" type="button" title="Ficheiro para abrir no Sailwave">Sailwave (.blw)</button>`:''}</div>`;
+  if(hc) body=`${hb(`<p class="note">${hrows.length} atletas${V.hcat?' ('+esc(V.hcat)+')':''} · ${hc.races.length} regatas · classificação final (Sailwave).</p>`)}<div class="scroll"><table><thead><tr><th class="n">${V.hcat?'Cat.':'Pos.'}</th>${V.hcat?'<th class="n">Geral</th>':''}<th class="stick">Atleta</th><th>Vela</th><th>Clube</th><th>Cat.</th>${hc.races.map(r=>`<th class="n">${esc(r)}</th>`).join('')}<th class="n">Total</th><th class="n">Líq.</th></tr></thead><tbody>
+    ${hrows.map((r,i)=>`<tr class="${(V.hcat?i+1:r.rank)<=3?'top3':''}"><td class="n pos">${V.hcat?i+1:r.rank}</td>${V.hcat?`<td class="n">${r.rank}</td>`:''}<td class="stick big">${esc(r.name)}</td><td>${esc(r.sail)}</td><td>${esc(r.club)}</td><td>${esc(r.cats.join(' · '))}</td>${r.r.map(x=>{ if(typeof x==='string'){ const d=x[0]==='(', t=d?x.slice(1,-1):x, i=t.indexOf(' '); x=[i<0?t:t.slice(0,i), i<0?'':t.slice(i+1), d]; } return `<td class="r ${x[2]?'d':''}">${x[2]?'('+esc(x[0])+')':esc(x[0])}${x[1]?`<span class="c">${esc(x[1])}</span>`:''}</td>`; }).join('')}<td class="n">${esc(r.total)}</td><td class="n big">${esc(r.nett)}</td></tr>`).join('')}</tbody></table></div>`;
   if(ho) body=`${hb(`<p class="note">${ho.rows.length} embarcações · ${ho.provas.length} provas · ${esc(ho.name)}.</p>`)}<div class="scroll"><table><thead><tr><th class="n">Pos.</th><th class="stick">Embarcação</th><th>Clube</th><th>Skipper</th>${ho.provas.map(p=>`<th class="n">${esc(p)}</th>`).join('')}<th class="n">Total</th><th class="n">Líq.</th></tr></thead><tbody>
     ${ho.rows.map((r,i)=>`<tr class="${i<3?'top3':''}"><td class="n pos">${i+1}</td><td class="stick big">${esc(r.boat)}</td><td>${esc(r.club)}</td><td>${esc(r.skipper)}</td>${r.cells.map(c=>`<td class="r ${c.disc?'d':''}">${c.disc?'('+fmt(c.v)+')':fmt(c.v)}${(c.code||(c.dnc?'DNC':''))?`<span class="c">${esc(c.code||'DNC')}</span>`:''}</td>`).join('')}<td class="n">${fmt(r.total)}</td><td class="n big">${fmt(r.nett)}</td></tr>`).join('')}</tbody></table></div>`;
   return `<section class="band"><div class="wrap"><h1>Histórico</h1>
    <div class="tabs" role="group" aria-label="Época">${S.history.map((h,i)=>`<button class="tab" data-hseason="${i}" aria-pressed="${i===V.hseason}">${esc(h.season)}</button>`).join('')}</div>
-   <div class="tabs" role="group" aria-label="Classe">${tabs.map(t=>`<button class="tab" data-hcls="${t.id}" aria-pressed="${t.id===V.hcls}">${esc(t.name)}</button>`).join('')}</div>${body}</div></section>`;
+   <div class="tabs" role="group" aria-label="Classe">${tabs.map(t=>`<button class="tab" data-hcls="${t.id}" aria-pressed="${t.id===V.hcls}">${esc(t.name)}</button>`).join('')}</div>${hchips}${body}</div></section>`;
 }
 
 /* ---------- área reservada ---------- */
@@ -2320,8 +2325,9 @@ document.addEventListener('click', async ev=>{
   if(t.dataset.rk){ V.rk=t.dataset.rk; render(); return; }
   if(t.dataset.stage){ V.stage=t.dataset.stage; { const m=(location.hash||'').match(/^#(quadro|pedidos|resultados|sinais)-/); if(m) history.replaceState(null,'',location.pathname+location.search+'#'+m[1]+'-'+V.stage); } render(); return; }
   if(t.dataset.etab){ if(V.etab==='quadro'&&t.dataset.etab!=='quadro') delete LIDO[V.stage]; V.etab=t.dataset.etab; V.etabStage=V.stage; if(V.etab==='pedidos'){ JURI.sent=null; JURI.rec=null; } const id=V.stage; history.replaceState(null,'',location.pathname+location.search+'#'+({class:'resultados',quadro:'quadro',pedidos:'pedidos'}[V.etab])+'-'+id); render(); return; }
-  if(t.dataset.hseason){ V.hseason=+t.dataset.hseason; V.hcls=null; render(); return; }
-  if(t.dataset.hcls){ V.hcls=t.dataset.hcls; render(); return; }
+  if(t.dataset.hseason){ V.hseason=+t.dataset.hseason; V.hcls=null; V.hcat=''; render(); return; }
+  if(t.dataset.hcls){ V.hcls=t.dataset.hcls; V.hcat=''; render(); return; }
+  if(t.dataset.hcat!==undefined&&t.classList.contains('chip')){ V.hcat=t.dataset.hcat; render(); return; }
   if(t.dataset.jsub){ V.jsub=t.dataset.jsub; render(); return; }
   if(t.dataset.sec){ V.sec=t.dataset.sec; V.msg=null; V.editor=null; render(); return; }
   const a=t.dataset.act; if(!a) return; const E=V.editor;
