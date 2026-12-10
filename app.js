@@ -1245,9 +1245,9 @@ function secInscEtapa(semTabs,semGravar){
   const mine=e=>isAdmin()||e.club===V.club||(!cs&&st.club===V.club);
   const rows=ents.filter(mine), n=stageList(st.id,V.cls).length;
   return `${tbE}${clsTabs(V.cls,'data-cls',CL)}<div class="card"><h2>Inscritos na etapa · ${esc(st.name)}</h2>
-   <p class="note">Estão inscritos todos os atletas da época nesta classe (${n} de ${ents.length}). Retire quem não vai a esta etapa e corrija o número de vela, se mudou de barco. A correção da vela vale desta etapa em diante. ${cs?(!confAberta(st)?'A confirmação desta etapa está fechada: já não pode alterar.':'Só altera os atletas do seu clube nas classes que treina, enquanto a confirmação estiver aberta.')+' Se um atleta mudou de barco, corrija aqui a vela: vale desta etapa em diante (as etapas já feitas ficam com a vela antiga). Para acrescentar um atleta novo, fale com o clube.':`Para acrescentar um atleta novo use o separador Inscritos. ${isAdmin()||st.club===V.club?'Pode alterar todos os clubes.':'Só altera os atletas do seu clube.'}`}</p>
+   <p class="note">Estão inscritos todos os atletas da época nesta classe (${n} de ${ents.length}). Retire quem não vai a esta etapa e corrija o número de vela, se mudou de barco. A correção da vela vale desta etapa em diante. ${cs?(!confAberta(st)?'A confirmação desta etapa está fechada: já não pode alterar.':'Só altera os atletas do seu clube nas classes que treina, enquanto a confirmação estiver aberta.')+' Se um atleta mudou de barco, corrija aqui a vela: vale desta etapa em diante (as etapas já feitas ficam com a vela antiga). Para acrescentar um atleta novo, fale com o clube.':`Para acrescentar um atleta novo use o separador Inscritos. ${isAdmin()?'Pode alterar todos os clubes.':st.club===V.club?'É o clube organizador: pode retirar qualquer atleta desta etapa e corrigir a vela de qualquer atleta (vale desta etapa em diante).':'Só altera os atletas do seu clube.'}`}</p>
    <div class="scroll"><table><thead><tr><th>Participa</th><th>Vela</th><th class="stick">Atleta</th><th>Clube</th><th>Cat.</th></tr></thead><tbody>
-   ${rows.map(e=>{ const ed=canOutEntry(st,e), eds=ed&&canEntry(e)&&!velaGelada(); return `<tr${isOut(st.id,e.id)?' class="mute"':''}><td><input type="checkbox" data-sl="${e.id}" data-f="in" ${isOut(st.id,e.id)?'':'checked'} ${ed?'':'disabled'} aria-label="participa"></td>
+   ${rows.map(e=>{ const ed=canOutEntry(st,e), eds=ed&&canSail(st,e)&&!velaGelada(); return `<tr${isOut(st.id,e.id)?' class="mute"':''}><td><input type="checkbox" data-sl="${e.id}" data-f="in" ${isOut(st.id,e.id)?'':'checked'} ${ed?'':'disabled'} aria-label="participa"></td>
      <td>${eds?`<input class="sail" data-sl="${e.id}" data-f="sail" value="${esc(e.sail)}">`:esc(e.sail)}</td><td class="stick">${esc(e.name)}</td><td>${esc(e.club)}</td><td>${esc(entCats(V.cls,e,yr).join(' · '))}</td></tr>`; }).join('')}
    </tbody></table></div>
    ${semGravar?'':'<div class="row" style="margin-top:12px"><button class="pri" data-act="saveslist">Gravar inscritos na etapa</button></div><div class="nearmsg" data-near="slist"></div>'}</div>`;
@@ -1335,6 +1335,7 @@ const isAdmin = () => V.role==='admin';
 const canStage = st => isAdmin() || (V.role==='club' && st.club===V.club);
 const isChegadas = () => V.role==='chegadas';
 const canRes = st => canStage(st) || ehCR(st) || (isChegadas() && st.id===CAP.etapa); // chegadas: ARVS, clube organizador e Comissão de Regatas da etapa
+const canSail = (st,e) => canEntry(e) || (V.role==='club' && st && st.club===V.club);
 const canEntry = e => isAdmin() || (V.role==='club' && e.club===V.club) || (isCoach() && e.club===V.club && (CAP.tcls||[]).includes(V.cls));
 /* Abas em duas linhas pela ordem de uso: «Preparar a etapa» e «Dia da prova». rows=[[titulo,[[chave,texto],...]],...]; extra=abas soltas à direita */
 function tabRows(rows,sec,extra){ const btn=([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${k===sec}">${t}</button>`;
