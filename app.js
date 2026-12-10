@@ -1253,26 +1253,32 @@ function secInscEtapa(semTabs,semGravar){
    ${semGravar?'':'<div class="row" style="margin-top:12px"><button class="pri" data-act="saveslist">Gravar inscritos na etapa</button></div><div class="nearmsg" data-near="slist"></div>'}</div>`;
 }
 /* Confirmação das inscrições (clubes, treinadores, ARVS): estado da janela, «Confirmo», painel da organização e a lista de inscritos da etapa */
+const confClsDe=st=>{ const L=classesDe(st); return isCoach()?coachCls().filter(c=>L.includes(c)):L.filter(c=>(S.entries[c]||[]).some(e=>e.club===V.club)); };
+const confDeCl=(j,k,c)=>(j&&j.okc&&j.okc[k]&&j.okc[k][c])||(j&&j.ok&&j.ok[k])||null;
 function secConfirma(){
   const st=slStage(), ab=abertas();
   if(!st) return '<div class="empty">Não há nenhuma etapa com inscrições abertas. A etapa seguinte abre quando a anterior estiver confirmada.</div>';
   if(!CONF.c&&!CONF.err&&!CONF.busy) loadConf();
-  const j=confDe(st), gere=isAdmin()||orgDe(st), pode=V.role==='club'||isCoach(), meu=j&&j.ok&&j.ok[V.club];
+  const j=confDe(st), gere=isAdmin()||orgDe(st), pode=(V.role==='club'||isCoach())&&confClsDe(st).length>0, meuC=confClsDe(st);
   let est, fimC='';
   if(!j) est=CONF.err?'<div class="msg warn">Não foi possível ler o estado da confirmação. <button class="sm" data-act="confrel">Tentar de novo</button></div>':'<p class="mute">A carregar…</p>';
   else {
     const txt=j.man==='abre'?'<b>Aberta</b> pela organização.':j.man==='fecha'?'<b>Fechada</b> pela organização.'
       :j.auto?(j.aberta?`<b>Aberta</b> até ${confFmt(j.fecha)}.`:(CONF.c&&j.abre&&new Date().toISOString().slice(0,16)<j.abre?`<b>Ainda não abriu.</b> Abre a ${confFmt(j.abre)} e fecha a ${confFmt(j.fecha)}.`:`<b>Fechada</b> desde ${confFmt(j.fecha)}.`))
       :(j.aberta?'<b>Aberta</b> até começar a 1.ª regata (ainda não há Instruções de Regata publicadas com o programa).':'<b>Fechada</b>: a etapa já começou.');
-    const clubes=[...new Set(classesDe(st).flatMap(c=>(S.entries[c.id]||[]).map(e=>e.club)))].filter(Boolean).sort((a,b)=>clubName(a).localeCompare(clubName(b),'pt'));
-    const nOk=clubes.filter(k=>j.ok&&j.ok[k]).length;
+    const clubes=[...new Set(classesDe(st).flatMap(c=>(S.entries[c]||[]).map(e=>e.club)))].filter(Boolean).sort((a,b)=>clubName(a).localeCompare(clubName(b),'pt'));
+    const clsDoClube=k=>classesDe(st).filter(c=>(S.entries[c]||[]).some(e=>e.club===k));
+    const estClube=k=>clsDoClube(k).map(c=>({c,o:confDeCl(j,k,c)}));
+    const nOk=clubes.filter(k=>estClube(k).every(x=>x.o)).length;
     est=`<div class="card"><h2>Confirmação das inscrições · ${esc(st.name)}</h2>
      <p>${txt}</p>
      <p class="note">Estão inscritos todos os atletas da época. Até ao fecho, o clube, o treinador e o atleta maior de idade podem corrigir o número de vela (vale desta etapa em diante) ou retirar quem não vai participar. Se não houver nada a alterar, está tudo correto. O fecho é 1 hora antes do sinal de advertência da 1.ª regata.${j.gelada&&!gere?' Neste momento as velas estão congeladas: só a organização as altera.':''}</p>
-     ${gere?`<h3 style="margin:14px 0 6px">Estado por clube · ${nOk} de ${clubes.length} confirmaram</h3><div class="scroll"><table><thead><tr><th>Clube</th><th>Estado</th></tr></thead><tbody>${clubes.map(k=>{ const o=j.ok&&j.ok[k]; return `<tr><td>${esc(clubName(k))}</td><td>${o?`Confirmou · ${esc(confFmt(o.at))} · ${esc(o.by||'')}`:'<span class="mute">Sem confirmação (sem alterações)</span>'}</td></tr>`; }).join('')}</tbody></table></div>
+     ${gere?`<h3 style="margin:14px 0 6px">Estado por clube · ${nOk} de ${clubes.length} com todas as classes confirmadas</h3><div class="scroll"><table><thead><tr><th>Clube</th><th>Classes</th></tr></thead><tbody>${clubes.map(k=>`<tr><td>${esc(clubName(k))}</td><td>${estClube(k).map(x=>x.o?`<div>✓ ${esc(cls(x.c).name)} · ${esc(confFmt(x.o.at))} · ${esc(x.o.by||'')}</div>`:`<div class="mute">${esc(cls(x.c).name)} · sem confirmação</div>`).join('')}</td></tr>`).join('')}</tbody></table></div>
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="sm ${j.man==='abre'?'pri':'ghost'}" data-act="confabre">Abrir agora</button><button class="sm ${j.man==='fecha'?'pri':'ghost'}" data-act="confecha">Fechar agora</button>${j.man?'<button class="sm ghost" data-act="confauto">Voltar ao horário automático</button>':''}<button class="sm ghost" data-act="confrel">Atualizar</button></div>`:''}</div>`;
   }
-  if(j&&pode) fimC=`<div class="card"><h2>Confirmar</h2><p class="note">Confira a lista acima. Se não houver nada a alterar, confirme. Se alterou alguma coisa, ao confirmar fica tudo gravado.</p><div class="row" style="margin:8px 0;align-items:center;gap:10px"><button class="pri" data-act="confok" ${j.aberta?'':'disabled'}>Confirmo</button>${meu?`<span class="note" style="margin:0">Confirmado a ${esc(confFmt(meu.at))} por ${esc(meu.by||'')}.</span>`:'<span class="note" style="margin:0">Carregue quando os dados do seu clube estiverem certos.</span>'}</div><div class="nearmsg" data-near="conf"></div></div>`;
+  if(j&&pode) fimC=`<div class="card"><h2>Confirmar</h2><p class="note">Confira a lista de cada classe (separadores acima). Se não houver nada a alterar, confirme. Se alterou alguma coisa, ao confirmar fica tudo gravado.</p>
+    <div style="margin:6px 0">${meuC.map(c=>{ const o=confDeCl(j,V.club,c); return `<div>${o?'✓':'○'} <b>${esc(cls(c).name)}</b> · ${o?`confirmado a ${esc(confFmt(o.at))} por ${esc(o.by||'')}`:'por confirmar'}</div>`; }).join('')}</div>
+    <div class="row" style="margin:8px 0;align-items:center;gap:10px"><button class="pri" data-act="confok" ${j.aberta?'':'disabled'}>Confirmo ${meuC.length>1?'as minhas '+meuC.length+' classes':'a '+esc(cls(meuC[0]).name)}</button></div><div class="nearmsg" data-near="conf"></div></div>`;
   return slTabs(ab,st)+est+secInscEtapa(true,!!fimC)+fimC;
 }
 function slTabs(L,st){ return L.length>1?`<div class="tabs" role="group" aria-label="Etapa ou prova">${L.map(x=>`<button class="chip" data-slst="${x.id}" aria-pressed="${x.id===st.id}">${esc(x.name)}</button>`).join('')}</div>`:''; }
@@ -2440,7 +2446,7 @@ document.addEventListener('click', async ev=>{
   if(a==='confok'){ const st=slStage(); if(!st) return; V.near='conf'; readStageList();
     const okS=await save(`Confirmação das inscrições · ${st.name} (${CAP.me||V.club||''})`); if(okS===false) return;
     V.msg=['warn','A confirmar…']; render();
-    try{ const r=JSON.parse(await gasCall('confOk',CAP.code||'',st.id)); if(r.ok){ CONF.c=r.c; V.msg=['ok','Confirmado. Obrigado.']; } else V.msg=['err',r.code==='fechada'?'A confirmação já fechou.':'Não foi possível confirmar.']; }
+    try{ const r=JSON.parse(await gasCall('confOk',CAP.code||'',st.id,confClsDe(st))); if(r.ok){ CONF.c=r.c; V.msg=['ok','Confirmado. Obrigado.']; } else V.msg=['err',r.code==='fechada'?'A confirmação já fechou.':r.code==='semclasses'?'Não tem classes para confirmar nesta etapa.':'Não foi possível confirmar.']; }
     catch(e){ V.msg=['err','Não foi possível confirmar: '+String(e&&e.message||e)]; } render(); return; }
   if(a==='confabre'||a==='confecha'||a==='confauto'){ const st=slStage(); if(!st) return; V.near=null;
     try{ const r=JSON.parse(await gasCall('confManual',CAP.code||'',st.id,a==='confabre'?'abre':a==='confecha'?'fecha':'')); if(r.ok){ CONF.c=r.c; V.msg=['ok',a==='confabre'?'Confirmação aberta.':a==='confecha'?'Confirmação fechada.':'Voltou ao horário automático.']; } else V.msg=['err','Não foi possível alterar ('+(r.code||'erro')+').']; }
