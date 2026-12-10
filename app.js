@@ -1253,7 +1253,7 @@ function secInscEtapa(semTabs,semGravar){
    ${semGravar?'':'<div class="row" style="margin-top:12px"><button class="pri" data-act="saveslist">Gravar inscritos na etapa</button></div><div class="nearmsg" data-near="slist"></div>'}</div>`;
 }
 /* Confirmação das inscrições (clubes, treinadores, ARVS): estado da janela, «Confirmo», painel da organização e a lista de inscritos da etapa */
-const confClsDe=st=>{ const L=classesDe(st); return isCoach()?coachCls().filter(c=>L.includes(c)):L.filter(c=>(S.entries[c]||[]).some(e=>e.club===V.club)); };
+const confClsDe=st=>{ const L=classesDe(st); return (isCoach()?coachCls().filter(c=>L.some(x=>x.id===c.id)):L.filter(c=>(S.entries[c.id]||[]).some(e=>e.club===V.club))).map(c=>c.id); };
 const confDeCl=(j,k,c)=>(j&&j.okc&&j.okc[k]&&j.okc[k][c])||(j&&j.ok&&j.ok[k])||null;
 function secConfirma(){
   const st=slStage(), ab=abertas();
@@ -1267,7 +1267,7 @@ function secConfirma(){
       :j.auto?(j.aberta?`<b>Aberta</b> até ${confFmt(j.fecha)}.`:(CONF.c&&j.abre&&new Date().toISOString().slice(0,16)<j.abre?`<b>Ainda não abriu.</b> Abre a ${confFmt(j.abre)} e fecha a ${confFmt(j.fecha)}.`:`<b>Fechada</b> desde ${confFmt(j.fecha)}.`))
       :(j.aberta?'<b>Aberta</b> até começar a 1.ª regata (ainda não há Instruções de Regata publicadas com o programa).':'<b>Fechada</b>: a etapa já começou.');
     const clubes=[...new Set(classesDe(st).flatMap(c=>(S.entries[c]||[]).map(e=>e.club)))].filter(Boolean).sort((a,b)=>clubName(a).localeCompare(clubName(b),'pt'));
-    const clsDoClube=k=>classesDe(st).filter(c=>(S.entries[c]||[]).some(e=>e.club===k));
+    const clsDoClube=k=>classesDe(st).filter(c=>(S.entries[c.id]||[]).some(e=>e.club===k)).map(c=>c.id);
     const estClube=k=>clsDoClube(k).map(c=>({c,o:confDeCl(j,k,c)}));
     const nOk=clubes.filter(k=>estClube(k).every(x=>x.o)).length;
     est=`<div class="card"><h2>Confirmação das inscrições · ${esc(st.name)}</h2>
