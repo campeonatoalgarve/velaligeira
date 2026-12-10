@@ -1266,7 +1266,7 @@ function secConfirma(){
     const txt=j.man==='abre'?'<b>Aberta</b> pela organização.':j.man==='fecha'?'<b>Fechada</b> pela organização.'
       :j.auto?(j.aberta?`<b>Aberta</b> até ${confFmt(j.fecha)}.`:(CONF.c&&j.abre&&new Date().toISOString().slice(0,16)<j.abre?`<b>Ainda não abriu.</b> Abre a ${confFmt(j.abre)} e fecha a ${confFmt(j.fecha)}.`:`<b>Fechada</b> desde ${confFmt(j.fecha)}.`))
       :(j.aberta?'<b>Aberta</b> até começar a 1.ª regata (ainda não há Instruções de Regata publicadas com o programa).':'<b>Fechada</b>: a etapa já começou.');
-    const clubes=[...new Set(classesDe(st).flatMap(c=>(S.entries[c]||[]).map(e=>e.club)))].filter(Boolean).sort((a,b)=>clubName(a).localeCompare(clubName(b),'pt'));
+    const clubes=[...new Set(classesDe(st).flatMap(c=>(S.entries[c.id]||[]).map(e=>e.club)))].filter(Boolean).sort((a,b)=>clubName(a).localeCompare(clubName(b),'pt'));
     const clsDoClube=k=>classesDe(st).filter(c=>(S.entries[c.id]||[]).some(e=>e.club===k)).map(c=>c.id);
     const estClube=k=>clsDoClube(k).map(c=>({c,o:confDeCl(j,k,c)}));
     const nOk=clubes.filter(k=>estClube(k).every(x=>x.o)).length;
