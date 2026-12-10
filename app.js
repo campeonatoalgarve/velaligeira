@@ -1578,7 +1578,7 @@ function cardAtlTreinador(a){
    <div class="row" style="margin-top:12px"><button class="ghost" data-act="atltrcanc">Cancelar o pedido</button></div>${near}</div>`;
   if(!a.maior) return '';
   if(!TR.clubes&&!TR.busyC){ TR.busyC=true; gasCall('treinClubes').then(t=>{ const r=JSON.parse(t); TR.clubes=r.ok?r.clubes:[]; }).catch(()=>{ TR.clubes=[]; }).finally(()=>{ TR.busyC=false; render(); }); }
-  return `<div class="card" style="max-width:560px;margin-top:14px"><h2>Também é treinador?</h2>
+  return `<div class="card" style="max-width:560px;margin-top:14px"><h2>É treinador?</h2>
    <p class="note">Se começou a treinar num clube, pode pedir acesso de treinador com esta conta. O clube tem de validar o pedido. Depois disso, a conta passa a ser de treinador (mesmo utilizador e palavra-passe) e continua a ter os seus dados de atleta no separador «Eu, atleta».</p>
    <label class="f" style="margin-top:8px;max-width:26em">Clube onde treina<select id="atrClube"><option value="">—</option>${(TR.clubes||[]).map(c=>`<option value="${esc(c)}">${esc(clubName(c))}</option>`).join('')}</select></label>
    <div style="margin-top:8px"><b>Classes que treina</b><div style="margin-top:4px">${trClsBox('data-atrc',[])}</div></div>
