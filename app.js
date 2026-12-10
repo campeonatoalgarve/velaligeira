@@ -19,7 +19,9 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 const nowTxt = () => new Date().toLocaleString('pt-PT', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
 const normSail = s => String(s||'').toUpperCase().replace(/POR|[\s\-–.]/g,'').replace(/^0+(?=\d)/,'');
 const CODES = ['DNF','DNS','OCS','UFD','BFD','RET','DSQ','DNE','DGM','DNC','SCP','ZFP','RDG','RDGa','RDGb'];
-const clubName = c => (S.clubs.find(x=>x.code===c)||{}).name || c;
+const clubName = c => (S.clubs.find(x=>x.code===c)||{}).name || (typeof CLUB_NAME!=='undefined'&&CLUB_NAME[c]) || c;
+/* Possíveis organizadores de uma etapa: os clubes da época e todos os clubes do mapa inicial */
+const orgCodes = () => { const L=S.clubs.map(k=>k.code); Object.keys(MAP.clubs||{}).forEach(c=>{ if(!L.includes(c)) L.push(c); }); return L; };
 const cls = id => S.classes.find(c=>c.id===id);
 const stage = id => S.stages.find(s=>s.id===id);
 /* Etapas do campeonato pontuam para o ranking; «provas» (prova:true) não pontuam e têm as suas próprias classes:
@@ -1904,7 +1906,7 @@ function secAdmin(part){
    <div class="row" style="margin-top:8px"><button class="pri" data-act="savepdflink">Gravar link</button>${CAP.downloads?`<select id="pdfStage">${S.stages.filter(x=>S.races.some(r=>r.stage===x.id)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><label class="row" style="gap:6px"><input type="checkbox" id="pdfRank" checked> com ranking</label><button data-act="pdfzip">Descarregar .zip da etapa</button>`:''}</div></div>`;
   const cCal=`<div class="card" style="margin-top:18px"><h2>Calendário</h2><div class="scroll"><table><thead><tr><th>#</th><th>Etapa / prova</th><th>Código</th><th>Clube organizador</th><th>Datas</th><th>PAR</th><th>Nota pública</th><th></th></tr></thead><tbody>
    ${S.stages.map(s=>`<tr><td>${pontua(s)?nEtapa(s):'—'}</td><td><input data-stg="${s.id}" data-f="name" value="${esc(s.name)}" style="width:10em">${s.prova?`<div class="mute" style="font-size:.85em">Fora do ranking · ${esc(classesDe(s).map(c=>c.name).join(', ')||'sem classes')}</div>`:''}</td><td><input class="small" data-stg="${s.id}" data-f="code" value="${esc(s.code)}" style="width:4em"></td>
-     <td><select data-stg="${s.id}" data-f="club"><option value="">a definir</option>${S.clubs.map(k=>`<option value="${k.code}" ${k.code===s.club?'selected':''}>${esc(k.code)}</option>`).join('')}</select></td>
+     <td><select data-stg="${s.id}" data-f="club"><option value="">a definir</option>${orgCodes().map(c=>`<option value="${c}" ${c===s.club?'selected':''}>${esc(c)}</option>`).join('')}</select></td>
      <td><input data-stg="${s.id}" data-f="dates" value="${esc(s.dates)}" placeholder="ex.: 30 e 31 jan" style="width:10em"></td><td>${s.prova?'—':`<input type="checkbox" data-stg="${s.id}" data-f="par" ${s.par?'checked':''}>`}</td>
      <td><input data-stg="${s.id}" data-f="note" value="${esc(s.note||'')}" style="width:14em"></td>
      <td style="white-space:nowrap">${s.prova?`<button class="sm ghost" data-act="provacls" data-id="${s.id}">Classes</button> `:''}${temDados(s)?'':`<button class="sm ghost" data-act="delstage" data-id="${s.id}">Apagar</button>`}</td></tr>`).join('')}</tbody></table></div>
@@ -1933,7 +1935,7 @@ function cardNova(){ const N=V.nova||(V.nova=novaVazia()), ed=N.edit?stage(N.edi
   return `<div class="card" style="margin-top:18px"><h2>Nova etapa ou prova</h2><div class="grid2">
     <label class="f">Pontua para o ranking da época?<select data-nv="rank">${opt('sim','Sim · etapa do campeonato',N.rank)}${opt('nao','Não · prova à parte',N.rank)}</select></label>
     ${inp('name','Nome',prova?'ex.: Regional de Escolas de Vela':'ex.: Alvor')}
-    <label class="f">Clube organizador<select data-nv="club">${opt('','a definir',N.club)}${S.clubs.map(k=>opt(k.code,k.code,N.club)).join('')}</select></label>
+    <label class="f">Clube organizador<select data-nv="club">${opt('','a definir',N.club)}${orgCodes().map(c=>opt(c,c,N.club)).join('')}</select></label>
     ${inp('dates','Datas','ex.: 12 e 13 jun 2027')}
     ${inp('code','Código curto (nas colunas das regatas)','ex.: REV')}
     <label class="f">Posição no calendário<select data-nv="pos">${opt('','No fim',N.pos)}${S.stages.map(st=>opt(st.id,'Antes de '+st.name,N.pos)).join('')}</select></label></div>
