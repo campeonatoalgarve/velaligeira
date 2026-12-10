@@ -1277,12 +1277,13 @@ function secConfirma(){
       :(j.aberta?'<b>Aberta</b> até começar a 1.ª regata (ainda não há Instruções de Regata publicadas com o programa).':'<b>Fechada</b>: a etapa já começou.');
     const clubes=[...new Set(classesDe(st).flatMap(c=>(S.entries[c.id]||[]).map(e=>e.club)))].filter(Boolean).sort((a,b)=>clubName(a).localeCompare(clubName(b),'pt'));
     const clsDoClube=k=>classesDe(st).filter(c=>(S.entries[c.id]||[]).some(e=>e.club===k)).map(c=>c.id);
-    const estClube=k=>clsDoClube(k).map(c=>({c,o:confDeCl(j,k,c)}));
+    const nAtl=(k,c)=>Object.keys((((j&&j.atl)||{})[k]||{})[c]||{}).length;
+    const estClube=k=>clsDoClube(k).map(c=>({c,o:confDeCl(j,k,c),a:nAtl(k,c)}));
     const nOk=clubes.filter(k=>estClube(k).every(x=>x.o)).length;
     est=`<div class="card"><h2>Confirmação das inscrições · ${esc(st.name)}</h2>
      <p>${txt}</p>
      <p class="note">Estão inscritos todos os atletas da época. Até ao fecho, o clube, o treinador e o atleta maior de idade podem corrigir o número de vela (vale desta etapa em diante) ou retirar quem não vai participar. Se não houver nada a alterar, está tudo correto. O fecho é 1 hora antes do sinal de advertência da 1.ª regata.${j.gelada&&!gere?' Neste momento as velas estão congeladas: só a organização as altera.':''}</p>
-     ${gere?`<h3 style="margin:14px 0 6px">Estado por clube · ${nOk} de ${clubes.length} com todas as classes confirmadas</h3><div class="scroll"><table><thead><tr><th>Clube</th><th>Classes</th></tr></thead><tbody>${clubes.map(k=>`<tr><td>${esc(clubName(k))}</td><td>${estClube(k).map(x=>x.o?`<div>✓ ${esc(cls(x.c).name)} · ${esc(confFmt(x.o.at))} · ${esc(x.o.by||'')}</div>`:`<div class="mute">${esc(cls(x.c).name)} · sem confirmação</div>`).join('')}</td></tr>`).join('')}</tbody></table></div>
+     ${gere?`<h3 style="margin:14px 0 6px">Estado por clube · ${nOk} de ${clubes.length} com todas as classes confirmadas</h3><div class="scroll"><table><thead><tr><th>Clube</th><th>Classes</th></tr></thead><tbody>${clubes.map(k=>`<tr><td>${esc(clubName(k))}</td><td>${estClube(k).map(x=>{ const at=x.a?` <span class="mute">(${x.a} atleta${x.a>1?'s':''})</span>`:''; return x.o?`<div>✓ ${esc(cls(x.c).name)}${at} · ${esc(confFmt(x.o.at))} · ${esc(x.o.by||'')}</div>`:`<div class="mute">${esc(cls(x.c).name)}${at} · sem confirmação do clube</div>`; }).join('')}</td></tr>`).join('')}</tbody></table></div>
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="sm ${j.man==='abre'?'pri':'ghost'}" data-act="confabre">Abrir agora</button><button class="sm ${j.man==='fecha'?'pri':'ghost'}" data-act="confecha">Fechar agora</button>${j.man?'<button class="sm ghost" data-act="confauto">Voltar ao horário automático</button>':''}<button class="sm ghost" data-act="confrel">Atualizar</button></div>`:''}</div>`;
   }
   if(j&&pode) fimC=`<div class="card"><h2>Confirmar</h2><p class="note">Confira a lista de cada classe (separadores acima). Se não houver nada a alterar, confirme. Se alterou alguma coisa, ao confirmar fica tudo gravado.</p>
@@ -1532,14 +1533,15 @@ function secAtlDados(M){ const ry=refYear();
    <div class="row" style="margin-top:12px"><button class="pri" data-act="atlsave">Gravar</button></div>`; }
 /* Inscrição: só a etapa seguinte (a que tem inscrições abertas) e só até começar a 1.ª regata */
 function secAtlEtapas(M){ const nx=nextStage(), ab=abertas(), aberta=ab.find(st=>confAberta(st))||null;
-  return `<div class="card"><h2>${aberta?`Confirmação da inscrição · ${esc(aberta.name)}`:'Confirmação da inscrição'}</h2>
-   <p class="note">A inscrição vale para a época toda: está inscrito em todas as etapas, a não ser que se retire. Em cada etapa confirma se participa e se o número de vela se mantém. ${aberta?`A etapa <b>${esc(aberta.name)}</b> está aberta: confirme abaixo.`:'Não há nenhuma etapa aberta para confirmar (a etapa seguinte abre quando a anterior estiver confirmada).'}</p>
+  if(!aberta) return '<div class="empty">Não há nenhuma etapa aberta para confirmar a inscrição. A etapa seguinte abre quando a anterior estiver confirmada.</div>';
+  return `<div class="card"><h2>Confirmação da inscrição · ${esc(aberta.name)}</h2>
+   <p class="note">A inscrição vale para a época toda: está inscrito em todas as etapas, a não ser que se retire. Em cada etapa confirma se participa e se o número de vela se mantém. A etapa <b>${esc(aberta.name)}</b> está aberta: confirme abaixo.</p>
    <div class="grid2" style="margin:10px 0">${M.map(({c,e})=>`<label class="fld"><span>Vela · ${esc(clsNome(c))}</span><input class="sail" data-atl="${c.id}|${e.id}" data-f="sail" value="${esc(e.sail)}" maxlength="20"${velaGelada()?' disabled title="Velas congeladas: a etapa está a decorrer. Fale com a organização."':''}></label>`).join('')}</div>
    <p class="note">Se mudou de barco, corrija aqui a vela: vale desta etapa em diante (as etapas já feitas ficam com a vela antiga). Se não mudou, deixe como está.</p>
    <div class="scroll"><table><thead><tr><th>Etapa</th>${M.map(({c})=>`<th style="text-align:center">${esc(clsNome(c))}</th>`).join('')}</tr></thead><tbody>
    ${S.stages.filter(st=>M.some(({c})=>classesDe(st).includes(c))).map(st=>`<tr${aberta&&st.id===aberta.id?' style="background:#f3f6fb"':''}><td>${esc(st.name)}</td>${M.map(({c,e})=>`<td style="text-align:center">${!classesDe(st).includes(c)?'<span class="mute">—</span>':ab.includes(st)&&confAberta(st)?`<label><input type="checkbox" data-atlin="${st.id}|${e.id}" ${isOut(st.id,e.id)?'':'checked'}> participo</label>`:atlEst(st,c,e)}</td>`).join('')}</tr>`).join('')}
    </tbody></table></div>
-   <div class="row" style="margin-top:12px"><button class="pri" data-act="atlslist">${aberta?'Confirmo a inscrição':'Gravar a vela'}</button></div><div class="nearmsg" data-near="atl"></div></div>`; }
+   <div class="row" style="margin-top:12px"><button class="pri" data-act="atlslist">Confirmo a inscrição</button></div><div class="nearmsg" data-near="atl"></div></div>`; }
 function secAtlPedidos(){ const L=S.stages.filter(st=>stageStarted(st)).slice(-1).concat(nextStage()?[nextStage()]:[]).filter((x,i,a)=>x&&a.indexOf(x)===i);
   return `<p class="note" style="margin-bottom:10px">Aqui aparecem os pedidos (protestos, reparações, revisões, perguntas, declarações, substituições de equipamento) entregues por si ou que o envolvem, com o estado, as audiências e as decisões. Para entregar um pedido use o formulário da página da etapa: com a sessão iniciada já vem com os seus dados e não pede a data de nascimento.</p>
    ${L.length?`<div class="row" style="margin-bottom:12px">${L.map(st=>`<a class="btnlink" href="#pedidos-${esc(st.id)}">Entregar pedido · ${esc(st.name)}</a>`).join('')}</div>`:''}${isAthlete()?secJuriGest(()=>true):secMeusPedidos(minhasEnts())}`; }
@@ -1604,9 +1606,19 @@ async function atlGravarInscricao(){ const L=abertas().filter(st=>confAberta(st)
       if(!minhasEnts().some(x=>x.e.id===eid)) return;
       if(i.checked&&o[eid]){ delete o[eid]; n++; } else if(!i.checked&&!o[eid]){ o[eid]=true; n++; } });
     if(!Object.keys(o).length) delete S.out[st.id]; if(n>n0) nomes.push(st.name); });
-  if(!n&&!mud.length){ V.msg=['ok',L.length?'Inscrição confirmada: não havia nada a alterar.':'Não há alterações para gravar.']; render(); return; }
+  const st0=L[0]||null;
+  if(!n&&!mud.length){ if(st0) await atlConfirmar(st0); else { V.msg=['ok','Não há alterações para gravar.']; render(); } return; }
   const nm=(minhasEnts()[0]||{}).e, q=[]; if(n) q.push(`inscrição atualizada (${nomes.join(', ')})`); if(mud.length) q.push(`vela corrigida (${[...new Set(mud)].join(', ')})`);
-  await save(`${nm?nm.name:CAP.me}: ${q.join(' e ')} pelo atleta`); }
+  const okS=await save(`${nm?nm.name:CAP.me}: ${q.join(' e ')} pelo atleta`);
+  if(okS!==false&&st0) await atlConfirmar(st0); }
+/* Regista no servidor que o atleta confirmou a sua inscrição nesta etapa (a organização vê quantos já confirmaram) */
+async function atlConfirmar(st){ if(!CAP.gas){ V.msg=['ok','Inscrição confirmada.']; render(); return; }
+  V.msg=['warn','A confirmar…']; render();
+  try{ const r=JSON.parse(await gasCall('confAtleta',CAP.code||'',st.id));
+    if(r.ok){ CONF.c=r.c; V.msg=['ok','Inscrição confirmada. Obrigado.']; }
+    else V.msg=['warn',r.code==='fechada'?'Gravado, mas a confirmação desta etapa já fechou.':'Gravado, mas não foi possível registar a confirmação.']; }
+  catch(e){ V.msg=['warn','Gravado, mas não foi possível registar a confirmação: '+String(e&&e.message||e)]; }
+  render(); }
 function viewPedido(){
   const p=S.pending?.[CAP.me];
   return `<section class="band"><div class="wrap"><h1>Área reservada</h1>${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
