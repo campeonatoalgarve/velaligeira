@@ -2422,7 +2422,7 @@ const userTipo = u => u.tipo||(u.clube==='ARVS'?'arvs':'clube');
    No servidor: ARVS → tipo «arvs»; com Clube → tipo «clube»; com Treinador → tipo «treinador» (+ classes);
    só Oficial → tipo «juiz». Clube e Treinador podem ter cargos de oficial em algumas etapas. */
 const USR_ACESSO=[['arvs','ARVS'],['clube','Clube'],['oficial','Oficial (CR ou CP)'],['treinador','Treinador'],['atleta','Atleta',1]];
-const userAcs = u => { if(!u.acs){ const t=userTipo(u); u.acs={arvs:t==='arvs',clube:t==='clube',treinador:t==='treinador',oficial:t==='juiz'||Object.keys(u.nomeacoes||{}).length>0}; } return u.acs; };
+const userAcs = u => { if(!u.acs){ const t=userTipo(u); u.acs={arvs:t==='arvs',clube:t==='clube',treinador:t==='treinador',oficial:t==='juiz'||!!u.oficial||Object.keys(u.nomeacoes||{}).length>0}; } return u.acs; };
 /* Nome curto da etapa para caber numa linha (ex.: «Vila Real de Santo António» → «VRSto António») */
 const nomeCurto = n => String(n||'').replace(/^Vila Real de Santo António$/i,'VRSto António');
 const clube1 = () => (S.clubs.find(c=>c.code!=='ARVS')||{}).code||'';
@@ -2508,7 +2508,7 @@ async function saveUsers(){
     o.ld=t==='clube'?'':String(u.ld||'').trim(); const ldk=ldN(o.ld);
     if(ldk){ if(ldDe[ldk]){ V.msg=['err',`A L.D. ${o.ld} está em «${ldDe[ldk]}» e em «${k}». Cada pessoa tem uma só L.D. e um só utilizador (com os acessos que precisar): junte as duas linhas numa só.`]; return render(); } ldDe[ldk]=k;
       const ac=Array.isArray(ATLS)&&ATLS.find(x=>ldN(x.ld)===ldk); if(ac){ V.msg=['err',`A L.D. ${o.ld} («${k}») já tem conta de atleta (utilizador «${ac.user}»). Uma pessoa só pode ter um utilizador: apague primeiro essa conta na aba Atletas.`]; return render(); } }
-    if(t!=='arvs') o.nomeacoes=A.oficial?(u.nomeacoes||{}):{}; if(t==='treinador') o.classes=tc; map[k]=o; }
+    if(t!=='arvs') o.nomeacoes=A.oficial?(u.nomeacoes||{}):{}; if(A.oficial&&t!=='arvs'&&t!=='juiz') o.oficial=true; if(t==='treinador') o.classes=tc; map[k]=o; }
   V.msg=['warn','A gravar utilizadores…']; render();
   try{ const r=JSON.parse(await gasCall('gravarUtilizadores',map,CAP.code||'',USERS_V));
     V.msg=r.ok?['ok','Utilizadores gravados.']:['err',r.code==='mudou'?'A lista de utilizadores foi alterada entretanto (por exemplo, um treinador ou oficial validado). Nada foi gravado: carregue em «Recarregar» e repita as alterações.':r.code==='lockout'?'Tem de ficar pelo menos um utilizador ARVS (e o seu).':r.code==='ldrepetida'?`A L.D. ${r.ld} está repetida: cada pessoa tem um só utilizador.`:r.code==='ldconta'?`A L.D. ${r.ld} já tem conta de atleta: apague-a primeiro na aba Atletas.`:r.code==='emailnovo'?`Indique o e-mail de «${r.user}»: é obrigatório nas contas novas.`:r.code==='email'?`O e-mail de «${r.user}» não é válido.`:r.code==='emailclube'?`O e-mail da conta de clube «${r.user}» também está numa conta pessoal (atleta, treinador ou oficial). As contas de clube têm de ter um e-mail só delas.`:'Não foi possível gravar ('+r.code+').'];
