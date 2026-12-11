@@ -206,11 +206,11 @@ function viewLogin(){
   if(V.atlNova) return viewCriarConta();
   if(V.trNova) return viewTreinReg();
   if(V.rec) return viewRecuperar();
-  return `<section class="band"><div class="wrap"><h1>Área reservada</h1><div class="card" style="max-width:440px;margin-top:14px"><h2>Entrar</h2><p class="note">Acesso da ARVS, dos clubes, dos treinadores, dos oficiais e dos atletas. Clubes e oficiais: peça os dados de acesso à ARVS. Treinadores: peça acesso mais abaixo.</p>${V.loginMsg?`<div class="msg err">${esc(V.loginMsg)}</div>`:''}${V.loginOk&&!V.loginMsg?`<div class="msg ok">${esc(V.loginOk)}</div>`:''}
+  return `<section class="band"><div class="wrap"><h1>Área reservada</h1><div class="card" style="max-width:440px;margin-top:14px"><h2>Entrar</h2><p class="note">Acesso da ARVS, dos clubes, dos treinadores, dos oficiais e dos atletas.</p>${V.loginMsg?`<div class="msg err">${esc(V.loginMsg)}</div>`:''}${V.loginOk&&!V.loginMsg?`<div class="msg ok">${esc(V.loginOk)}</div>`:''}
    <label class="f" style="margin-top:8px">Utilizador<input id="gasUser" autocomplete="username" autocapitalize="off"></label>
    <label class="f" style="margin-top:8px">Palavra-passe<input id="gasPass" type="password" autocomplete="current-password"></label>
    <div class="row" style="margin-top:12px"><button class="pri" type="button" data-act="gasentrar">Entrar</button><span style="margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px"><button type="button" class="linkbtn" data-act="recinicio">Esqueci-me da palavra-passe</button><button type="button" class="linkbtn" data-act="recuinicio">Esqueci-me do utilizador</button></span></div>
-   <p class="note" style="margin-top:16px">É atleta? <button type="button" class="linkbtn" data-act="atlnova">Crie a sua conta</button> com a sua licença desportiva e a data de nascimento.</p><p class="note">É treinador? <button type="button" class="linkbtn" data-act="trnova">Peça acesso</button> ao clube onde treina.</p></div></div></section>`; }
+   <p class="note" style="margin-top:16px"><b>Ainda não tem conta?</b> <button type="button" class="linkbtn" data-act="atlnova">Crie a sua conta</button> com a sua licença desportiva e a data de nascimento.</p><p class="note">Treinador ou oficial? Crie primeiro a sua conta e, depois de entrar, peça o acesso em «A minha conta».</p><p class="note">Clubes: peçam a conta à ARVS.</p></div></div></section>`; }
 /* Esqueci-me da palavra-passe: código de 6 algarismos enviado para o e-mail registado (válido 30 minutos) */
 function viewRecuperar(){ const R=V.rec, msg=R.msg?`<div class="msg ${R.msg[0]}">${esc(R.msg[1])}</div>`:'';
   const cab=`<section class="band"><div class="wrap"><h1>Área reservada</h1><div class="card" style="max-width:440px;margin-top:14px"><h2>${R.modo==='user'?'Nome de utilizador':'Nova palavra-passe'}</h2>`, fim='</div></div></section>';
@@ -251,7 +251,8 @@ function secContaU(){
 /* Atleta: cria a sua conta. A L.D. e a data de nascimento têm de ser iguais às da inscrição (uma conta por L.D.). */
 function viewCriarConta(){ const f=ATL.nova||{}, v=k=>esc(f[k]||'');
   const inp=(k,lab,extra='')=>`<label class="f" style="margin-top:8px">${lab}<input data-an="${k}" value="${v(k)}" ${extra}></label>`;
-  return `<section class="band"><div class="wrap"><h1>Área reservada</h1><div class="card" style="max-width:480px;margin-top:14px"><h2>Criar conta de atleta</h2>
+  return `<section class="band"><div class="wrap"><h1>Área reservada</h1><div class="card" style="max-width:480px;margin-top:14px"><h2>Criar conta</h2>
+   <p class="note">É a conta de todos os que têm licença desportiva: atletas, treinadores e oficiais. Treinadores e oficiais pedem depois o acesso em «A minha conta».</p>
    <p class="note">Pode criar a conta mesmo antes de se inscrever. A conta fica <b>ativa</b> quando houver uma inscrição sua no Campeonato do Algarve com a mesma licença desportiva e a mesma data de nascimento; até lá vê o mesmo que o público. Se já está inscrito, a data tem de ser igual à da inscrição (se não estiver certa, fale com o seu clube). Cada licença só pode ter uma conta. Com a conta vê os seus dados e resultados, corrige a vela e os contactos, inscreve-se nas etapas e entrega pedidos aos oficiais sem pôr a data de nascimento.</p>
    ${ATL.err?`<div class="msg err">${esc(ATL.err)}</div>`:''}
    ${inp('ld','Licença desportiva *','maxlength="20" inputmode="numeric" autocomplete="off"')}
