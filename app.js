@@ -2408,10 +2408,10 @@ async function docOpen(id,btn){
   catch(e){ if(w) w.close(); V.msg=['err','Não foi possível abrir o documento ('+String(e&&e.message||e)+').']; render(); }
   finally{ btn.disabled=false; btn.textContent=label; } }
 /* Utilizadores: só a ARVS vê e altera (lidos do servidor, nunca ficam nos dados públicos) */
-let USERS=null, usersLoading=false;
+let USERS=null, USERS_V=null, usersLoading=false;
 async function loadUsers(){ if(usersLoading) return; usersLoading=true;
   try{ const r=JSON.parse(await gasCall('listarUtilizadores',CAP.code||''));
-    USERS=r.ok?Object.keys(r.users).sort().map(k=>Object.assign({user:k},r.users[k],{_s0:String(r.users[k].senha||''),_e0:String(r.users[k].email||'')})):{err:r.code}; }
+    USERS_V=r.ok?(r.v||null):null; USERS=r.ok?Object.keys(r.users).sort().map(k=>Object.assign({user:k},r.users[k],{_s0:String(r.users[k].senha||''),_e0:String(r.users[k].email||'')})):{err:r.code}; }
   catch(e){ USERS={err:String(e&&e.message||e)}; } finally{ usersLoading=false; render(); } }
 const genPass = () => { const a='abcdefghjkmnpqrstuvwxyz', n='23456789'; let p=''; for(let i=0;i<4;i++) p+=a[Math.floor(Math.random()*a.length)]; p+='-'; for(let i=0;i<4;i++) p+=n[Math.floor(Math.random()*n.length)]; return p; };
 const userTipo = u => u.tipo||(u.clube==='ARVS'?'arvs':'clube');
@@ -2510,8 +2510,8 @@ async function saveUsers(){
       const ac=Array.isArray(ATLS)&&ATLS.find(x=>ldN(x.ld)===ldk); if(ac){ V.msg=['err',`A L.D. ${o.ld} («${k}») já tem conta de atleta (utilizador «${ac.user}»). Uma pessoa só pode ter um utilizador: apague primeiro essa conta na aba Atletas.`]; return render(); } }
     if(t!=='arvs') o.nomeacoes=A.oficial?(u.nomeacoes||{}):{}; if(t==='treinador') o.classes=tc; map[k]=o; }
   V.msg=['warn','A gravar utilizadores…']; render();
-  try{ const r=JSON.parse(await gasCall('gravarUtilizadores',map,CAP.code||''));
-    V.msg=r.ok?['ok','Utilizadores gravados.']:['err',r.code==='lockout'?'Tem de ficar pelo menos um utilizador ARVS (e o seu).':r.code==='ldrepetida'?`A L.D. ${r.ld} está repetida: cada pessoa tem um só utilizador.`:r.code==='ldconta'?`A L.D. ${r.ld} já tem conta de atleta: apague-a primeiro na aba Atletas.`:r.code==='emailnovo'?`Indique o e-mail de «${r.user}»: é obrigatório nas contas novas.`:r.code==='email'?`O e-mail de «${r.user}» não é válido.`:r.code==='emailclube'?`O e-mail da conta de clube «${r.user}» também está numa conta pessoal (atleta, treinador ou oficial). As contas de clube têm de ter um e-mail só delas.`:'Não foi possível gravar ('+r.code+').'];
+  try{ const r=JSON.parse(await gasCall('gravarUtilizadores',map,CAP.code||'',USERS_V));
+    V.msg=r.ok?['ok','Utilizadores gravados.']:['err',r.code==='mudou'?'A lista de utilizadores foi alterada entretanto (por exemplo, um treinador ou oficial validado). Nada foi gravado: carregue em «Recarregar» e repita as alterações.':r.code==='lockout'?'Tem de ficar pelo menos um utilizador ARVS (e o seu).':r.code==='ldrepetida'?`A L.D. ${r.ld} está repetida: cada pessoa tem um só utilizador.`:r.code==='ldconta'?`A L.D. ${r.ld} já tem conta de atleta: apague-a primeiro na aba Atletas.`:r.code==='emailnovo'?`Indique o e-mail de «${r.user}»: é obrigatório nas contas novas.`:r.code==='email'?`O e-mail de «${r.user}» não é válido.`:r.code==='emailclube'?`O e-mail da conta de clube «${r.user}» também está numa conta pessoal (atleta, treinador ou oficial). As contas de clube têm de ter um e-mail só delas.`:'Não foi possível gravar ('+r.code+').'];
     if(r.ok){ USERS=null; } }
   catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; }
   render(); }
@@ -2595,7 +2595,7 @@ document.addEventListener('click', async ev=>{
     try{ const r=JSON.parse(await gasCall('gravarContaU',CAP.code||'',{email:em,senhaNova:nova,senhaAtual:atual}));
       if(!r.ok){ msg('err',TR_ERR[r.code]||('Não foi possível gravar ('+r.code+').')); return; }
       if(nova){ V.minha=false; await terminarSessao(); V.loginMsg=''; V.loginOk='Palavra-passe mudada. Entre de novo com a nova palavra-passe.'; render(); return; }
-      if(CU.d) CU.d.email=em.toLowerCase(); msg('ok','Gravado.'); }
+      if(CU.d) CU.d.email=em.toLowerCase(); USERS=null; msg('ok','Gravado.'); }
     catch(e){ msg('err','Não foi possível gravar: '+String(e&&e.message||e)); } return; }
   if(a==='gassair'){ if(V.editor?.lines?.length||draftPendente()||DIRTY){ avisoSair(); return; } await terminarSessao(); return; }
   if(a==='sairrasc'){ closeDlg(); guardarRascunho(); await terminarSessao(); return; }
@@ -2696,7 +2696,7 @@ document.addEventListener('click', async ev=>{
   if(a==='trreg'){ const g=id=>(($(id)||{}).value||'').trim(), cl=[...document.querySelectorAll('[data-trc]:checked')].map(x=>x.value), clube=g('#trClube');
     TR.err=''; try{ const r=JSON.parse(await gasCall('registarTreinador',{nome:g('#trNome'),email:g('#trEmail'),user:g('#trUser'),senha:($('#trPass')||{}).value||'',clube,classes:cl,site:g('#trSite')})); if(r.ok) TR.feito=clube; else TR.err=TR_ERR[r.code]||('Não foi possível enviar ('+r.code+').'); }catch(e){ TR.err='Não foi possível enviar: '+String(e&&e.message||e); } render(); return; }
   if(a==='trok'||a==='trno'||a==='trret'){ const u=t.dataset.u, cl=[...document.querySelectorAll('[data-trd="'+u+'"]:checked')].map(x=>x.value);
-    const fazer=async()=>{ try{ const r=JSON.parse(await gasCall(a==='trret'?'treinRetirar':'treinDecidir',CAP.code||'',u,...(a==='trret'?[]:[a==='trok',cl]))); V.msg=r.ok?['ok',a==='trok'?'Treinador validado.':a==='trno'?'Pedido rejeitado.':'Acesso retirado.']:['err',TR_ERR[r.code]||('Não foi possível ('+r.code+').')]; }catch(e){ V.msg=['err',String(e&&e.message||e)]; } TR.lista=null; render(); };
+    const fazer=async()=>{ try{ const r=JSON.parse(await gasCall(a==='trret'?'treinRetirar':'treinDecidir',CAP.code||'',u,...(a==='trret'?[]:[a==='trok',cl]))); V.msg=r.ok?['ok',a==='trok'?'Treinador validado.':a==='trno'?'Pedido rejeitado.':'Acesso retirado.']:['err',TR_ERR[r.code]||('Não foi possível ('+r.code+').')]; }catch(e){ V.msg=['err',String(e&&e.message||e)]; } TR.lista=null; USERS=null; render(); };
     if(a==='trok'&&!cl.length){ V.msg=['err','Marque pelo menos uma classe.']; render(); return; }
     if(a==='trok') await fazer(); else askConfirm(a==='trno'?'Rejeitar este pedido de acesso?':'Retirar o acesso a este treinador? A conta fica, sem clube.',fazer); return; }
   if(a==='trsair'){ const keep=[...document.querySelectorAll('[data-trk]:checked')].map(x=>x.value);
