@@ -230,7 +230,7 @@ function viewMinhaConta(){
   const corpo=isAthlete()?secAtlConta(minhasEnts()):secContaU();
   const voltar=m=>`<div class="row" style="margin:${m}"><button type="button" class="pri" data-act="minhavoltar">← Voltar à Área reservada</button></div>`;
   return `<section class="band"><div class="wrap">${voltar('0 0 12px')}<h1>A minha conta</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')}</p>
-   ${isAthlete()&&V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${corpo}${voltar('18px 0 0')}</div></section>`; }
+   ${isAthlete()&&V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${corpo}</div></section>`; }
 function secContaU(){
   if(!CU.d&&!CU.busy){ CU.busy=true; gasCall('contaU',CAP.code||'').then(t=>{ CU.d=JSON.parse(t); }).catch(e=>{ CU.d={ok:false,code:String(e&&e.message||e)}; }).finally(()=>{ CU.busy=false; render(); }); }
   const c=CU.d; if(!c) return '<p class="mute">A carregar a conta…</p>';
