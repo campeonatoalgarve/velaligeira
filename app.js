@@ -247,7 +247,7 @@ async function gasEntrar(user, pass){
   return false; }
 /* Treinadores: registo, validação pelo clube e mudança de clube */
 const TR={clubes:null,lista:null,minha:null,err:'',feito:''};
-const TR_ERR={user:'O utilizador tem de ter 3 a 30 letras, números, ponto, hífen ou _ (sem espaços).',nome:'Escreva o seu nome completo.',senha:'A palavra-passe tem de ter pelo menos 6 caracteres.',clube:'Escolha o clube.',classes:'Escolha pelo menos uma classe.',existe:'Esse nome de utilizador já existe ou já tem um pedido pendente. Escolha outro.',limite:'Demasiados pedidos agora. Tente mais tarde ou fale com a ARVS.',denied:'Sem permissão ou sessão expirada.',nao:'Já não existe.',idade:'O acesso de treinador a partir da conta de atleta é só para quem tem 18 anos ou mais.',conta:'A sua conta de atleta ainda não está ativa.',senhaAtual:'A palavra-passe não está certa.',senhaCurta:'A sua palavra-passe tem mais de 60 caracteres: mude-a primeiro em «Mudar a palavra-passe».',temconta:'Esta licença desportiva já tem um utilizador com acesso. Fale com a ARVS.'};
+const TR_ERR={user:'O utilizador tem de ter 3 a 30 letras, números, ponto, hífen ou _ (sem espaços).',nome:'Escreva o seu nome completo.',senha:'A palavra-passe tem de ter pelo menos 6 caracteres.',clube:'Escolha o clube.',classes:'Escolha pelo menos uma classe.',existe:'Esse nome de utilizador já existe ou já tem um pedido pendente. Escolha outro.',limite:'Demasiados pedidos agora. Tente mais tarde ou fale com a ARVS.',denied:'Sem permissão ou sessão expirada.',nao:'Já não existe.',idade:'O acesso de treinador a partir da conta de atleta é só para quem tem 18 anos ou mais.',conta:'A sua conta de atleta ainda não está ativa.',senhaAtual:'A palavra-passe não está certa.',senhaCurta:'A sua palavra-passe tem mais de 60 caracteres: mude-a primeiro em «Mudar a palavra-passe».',temconta:'Esta licença desportiva já tem um utilizador com acesso. Fale com a ARVS.',area:'Escolha a Comissão de Regatas, a Comissão de Protestos ou as duas.'};
 const trClsNome = c => (S.classes.find(x=>x.id===c)||{}).name||c;
 const trClsBox = (attr,sel,lista) => (lista||clsCampeonato().map(c=>c.id)).map(c=>`<label style="margin-right:14px;white-space:nowrap"><input type="checkbox" ${attr} value="${esc(c)}" ${sel===null||(sel||[]).includes(c)?'checked':''}> ${esc(trClsNome(c))}</label>`).join('');
 function viewTreinReg(){
@@ -1395,7 +1395,7 @@ function viewClubes(){
   if(V.sec==='presencas') V.sec='inscritos'; if(V.sec==='slist') V.sec='conf'; /* «Presenças» retirada; «Inscritos na etapa» passou a «Confirmação de inscrições» */
   let body='';
   if(V.sec==='treins'&&CAP.gas) body=secTreins(); else if(V.sec==='cr_ped') body=cardNomeacoes(true)+secJuriGest(()=>true,false,'cr'); else if(V.sec==='cp_ped') body=secJuriGest(()=>true,false,'cp'); else if(V.sec==='hlim'&&CAP.gas) body=secHoraLimite(isAdmin()?()=>true:orgDe,false); else if(V.sec==='cr_av') body=secNotices(); else if(V.sec==='adm_cal') body=secAdmin('cal'); else if(V.sec==='adm_docs') body=secAdmin('docs'); else if(V.sec==='adm_epoca'&&isAdmin()) body=secEpoca(); else if(V.sec==='anteriores') body=secAnteriores();
-  else if(V.sec==='avc'&&temAvctab()) body=secAvc(); else if(V.sec==='ir'&&temIRtab()) body=secIR(); else if(V.sec==='sinais') body=secSinais(); else if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='conf') body=secConfirma(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsDaEtapa(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true,false,undefined,!isAdmin()); else if(V.sec==='users'&&isAdmin()) body=secUsers(); else body=secAdmin('acessos');
+  else if(V.sec==='avc'&&temAvctab()) body=secAvc(); else if(V.sec==='ir'&&temIRtab()) body=secIR(); else if(V.sec==='sinais') body=secSinais(); else if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='conf') body=secConfirma(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsDaEtapa(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true,false,undefined,!isAdmin()); else if(V.sec==='users'&&isAdmin()) body=secOficPend()+secUsers(); else body=secAdmin('acessos');
   return `<section class="band"><div class="wrap"><h1>Área reservada</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${fotoOn()?'':' · leitura de fotografias indisponível nesta vista'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
    ${grupos?`<div class="tabs" role="group" aria-label="Secção">${grupos.map(([n,l])=>`<button class="tab" data-sec="${l[0][0]}" aria-pressed="${l.some(([k])=>k===V.sec)}">${n}</button>`).join('')}</div>`:tabRows(rowsClube,V.sec,temAtleta()?[['eu','Eu, atleta']]:[])}${subtabs}${body}</div></section>`;
@@ -1568,7 +1568,7 @@ function secAtlConta(M){ const a=ATL.conta; if(!a){ loadConta(); return '<p clas
    <div class="grid2"><label class="fld"><span>Palavra-passe atual</span><input data-ac="senhaAtual" type="password" maxlength="100" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')"></label><span></span>
     <label class="fld"><span>Nova palavra-passe</span><input data-ac="senhaNova" type="password" maxlength="100" autocomplete="new-password"></label>
     <label class="fld"><span>Repita a nova</span><input data-ac="senhaNova2" type="password" maxlength="100" autocomplete="new-password"></label></div>
-   <div class="row" style="margin-top:12px"><button class="pri" data-act="atlconta">Gravar</button></div></div>`+cardAtlTreinador(a); }
+   <div class="row" style="margin-top:12px"><button class="pri" data-act="atlconta">Gravar</button></div></div>`+cardAtlTreinador(a)+cardAtlOficial(a); }
 /* Atleta com 18 anos ou mais que começa a treinar: pede acesso de treinador com esta conta. Quando o clube valida, a conta passa a treinador (mesmo utilizador e palavra-passe) e mantém o «Eu, atleta». */
 function cardAtlTreinador(a){
   if(!a||(a.estado||CAP.atlEstado||'ok')!=='ok') return '';
@@ -1584,6 +1584,27 @@ function cardAtlTreinador(a){
    <div style="margin-top:8px"><b>Classes que treina</b><div style="margin-top:4px">${trClsBox('data-atrc',[])}</div></div>
    <label class="f" style="margin-top:8px;max-width:26em">Palavra-passe atual (para confirmar)<input id="atrPass" type="password" maxlength="100" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')"></label>
    <div class="row" style="margin-top:12px"><button class="pri" data-act="atltrped">Pedir acesso de treinador</button></div>${near}</div>`; }
+/* Atleta com 18 anos ou mais pede acesso de oficial (CR e/ou CP); só a ARVS valida. Pode coexistir com o pedido de treinador. */
+const ofArea = p => [p.cr?'Comissão de Regatas':'',p.cp?'Comissão de Protestos':''].filter(Boolean).join(' e ');
+function cardAtlOficial(a){
+  if(!a||(a.estado||CAP.atlEstado||'ok')!=='ok') return '';
+  const p=a.ofPend, near='<div class="nearmsg" data-near="atlof"></div>';
+  if(p) return `<div class="card" style="max-width:560px;margin-top:14px"><h2>Acesso de oficial</h2><p>Pedido enviado à ARVS: <b>${esc(ofArea(p))}</b>${p.at?', em '+esc(fmtData(String(p.at).slice(0,10))):''}. Falta a ARVS validar.</p>
+   <p class="note">Quando a ARVS validar, entra com o mesmo utilizador e a mesma palavra-passe e continua a ver os seus dados de atleta no separador «Eu, atleta». Os cargos em cada etapa são atribuídos pela ARVS.</p>
+   <div class="row" style="margin-top:12px"><button class="ghost" data-act="atlofcanc">Cancelar o pedido</button></div>${near}</div>`;
+  if(!a.maior) return '';
+  return `<div class="card" style="max-width:560px;margin-top:14px"><h2>É oficial?</h2>
+   <p class="note">Se faz parte da Comissão de Regatas ou da Comissão de Protestos, pode pedir acesso de oficial com esta conta. A ARVS tem de validar o pedido e é ela que atribui os cargos em cada etapa. Pode pedir também acesso de treinador ao mesmo tempo.</p>
+   <div style="margin-top:8px"><b>Comissão</b><div style="margin-top:4px"><label style="margin-right:14px;white-space:nowrap"><input type="checkbox" id="aofCR"> Comissão de Regatas</label><label style="white-space:nowrap"><input type="checkbox" id="aofCP"> Comissão de Protestos</label></div></div>
+   <label class="f" style="margin-top:8px;max-width:26em">Palavra-passe atual (para confirmar)<input id="aofPass" type="password" maxlength="100" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')"></label>
+   <div class="row" style="margin-top:12px"><button class="pri" data-act="atlofped">Pedir acesso de oficial</button></div>${near}</div>`; }
+/* ARVS: pedidos de oficial por validar (no separador Utilizadores) */
+const OFP={lista:null,busy:false};
+function secOficPend(){
+  if(OFP.lista===null&&!OFP.busy){ OFP.busy=true; gasCall('ofLista',CAP.code||'').then(t=>{ const r=JSON.parse(t); OFP.lista=r.ok?r.pend:{err:r.code}; }).catch(e=>{ OFP.lista={err:String(e&&e.message||e)}; }).finally(()=>{ OFP.busy=false; render(); }); }
+  const L=OFP.lista;
+  const corpo=!L?'<p class="mute">A carregar…</p>':L.err?`<div class="msg err">Não foi possível ler os pedidos (${esc(L.err)}).</div>`:L.length?L.map(p=>`<div class="card" style="margin:8px 0"><p><b>${esc(p.nome)}</b> (${esc(p.user)}) · L.D. ${esc(p.ld)} · pede acesso de oficial: <b>${esc(ofArea(p))}</b>${p.at?' · '+esc(fmtData(String(p.at).slice(0,10))):''}</p><div class="row"><button class="pri sm" data-act="ofok" data-u="${esc(p.user)}">Validar</button><button class="ghost sm" data-act="ofno" data-u="${esc(p.user)}">Rejeitar</button></div></div>`).join(''):'<p class="note">Não há pedidos por validar.</p>';
+  return `<div class="card"><h2>Pedidos de oficial</h2><p class="note">Atletas com 18 anos ou mais podem pedir acesso de oficial. Ao validar, a conta de atleta passa a utilizador «Oficial», com a mesma L.D., o mesmo utilizador e a mesma palavra-passe, ainda sem cargos: atribua-os por etapa na lista abaixo. Se a pessoa já tiver sido validada como treinador, continua treinador e recebe os cargos na mesma lista.</p>${corpo}<div class="nearmsg" data-near="ofp"></div></div>`; }
 async function atlGravarConta(){ const f={}; document.querySelectorAll('[data-ac]').forEach(i=>f[i.dataset.ac]=i.value.trim());
   if(f.senhaNova&&f.senhaNova!==f.senhaNova2){ V.msg=['err','As duas palavras-passe novas não são iguais.']; render(); return; }
   if(f.senhaNova&&f.senhaNova.length<6){ V.msg=['err',ATL_ERR.senha]; render(); return; }
@@ -2623,6 +2644,18 @@ document.addEventListener('click', async ev=>{
     V.msg=['warn','A enviar…']; render();
     try{ const r=JSON.parse(await gasCall('treinPedirAtleta',CAP.code||'',{clube,classes:cl,senha})); if(r.ok){ if(ATL.conta) ATL.conta.trPend={clube,classes:cl,at:new Date().toISOString()}; V.msg=['ok','Pedido enviado ao clube '+clubName(clube)+'.']; } else V.msg=['err',TR_ERR[r.code]||('Não foi possível enviar ('+r.code+').')]; }
     catch(e){ V.msg=['err','Não foi possível enviar: '+String(e&&e.message||e)]; } render(); return; }
+  if(a==='atlofped'&&isAthlete()){ V.near='atlof'; const cr=!!($('#aofCR')||{}).checked, cp=!!($('#aofCP')||{}).checked, senha=(($('#aofPass')||{}).value||'');
+    if(!cr&&!cp){ V.msg=['err',TR_ERR.area]; render(); return; } if(!senha){ V.msg=['err','Escreva a sua palavra-passe atual.']; render(); return; }
+    V.msg=['warn','A enviar…']; render();
+    try{ const r=JSON.parse(await gasCall('ofPedirAtleta',CAP.code||'',{cr,cp,senha})); if(r.ok){ if(ATL.conta) ATL.conta.ofPend={cr,cp,at:new Date().toISOString()}; V.msg=['ok','Pedido enviado à ARVS.']; } else V.msg=['err',TR_ERR[r.code]||('Não foi possível enviar ('+r.code+').')]; }
+    catch(e){ V.msg=['err','Não foi possível enviar: '+String(e&&e.message||e)]; } render(); return; }
+  if(a==='atlofcanc'&&isAthlete()){ askConfirm('Cancelar o pedido de acesso de oficial?',async()=>{ V.near='atlof'; V.msg=['warn','A cancelar…']; render();
+    try{ const r=JSON.parse(await gasCall('ofCancelar',CAP.code||'')); if(r.ok){ if(ATL.conta) ATL.conta.ofPend=null; V.msg=['ok','Pedido cancelado.']; } else V.msg=['err',TR_ERR[r.code]||('Não foi possível cancelar ('+r.code+').')]; }
+    catch(e){ V.msg=['err','Não foi possível cancelar: '+String(e&&e.message||e)]; } render(); }); return; }
+  if((a==='ofok'||a==='ofno')&&isAdmin()){ const u=t.dataset.u; const fazer=async()=>{ V.near='ofp'; V.msg=['warn',a==='ofok'?'A validar…':'A rejeitar…']; render();
+    try{ const r=JSON.parse(await gasCall('ofDecidir',CAP.code||'',u,a==='ofok')); V.msg=r.ok?['ok',a==='ofok'?'Oficial validado. Atribua-lhe os cargos por etapa na lista de utilizadores.':'Pedido rejeitado.']:['err',TR_ERR[r.code]||('Não foi possível ('+r.code+').')]; }
+    catch(e){ V.msg=['err',String(e&&e.message||e)]; } OFP.lista=null; USERS=null; render(); };
+    if(a==='ofok') await fazer(); else askConfirm('Rejeitar este pedido de acesso de oficial?',fazer); return; }
   if(a==='atltrcanc'&&isAthlete()){ askConfirm('Cancelar o pedido de acesso de treinador?',async()=>{ V.near='atltr'; V.msg=['warn','A cancelar…']; render();
     try{ const r=JSON.parse(await gasCall('treinCancelar',CAP.code||'')); if(r.ok){ if(ATL.conta) ATL.conta.trPend=null; V.msg=['ok','Pedido cancelado.']; } else V.msg=['err',TR_ERR[r.code]||('Não foi possível cancelar ('+r.code+').')]; }
     catch(e){ V.msg=['err','Não foi possível cancelar: '+String(e&&e.message||e)]; } render(); }); return; }
