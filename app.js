@@ -2575,7 +2575,7 @@ document.addEventListener('click', async ev=>{
     R.msg=['warn','A definir…']; render();
     try{ const r=JSON.parse(await gasCall('recDefinir',R.user,cod,n1)); if(r.ok){ R.passo='feito'; R.msg=null; } else R.msg=['err',TR_ERR[r.code]||('Não foi possível ('+r.code+').')]; }
     catch(e){ R.msg=['err','Não foi possível: '+String(e&&e.message||e)]; } render(); return; }
-  if(a==='contau'){ V.minha=true; V.msg=null; CU.d=null; if(isAthlete()) ATL.conta=null; render(); window.scrollTo(0,0); return; }
+  if(a==='contau'){ V.msg=null; CU.d=null; if(isAthlete()) ATL.conta=null; if(V.route!=='clubes'){ V.minhaPend=true; location.hash='#clubes'; return; } V.minha=true; render(); window.scrollTo(0,0); return; }
   if(a==='minhavoltar'){ V.minha=false; V.msg=null; render(); window.scrollTo(0,0); return; }
   if(a==='contaugrav'){ const em=(($('#cuEmail')||{}).value||'').trim(), nova=($('#cuNova')||{}).value||'', atual=($('#cuAtual')||{}).value||'', box=$('#cuMsg'), msg=(c,x)=>{ if(box) box.innerHTML=`<div class="msg ${c}" style="margin-top:8px">${esc(x)}</div>`; };
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ msg('err',TR_ERR.email); return; } if(nova&&nova.length<6){ msg('err',TR_ERR.senha); return; } if(!atual){ msg('err','Escreva a sua palavra-passe atual.'); return; }
@@ -3345,7 +3345,7 @@ function render(){
   const cz=document.getElementById('coast'); if(cz){ coastRO.disconnect(); coastRO.observe(cz); drawCoast(); }
   try{ sessionStorage.setItem('ca_pos',JSON.stringify({stage:V.stage,cls:V.cls,cat:V.cat,etab:V.etab,etabStage:V.etabStage,sec:V.sec,rk:V.rk,hseason:V.hseason,hcls:V.hcls})); }catch(e){}
 }
-function route(){ V.minha=false; const h=(location.hash||'#inicio').slice(1); if(h==='tv'||h.startsWith('tv-')){ V.route='tv'; V.tvStage=h.slice(3); TV.i=0; render(); return; }
+function route(){ V.minha=!!V.minhaPend; V.minhaPend=false; const h=(location.hash||'#inicio').slice(1); if(h==='tv'||h.startsWith('tv-')){ V.route='tv'; V.tvStage=h.slice(3); TV.i=0; render(); return; }
   const m=h.match(/^(quadro|pedidos|resultados|sinais)-(.+)$/);
   if(m&&S.stages.some(s=>s.id===m[2])){ V.route='etapas'; V.stage=m[2]; V.etab={quadro:'quadro',pedidos:'pedidos',resultados:'class',sinais:'class'}[m[1]]; V.etabStage=m[2]; render(); window.scrollTo(0,0); return; }
   V.route=['inicio','ranking','etapas','historico','documentos','clubes'].includes(h)?h:'inicio'; render(); window.scrollTo(0,0); }
