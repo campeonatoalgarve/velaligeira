@@ -1001,6 +1001,8 @@ function catChips(clsId){ const c=cls(clsId); if(!c?.cats?.length) return ''; re
 /* Categorias por idade: contam os anos que o atleta faz no ano em que a etapa se realiza.
    No ranking conta o ano da etapa mais recente. Sem ano de nascimento, usa as categorias marcadas à mão. */
 const AGE_CATS={SUB11:{max:10},SUB16:{max:15},JUNIOR:{max:18},MASTER:{min:40}};
+/* JUNIOR: idade máxima por classe (a ARVS muda-a em «Classes e escalões»); sem valor gravado: ILCA 6 até aos 19, as outras até aos 18 */
+const junMax = c => { const v=c&&c.junMax; if(v!=null&&v!=='') return +v||18; return /ilca\s*6/i.test(String(c&&c.name||''))?19:18; };
 const yearIn = t => { const m=String(t||'').match(/(20\d\d)/); return m?+m[1]:null; };
 function stageYear(st){ if(!st) return null; const i=S.stages.indexOf(st);
   for(let k=i;k>=0;k--){ const y=yearIn(S.stages[k].dates); if(y) return y; }
@@ -1008,7 +1010,7 @@ function stageYear(st){ if(!st) return null; const i=S.stages.indexOf(st);
   return +String(S.season).slice(0,4)||new Date().getFullYear(); }
 function entCats(clsId,e,year){ const c=e.cats||[], by=birthYear(e.birth); if(!by||!year) return c;
   const age=year-by, out=c.filter(k=>!AGE_CATS[k]);
-  (cls(clsId)?.cats||[]).forEach(k=>{ const r=AGE_CATS[k]; if(r&&(r.max==null||age<=r.max)&&(r.min==null||age>=r.min)) out.push(k); });
+  (cls(clsId)?.cats||[]).forEach(k=>{ const r=k==='JUNIOR'?{max:junMax(cls(clsId))}:AGE_CATS[k]; if(r&&(r.max==null||age<=r.max)&&(r.min==null||age>=r.min)) out.push(k); });
   return out; }
 /* Idade por classe (inscrição): idade = ano da etapa − ano de nascimento. A ARVS define a idade máxima em «Classes e escalões»;
    sem valor gravado: Optimist Infantil 12, Optimist Juvenil 15 (0 = sem limite). Igual no servidor (idadeOk_ / idadeNovas_).
@@ -1956,12 +1958,12 @@ function clsId(name){ const n=norm(name); if(!n) return '';
 function birthYear(d){ const m=String(d||'').match(/(\d{4})/); return m?+m[1]:null; }
 function isoBirth(d){ d=String(d||'').trim(); let m=d.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return d.slice(0,10); m=d.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/); return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:d; }
 /* Classes e escalões (só a ARVS): categorias de cada classe (FEM e escalões por idade) e idade máxima para a inscrição */
-const CAT_TXT={FEM:'Feminino',SUB11:'até aos 10 anos',SUB16:'até aos 15 anos',JUNIOR:'até aos 18 anos',MASTER:'40 anos ou mais'};
+const CAT_TXT={FEM:'Feminino',SUB11:'até aos 10 anos',SUB16:'até aos 15 anos',JUNIOR:'até à idade da coluna «JUNIOR até»',MASTER:'40 anos ou mais'};
 function secClasses(){ const L=clsCampeonato(), base=['FEM',...Object.keys(AGE_CATS)], opc=[...base,...new Set(L.flatMap(c=>c.cats||[]).filter(k=>!base.includes(k)))];
-  return `<div class="card"><h2>Classes e escalões</h2><p class="note">Marque as categorias de cada classe: aparecem como filtro nas classificações. FEM vem do género; ${Object.keys(AGE_CATS).map(k=>`${k} (${CAT_TXT[k]})`).join(', ')} são calculadas pelos anos que o atleta faz no ano de cada etapa.</p>
+  return `<div class="card"><h2>Classes e escalões</h2><p class="note">Marque as categorias de cada classe: aparecem como filtro nas classificações. FEM vem do género; ${Object.keys(AGE_CATS).map(k=>`${k} (${CAT_TXT[k]})`).join(', ')} são calculadas pelos anos que o atleta faz no ano de cada etapa. A idade dos JUNIOR é de cada classe (coluna «JUNIOR até»: ILCA 4 até aos 18, ILCA 6 até aos 19).</p>
    <p class="note"><b>Idade máxima</b>: só se inscreve na classe quem não passa dessa idade no ano da etapa (vazio = sem limite). Vale para todos (atleta, clube, treinador e ARVS). Quem já está inscrito e passa da idade a meio da época fica «fora de idade» nas etapas desse ano e o clube inscreve-o na classe seguinte; os resultados das etapas anteriores ficam. Quem tem idade para uma classe pode sempre inscrever-se numa classe de idade superior.</p>
-   <div class="scroll"><table><thead><tr><th>Classe</th>${opc.map(k=>`<th title="${esc(CAT_TXT[k]||'')}" style="text-align:center">${esc(k)}</th>`).join('')}<th>Idade máxima</th></tr></thead><tbody>
-   ${L.map(c=>`<tr><td>${esc(c.name)}</td>${opc.map(k=>`<td style="text-align:center"><input type="checkbox" data-ccls="${esc(c.id)}" data-ccat="${esc(k)}" ${(c.cats||[]).includes(k)?'checked':''} aria-label="${esc(c.name+' · '+k)}"></td>`).join('')}<td><input class="small" type="number" min="0" max="99" inputmode="numeric" style="width:7.5em" data-cmax="${esc(c.id)}" value="${idadeMax(c)||''}" placeholder="sem limite" aria-label="${esc(c.name)}: idade máxima"></td></tr>`).join('')}</tbody></table></div>
+   <div class="scroll"><table><thead><tr><th>Classe</th>${opc.map(k=>`<th title="${esc(CAT_TXT[k]||'')}" style="text-align:center">${esc(k)}</th>`).join('')}<th>JUNIOR até</th><th>Idade máxima</th></tr></thead><tbody>
+   ${L.map(c=>`<tr><td>${esc(c.name)}</td>${opc.map(k=>`<td style="text-align:center"><input type="checkbox" data-ccls="${esc(c.id)}" data-ccat="${esc(k)}" ${(c.cats||[]).includes(k)?'checked':''} aria-label="${esc(c.name+' · '+k)}"></td>`).join('')}<td><input class="small" type="number" min="1" max="99" inputmode="numeric" style="width:5em" data-cjun="${esc(c.id)}" value="${junMax(c)}" aria-label="${esc(c.name)}: JUNIOR até aos"></td><td><input class="small" type="number" min="0" max="99" inputmode="numeric" style="width:7.5em" data-cmax="${esc(c.id)}" value="${idadeMax(c)||''}" placeholder="sem limite" aria-label="${esc(c.name)}: idade máxima"></td></tr>`).join('')}</tbody></table></div>
    <div class="row" style="margin-top:12px"><button class="pri" data-act="clsgravar">Gravar</button></div></div>`; }
 function regCats(r){ const c=cls(r.cls); if(!c) return []; const out=[];
   if(r.gender==='F'&&c.cats.includes('FEM')) out.push('FEM');
@@ -2678,7 +2680,8 @@ document.addEventListener('click', async ev=>{
       pick.forEach(acceptReg); V.msg=['ok',`${pick.length} atleta(s) aceite(s).`]; await save(`Inscrições online: ${pick.length} atleta(s) inscrito(s)`); return; }
     askConfirm(`Recusar a inscrição de ${pick[0].name||'este atleta'}?`, async()=>{ pick.forEach(r=>r.status='rej'); await save(); }); return; }
   if(a==='clsgravar'&&isAdmin()){ clsCampeonato().forEach(c=>{ c.cats=[...document.querySelectorAll(`[data-ccls="${CSS.escape(c.id)}"]`)].filter(i=>i.checked).map(i=>i.dataset.ccat);
-      const v=String(document.querySelector(`[data-cmax="${CSS.escape(c.id)}"]`)?.value||'').trim(); c.idadeMax=v===''?0:Math.max(0,Math.min(99,parseInt(v,10)||0)); });
+      const v=String(document.querySelector(`[data-cmax="${CSS.escape(c.id)}"]`)?.value||'').trim(); c.idadeMax=v===''?0:Math.max(0,Math.min(99,parseInt(v,10)||0));
+      const j=parseInt(document.querySelector(`[data-cjun="${CSS.escape(c.id)}"]`)?.value,10); c.junMax=j>0&&j<100?j:junMax(Object.assign({},c,{junMax:null})); });
     await save('Classes e escalões: categorias e idade máxima'); return; }
   if(a==='savewix'){ const w=S.wix||{}; for(const k of ['indUrl','teamUrl']){ const v=$('#'+k).value.trim(); if(v&&!okUrl(v)){ V.msg=['err','Os links têm de começar por https://']; render(); return; } w[k]=v; } S.wix=w; await save(); return; }
   if(a==='savepdflink'){ const v=$('#pdfLink').value.trim(); if(v&&!/^https:\/\//.test(v)){ V.msg=['err','O link tem de começar por https://']; render(); return; } S.pdfLink=v; await save(); return; }
