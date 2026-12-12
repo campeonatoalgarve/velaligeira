@@ -981,15 +981,12 @@ document.addEventListener('input', ev=>{ const t=ev.target;
   if(t.dataset&&(t.dataset.cf==='velas'||t.dataset.cf==='texto')){ JURI.cf[t.dataset.cf]=t.value; return; }
   if(t.dataset&&t.dataset.ped){ const id=t.dataset.ped; (JURI.edit[id]=JURI.edit[id]||{})[t.dataset.f]=t.value; rascAgendar(id); } });
 function viewInicio(){
-  const last=(S.log||[]).slice(-6).reverse();
   return `<section class="hero band"><div class="wrap"><h1>Campeonato do Algarve de Vela Ligeira ${esc(S.season)}</h1>
    <p>${etapas().length===7?'Sete':etapas().length} etapas, de Lagos a Vila Real de Santo António. Classificações publicadas no fim de cada regata, primeiro como provisórias e confirmadas no fim do dia.</p>
    <div class="coast" id="coast"></div></div></section>${noticeBand()}
   <section class="band"><div class="wrap"><h2>Calendário</h2><div class="stages">${S.stages.map((s,i)=>`<a class="stage" href="#etapas" data-gostage="${s.id}"><b>${pontua(s)?nEtapa(s)+'. ':''}${esc(s.name)}</b>
    <div class="meta">${esc(clubName(s.club)||'Clube a definir')}</div><div class="meta">${esc(s.dates||'Datas a definir')}</div>
-   <div class="row" style="margin-top:6px"><span class="badge ${stageStatus(s)}">${esc(stageStatusTxt(s))}</span>${s.prova?'<span class="badge b-par">Fora do ranking</span>':s.par?'<span class="badge b-par">PAR Optimist</span>':''}</div><span class="go">${S.races.some(r=>r.stage===s.id)?'Ver classificações →':'Ver etapa →'}</span></a>`).join('')}</div>
-   <div class="grid2" style="margin-top:26px"><div><h2>Últimas atualizações</h2>${last.length?`<ul class="log">${last.map(l=>`<li><b>${esc(l.at)}</b> · ${esc(l.txt)}</li>`).join('')}</ul>`:'<p class="mute">Ainda não há resultados publicados nesta época.</p>'}</div>
-   <div><h2>Classes</h2><p>${clsCampeonato().map(c=>`<a href="#ranking" data-gocls="${c.id}">${esc(c.name)}</a>`).join(' · ')}</p><p class="note">Pontuação pelo Apêndice A das Regras de Regata à Vela. Etapa: ${descTxt(S.rules.etapa)}. Ranking: ${descTxt(S.rules.ranking)}.</p></div></div></div></section>`;
+   <div class="row" style="margin-top:6px"><span class="badge ${stageStatus(s)}">${esc(stageStatusTxt(s))}</span>${s.prova?'<span class="badge b-par">Fora do ranking</span>':s.par?'<span class="badge b-par">PAR Optimist</span>':''}</div><span class="go">${S.races.some(r=>r.stage===s.id)?'Ver classificações →':'Ver etapa →'}</span></a>`).join('')}</div></div></section>`;
 }
 function descTxt(list){ const f=list.findIndex(x=>x>0); if(f<0) return 'sem descartes'; const max=Math.max(...list);
   if(max===1) return `1 descarte a partir de ${f+1} regatas`; return `1 descarte a partir de ${f+1} regatas, até ${max}`; }
