@@ -1465,7 +1465,8 @@ const rolBar = P => `<div class="tabs" role="group" aria-label="Vista" style="ma
 function viewTreinReq(){ return `<section class="band"><div class="wrap"><h1>Treinador</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')}</p>${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${secTreinMeu()}</div></section>`; }
 function viewTreinador(){
   const cs=coachCls(), temNom=Object.keys(CAP.nom||{}).length>0;
-  const tabs=[['slist','Confirmação de inscrições'],['atletas','Os meus atletas'],...(CAP.gas?[['anteriores','Inscrever atletas']]:[]),['juri','Pedidos e comissões'],['meu','O meu clube']];
+  const tabs=[['slist','Confirmação de inscrições'],['atletas','Os meus atletas'],['juri','Pedidos e comissões'],['meu','O meu clube']];
+  if(temAnteriores()) tabs.splice(2,0,['anteriores','Inscrição rápida']);
   if(!tabs.some(([k])=>k===V.sec)) V.sec='slist';
   let body='';
   if(V.sec==='slist') body=secConfirma(); else if(V.sec==='chegadas') body=draftBanner()+secChegadas(); else if(V.sec==='sinais') body=secSinais(); else if(V.sec==='meu') body=secTreinMeu(); else if(V.sec==='atletas') body=secAtletasTr(); else if(V.sec==='anteriores') body=secAnteriores(); else if(V.sec==='docsp') body=secDocsDaEtapa(isJuizDe);
@@ -1479,16 +1480,51 @@ function viewTreinador(){
 function secAtletasTr(){
   const cs=coachCls(); if(!cs.length) return '<div class="empty">Ainda não tem classes atribuídas. Fale com a ARVS.</div>';
   if(!cs.some(c=>c.id===V.cls)) V.cls=cs[0].id;
-  const ents=(S.entries[V.cls]||[]).filter(e=>e.club===V.club).sort(bySailClub), ry=refYear(), comRes={};
+  const ents=(S.entries[V.cls]||[]).filter(e=>e.club===V.club).sort(bySailClub), ry=refYear(), comRes={}, N=CAP.gas?trNovos(V.cls):[];
   const SC=stagesDaCls(cls(V.cls)); SC.forEach(st=>{ comRes[st.id]=entriesWithResult(racesOf(V.cls,st.id)); });
   const est=(st,e)=>{ if((S.present[st.id]||{})[e.id]||comRes[st.id].has(e.id)) return '<b title="Esteve presente">P</b>';
     if(foraIdade(st.id,e.id)) return '<span class="mute" title="Fora de idade para esta classe nesta etapa">F</span>'; if(isOut(st.id,e.id)) return '<span class="mute" title="Retirado desta etapa">R</span>';
     return stageStarted(st)?'<span class="mute" title="Não esteve">–</span>':'<span title="Inscrito">I</span>'; };
   const velas=e=>{ const h=e.sailHist||{}, L=S.stages.filter(st=>h[st.id]&&h[st.id]!==e.sail); return L.length?`<div class="mute" style="font-size:.85em">${L.map(st=>esc(nomeCurto(st.name))+': '+esc(h[st.id])).join(' · ')}</div>`:''; };
-  return `${clsTabs(V.cls,'data-cls',cs)}<p class="note">${ents.length} atleta(s) do ${esc(clubName(V.club))} nesta classe. Se um atleta mudou de barco, corrija aqui o número de vela: a nova vela vale da próxima etapa em diante (as etapas já feitas ficam com a vela antiga, que aparece por baixo). ${CAP.gas?'Para acrescentar atletas use o separador «Inscrever atletas». Para corrigir outros dados ou retirar atletas, fale com o clube.':'Para corrigir outros dados ou acrescentar/retirar atletas, fale com o clube.'} Em cada etapa: <b>P</b> presente · <b>I</b> inscrito · <b>R</b> retirado · <b>F</b> fora de idade · <b>–</b> não esteve.</p>
-   ${ents.length?`<div class="scroll"><table><thead><tr><th>Vela</th><th class="stick">Atleta</th><th title="Licença desportiva">L.D.</th><th>Nascimento</th><th>Cat.</th>${SC.map(st=>`<th title="${esc(st.name)}" style="text-align:center">${esc(nomeCurto(st.name))}</th>`).join('')}</tr></thead><tbody>${ents.map(e=>`<tr><td><input class="sail" data-ent="${e.id}" data-f="sail" value="${esc(e.sail)}">${velas(e)}</td><td class="stick">${esc(e.name)}</td><td>${esc(e.ld||'')}</td><td>${nascCell(e,false)}</td><td>${esc(entCats(V.cls,e,ry).join(' · '))}</td>${SC.map(st=>`<td style="text-align:center">${est(st,e)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-   <div class="row" style="margin-top:12px"><button class="pri" data-act="savetr">Gravar números de vela</button></div>`:'<div class="empty">Sem atletas do seu clube nesta classe.</div>'}`;
+  return `${clsTabs(V.cls,'data-cls',cs)}<p class="note">${ents.length} atleta(s) do ${esc(clubName(V.club))} nesta classe. Se um atleta mudou de barco, corrija aqui o número de vela: a nova vela vale da próxima etapa em diante (as etapas já feitas ficam com a vela antiga, que aparece por baixo). ${CAP.gas?'Para acrescentar um atleta que nunca foi inscrito, carregue em «+ Novo atleta», preencha a linha e carregue em «Gravar inscritos»: fica inscrito pelo clube para toda a época e depois só o clube ou a ARVS corrigem o nome, a L.D. e a data de nascimento. Para corrigir outros dados ou retirar atletas, fale com o clube.':'Para corrigir outros dados ou acrescentar/retirar atletas, fale com o clube.'} Em cada etapa: <b>P</b> presente · <b>I</b> inscrito · <b>R</b> retirado · <b>F</b> fora de idade · <b>–</b> não esteve.</p>
+   ${ents.length||N.length?`<div class="scroll"><table><thead><tr><th>Vela</th><th class="stick">Atleta</th><th title="Licença desportiva">L.D.</th><th>Nascimento</th><th>Cat.</th>${SC.map(st=>`<th title="${esc(st.name)}" style="text-align:center">${esc(nomeCurto(st.name))}</th>`).join('')}</tr></thead><tbody>${N.map(x=>trLinhaNova(x,SC)).join('')}${ents.map(e=>`<tr><td><input class="sail" data-ent="${e.id}" data-f="sail" value="${esc(e.sail)}">${velas(e)}</td><td class="stick">${esc(e.name)}</td><td>${esc(e.ld||'')}</td><td>${nascCell(e,false)}</td><td>${esc(entCats(V.cls,e,ry).join(' · '))}</td>${SC.map(st=>`<td style="text-align:center">${est(st,e)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+   `:'<div class="empty">Sem atletas do seu clube nesta classe.</div>'}
+   <div class="row" style="margin-top:12px">${CAP.gas?'<button data-act="trnovo">+ Novo atleta</button>':''}${ents.length||N.length?'<button class="pri" data-act="savetr">Gravar inscritos</button>':''}</div>`;
 }
+/* Treinador: atleta que nunca foi inscrito, numa linha nova da tabela (como o «+ Novo atleta» do clube, sem «Retirar»).
+   Fica inscrito pelo clube do treinador para toda a época; depois só o clube e a ARVS corrigem nome, L.D. e nascimento ou retiram
+   (o servidor, treinInscreverNovo, também recusa ao treinador). */
+const trNovos = cid => { V.trNovos=V.trNovos||{}; return V.trNovos[cid]=V.trNovos[cid]||[]; };
+function trLinhaNova(x,SC){ const temFem=(cls(V.cls).cats||[]).includes('FEM'), a=f=>`data-trnk="${x.k}" data-trnf="${f}"`;
+  return `<tr><td><input class="sail" ${a('sail')} value="${esc(x.sail)}"></td><td class="stick"><input ${a('name')} value="${esc(x.name)}" style="width:16em"></td><td><input class="small" ${a('ld')} value="${esc(x.ld)}" inputmode="numeric"></td>
+   <td><input class="small" type="date" ${a('nasc')} value="${esc(x.nasc)}" style="width:9.5em"></td><td>${temFem?`<label class="row" style="gap:4px;display:inline-flex"><input type="checkbox" ${a('fem')} ${x.fem?'checked':''}>FEM</label>`:''}</td>${SC.map(()=>'<td></td>').join('')}</tr>`; }
+const TRN_ERR={nome:'escreva o nome completo do atleta (nome e apelido).',ld:'escreva a licença desportiva.',nasc:'escreva uma data de nascimento válida.',vela:'escreva o número de vela.',classe:'só pode inscrever nas classes que treina.',
+  ja:'este atleta já está inscrito nesta época (procure-o nas outras classes ou fale com o clube).',anterior:'este atleta já esteve inscrito numa época anterior: inscreva-o no separador «Inscrição rápida».',
+  conta:'a data de nascimento não confere com a da conta que o atleta criou na página. Confirme a data ou fale com o clube.',idade:'pela idade, não pode inscrever-se nesta classe.',
+  clube:'a sua conta de treinador ainda não tem clube validado.',busy:'o servidor está ocupado, tente daqui a pouco.',denied:'a sessão terminou: entre outra vez.',fn:'o servidor ainda não tem esta função: falta fazer «Implementar» no Apps Script.'};
+async function trGravar(){
+  const c=cls(V.cls), N=trNovos(V.cls), ents=S.entries[V.cls];
+  const vazia=x=>(!x.name.trim()||x.name.trim().toUpperCase()==='NOVO ATLETA')&&!x.ld.trim()&&!x.sail.trim()&&!x.nasc;
+  N.splice(0,N.length,...N.filter(x=>!vazia(x)));
+  let mud=false;
+  document.querySelectorAll('[data-ent][data-f="sail"]').forEach(i=>{ const e=ents.find(x=>x.id===i.dataset.ent), v=i.value.trim(); if(e&&v&&v!==e.sail){ mudaVela(e,v); mud=true; } });
+  if(!N.length){ await save(`${c.name}: números de vela corrigidos pelo treinador (${CAP.me||''})`); return; }
+  const nomeDe=x=>x.name.trim().replace(/\s+/g,' ').toUpperCase();
+  for(const x of N){ const nome=nomeDe(x);
+    const falta=nome==='NOVO ATLETA'||nome.split(' ').length<2?'nome':!ldN(x.ld)?'ld':!/^\d{4}-\d{2}-\d{2}$/.test(x.nasc)?'nasc':!x.sail.trim()?'vela':!idadeOk(c,x.nasc)?'idade':'';
+    if(falta){ V.msg=['err',`${nome&&nome!=='NOVO ATLETA'?nome:'Linha nova'}: ${TRN_ERR[falta]} Nada foi gravado.`]; render(); return; } }
+  if(mud&&!(await save(`${c.name}: números de vela corrigidos pelo treinador (${CAP.me||''})`))) return;
+  const feitos=[], erros=[];
+  for(const x of N.slice()){ const nome=nomeDe(x);
+    V.msg=['warn',`A inscrever ${nome}…`]; render();
+    try{ const r=JSON.parse(await gasCall('treinInscreverNovo',CAP.code||'',{nome,ld:x.ld.trim(),nasc:x.nasc,fem:!!x.fem&&(c.cats||[]).includes('FEM'),cls:V.cls,sail:x.sail.trim()}));
+      if(!r.ok){ erros.push(`${nome}: ${TRN_ERR[r.code]||'não foi possível inscrever ('+r.code+').'}`); if(r.code==='denied'||r.code==='fn') break; continue; }
+      feitos.push(nome); N.splice(N.indexOf(x),1); }
+    catch(e){ erros.push(`${nome}: sem resposta do servidor. Atualize a página e veja se ficou inscrito.`); break; } }
+  const erro=erros.join(' ');
+  if(feitos.length){ await recarregarEstado(); NASC.m=null; }
+  const ok=feitos.length?`${feitos.join(', ')} ${feitos.length>1?'ficaram inscritos':'ficou inscrito'} pelo ${clubName(V.club)} para toda a época.`:'';
+  V.msg=erro?['err',(ok?ok+' ':'')+erro]:['ok',ok]; render(); }
 /* Mudança de vela: as etapas já começadas ficam com a vela antiga (sailHist), a nova vale daí em diante. */
 function mudaVela(e,v){ if(!v||v===e.sail) return; e.sailHist=e.sailHist||{}; S.stages.filter(x=>stageStarted(x)&&!e.sailHist[x.id]).forEach(x=>e.sailHist[x.id]=e.sail); e.sail=v; }
 /* ---------- Atleta: conta própria ----------
@@ -1911,42 +1947,12 @@ function secAnteriores(){
   const filtro=isAdmin()?`<label class="f">Clube<select id="antClube"><option value="">todos</option>${S.clubs.map(k=>`<option value="${k.code}" ${k.code===A.clube?'selected':''}>${esc(k.code)}</option>`).join('')}</select></label>`:'';
   const lista=todos.length?`<div class="scroll"><table><thead><tr><th>Inscrever</th><th class="stick">Atleta</th><th>Lic. desp.</th><th>Ano</th>${isAdmin()?'<th>Clube</th>':''}<th>Classe</th><th>Vela</th></tr></thead><tbody>${todos.map(linha).join('')}</tbody></table></div>
     <div class="row" style="margin-top:12px"><button class="pri" data-act="antinscrever">Inscrever os marcados</button></div>`:'<div class="empty">Sem atletas de épocas anteriores.</div>';
-  const temAnt=Object.keys(S.anteriores||{}).length>0;
-  const transf=isAdmin()||!temAnt?'':`<div class="card" style="margin-top:18px"><h2>Atleta que veio de outro clube</h2><p class="note">Escreva a licença desportiva e a data de nascimento. Se conferirem, o atleta fica inscrito pelo ${esc(clubName(V.club))}.</p>
+  const transf=isAdmin()?'':`<div class="card" style="margin-top:18px"><h2>Atleta que veio de outro clube</h2><p class="note">Escreva a licença desportiva e a data de nascimento. Se conferirem, o atleta fica inscrito pelo ${esc(clubName(V.club))}.</p>
     <div class="row"><label class="f">Lic. desportiva<input id="trLd" class="small"></label><label class="f">Data de nascimento<input id="trNasc" type="date"></label>
     <label class="f">Classe<select id="trCls">${CL.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label><label class="f">Vela<input id="trSail" class="sail" placeholder="a anterior"></label></div>
     <div class="row" style="margin-top:8px"><button data-act="anttransf">Inscrever</button></div></div>`;
-  const parte1=temAnt?`<div class="card"><h2>Inscrever atletas de épocas anteriores · ${esc(S.season)}</h2><p class="note">Marque quem continua, confirme a classe e o número de vela e carregue em «Inscrever os marcados». O nome, a licença e a data de nascimento vêm da época anterior e só a ARVS os corrige. ${isCoach()?'Só pode inscrever nas classes que treina. Um atleta que nunca foi inscrito inscreve-se mais abaixo, em «Atleta novo».':'Um atleta novo acrescenta-se no separador Inscritos.'}</p>${filtro}${lista}</div>`:'';
-  if(!isCoach()) return parte1+transf;
-  return `<p class="note" style="margin-bottom:12px">Inscreva aqui os atletas do ${esc(clubName(V.club))} nas classes que treina (${esc(CL.map(c=>c.name).join(', '))}). A inscrição vale logo para toda a época ${esc(S.season)}.</p>${parte1}${transf}${cardTrNovo(CL,temAnt)}`;
+  return `<div class="card"><h2>Inscrever atletas de épocas anteriores · ${esc(S.season)}</h2><p class="note">Marque quem continua, confirme a classe e o número de vela e carregue em «Inscrever os marcados». O nome, a licença e a data de nascimento vêm da época anterior e só a ARVS os corrige. ${isCoach()?'Só pode inscrever nas classes que treina. Um atleta que nunca foi inscrito acrescenta-se em «Os meus atletas», com «+ Novo atleta».':'Um atleta novo acrescenta-se no separador Inscritos.'}</p>${filtro}${lista}</div>${transf}`;
 }
-/* Treinador: inscreve um atleta que nunca foi inscrito, no seu clube e numa das classes que treina.
-   Depois só o clube e a ARVS corrigem nome, L.D. e data de nascimento ou retiram a inscrição (o servidor também recusa ao treinador). */
-const TRN_ERR={nome:'Escreva o nome completo do atleta (nome e apelido).',ld:'Escreva a licença desportiva.',nasc:'Escreva uma data de nascimento válida.',sexo:'Escolha o sexo.',classe:'Escolha uma das classes que treina.',vela:'Escreva o número de vela.',
-  ja:'Este atleta já está inscrito nesta época. Procure-o em «Os meus atletas» ou fale com o clube.',anterior:'Este atleta já esteve inscrito numa época anterior: inscreva-o em «Atletas de épocas anteriores» ou em «Atleta que veio de outro clube», acima.',
-  conta:'A data de nascimento não confere com a da conta que o atleta criou na página. Confirme a data ou fale com o clube.',idade:'Pela idade, o atleta não pode inscrever-se nessa classe. Escolha outra classe.',
-  clube:'A sua conta de treinador ainda não tem clube validado.',busy:'O servidor está ocupado, tente daqui a pouco.',denied:'A sessão terminou: entre outra vez.',fn:'O servidor ainda não tem esta função: falta fazer «Implementar» no Apps Script.'};
-function cardTrNovo(CL,temAnt){ const x=V.trn||(V.trn={nome:'',ld:'',nasc:'',sexo:'',cls:CL.length===1?CL[0].id:'',sail:''});
-  const opt=(L,cur)=>'<option value="">escolher</option>'+L.map(([v,t])=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t)}</option>`).join('');
-  return `<div class="card"${temAnt?' style="margin-top:18px"':''}><h2>Atleta novo</h2><p class="note">Para quem nunca foi inscrito no campeonato. Fica logo inscrito pelo ${esc(clubName(V.club))} para toda a época. Confirme bem o nome, a licença desportiva e a data de nascimento: depois só o clube ou a ARVS os corrigem ou retiram a inscrição.</p>
-   <div class="grid2"><label class="fld"><span>Nome completo</span><input data-trn="nome" value="${esc(x.nome)}" maxlength="80" autocomplete="off"></label>
-    <label class="fld"><span>Licença desportiva</span><input data-trn="ld" value="${esc(x.ld)}" inputmode="numeric" maxlength="20" autocomplete="off"></label>
-    <label class="fld"><span>Data de nascimento</span><input data-trn="nasc" type="date" value="${esc(x.nasc)}"></label>
-    <label class="fld"><span>Sexo</span><select data-trn="sexo">${opt([['F','Feminino'],['M','Masculino']],x.sexo)}</select></label>
-    <label class="fld"><span>Classe</span><select data-trn="cls">${opt(CL.map(c=>[c.id,c.name]),x.cls)}</select></label>
-    <label class="fld"><span>Número de vela</span><input class="sail" data-trn="sail" value="${esc(x.sail)}" maxlength="20" autocomplete="off"></label></div>
-   <div class="row" style="margin-top:12px"><button class="pri" data-act="trnovo">Inscrever atleta novo</button></div></div>`; }
-function lerTrn(){ const x=V.trn; if(x) document.querySelectorAll('[data-trn]').forEach(i=>x[i.dataset.trn]=i.value); }
-async function trNovo(){ lerTrn(); const x=V.trn; if(!x) return;
-  const c=coachCls().find(k=>k.id===x.cls), nome=x.nome.trim().replace(/\s+/g,' ');
-  const falta=nome.split(' ').length<2?'nome':!ldN(x.ld)?'ld':!/^\d{4}-\d{2}-\d{2}$/.test(x.nasc)?'nasc':!x.sexo?'sexo':!c?'classe':!x.sail.trim()?'vela':!idadeOk(c,x.nasc)?'idade':'';
-  if(falta){ V.msg=['err',TRN_ERR[falta]]; render(); return; }
-  V.msg=['warn','A inscrever…']; render();
-  try{ const r=JSON.parse(await gasCall('treinInscreverNovo',CAP.code||'',{nome,ld:x.ld.trim(),nasc:x.nasc,sexo:x.sexo,cls:x.cls,sail:x.sail.trim()}));
-    if(!r.ok){ V.msg=['err',TRN_ERR[r.code]||'Não foi possível inscrever ('+r.code+').']; render(); return; }
-    await recarregarEstado(); NASC.m=null; V.trn=null;
-    V.msg=['ok',`${nome.toUpperCase()} ficou inscrito em ${c.name} pelo ${clubName(V.club)}, para toda a época. Já aparece em «Os meus atletas».`]; render();
-  }catch(e){ V.msg=['err','Sem resposta do servidor. Atualize a página e veja em «Os meus atletas» se o atleta ficou inscrito.']; render(); } }
 function readAnt(){ const A=V.ant; if(!A) return;
   document.querySelectorAll('[data-ant]').forEach(i=>{ const k=i.dataset.ant, c=document.querySelector(`[data-antcls="${CSS.escape(k)}"]`), v=document.querySelector(`[data-antsail="${CSS.escape(k)}"]`); A.sel[k]={on:i.checked, cls:c.value, sail:v.value.trim()}; }); }
 async function antEnviar(lista){
@@ -1967,8 +1973,8 @@ async function antAccao(a){
   if(!k||!nasc){ V.msg=['err','Escreva a licença desportiva e a data de nascimento.']; render(); return; }
   await antEnviar([{k, nasc, cls:g('trCls'), sail:g('trSail')||undefined}]); }
 document.addEventListener('input', ev=>{ if(ev.target&&ev.target.dataset&&ev.target.dataset.ins) lerIns(); });
-document.addEventListener('input', ev=>{ if(ev.target&&ev.target.dataset&&ev.target.dataset.trn) lerTrn(); });
-document.addEventListener('change', ev=>{ if(ev.target&&ev.target.dataset&&ev.target.dataset.trn) lerTrn(); });
+['input','change'].forEach(t=>document.addEventListener(t, ev=>{ const i=ev.target; if(!i||!i.dataset||!i.dataset.trnk) return;
+  Object.values(V.trNovos||{}).forEach(L=>L.forEach(x=>{ if(x.k===i.dataset.trnk) x[i.dataset.trnf]=i.type==='checkbox'?i.checked:i.value; })); }));
 document.addEventListener('change', ev=>{ if(ev.target&&ev.target.dataset&&ev.target.dataset.ins) lerIns(); });
 document.addEventListener('change', ev=>{ const t=ev.target; if(t&&t.id==='antClube'&&V.ant){ readAnt(); V.ant.clube=t.value; V.msg=null; render(); }
   else if(t&&t.dataset&&(t.dataset.antcls||t.dataset.antsail)){ const k=t.dataset.antcls||t.dataset.antsail, c=document.querySelector(`[data-ant="${CSS.escape(k)}"]`); if(c) c.checked=true; } });
@@ -2793,8 +2799,8 @@ document.addEventListener('click', async ev=>{
   if(a==='atldel'){ const u=t.dataset.u; askConfirm(`Apagar a conta de atleta «${u}»? A sessão dele termina e ele pode voltar a criar a conta (com a licença e a data de nascimento).`, async()=>{
     try{ const r=JSON.parse(await gasCall('apagarContaAtleta',CAP.code||'',u)); V.msg=r.ok?['ok','Conta «'+u+'» apagada.']:['err','Não foi possível apagar ('+r.code+').']; }catch(e){ V.msg=['err','Não foi possível apagar: '+String(e&&e.message||e)]; }
     ATLS=null; render(); }); return; }
-  if(a==='savetr'){ document.querySelectorAll('[data-ent][data-f="sail"]').forEach(i=>{ const e=S.entries[V.cls].find(x=>x.id===i.dataset.ent); if(e) mudaVela(e,i.value.trim()); });
-    await save(`${cls(V.cls).name}: números de vela corrigidos pelo treinador (${CAP.me||''})`); return; }
+  if(a==='savetr'){ await trGravar(); return; }
+  if(a==='trnovo'){ if(isCoach()&&CAP.gas){ trNovos(V.cls).unshift({k:uid(),sail:'',name:'NOVO ATLETA',ld:'',nasc:'',fem:false}); V.msg=null; render(); } return; }
   if(a==='saveents'){ readEntryInputs(); const ch=[]; S.entries[V.cls].forEach(e=>{ if('_nasc' in e){ ch.push({k:nascKey(e),d:e._nasc}); delete e._nasc; } });
     const ok=await save(`${cls(V.cls).name}: inscritos atualizados`); if(ok&&ch.length) await saveNasc(ch); return; }
   if(a==='approve'){ const p=S.pending[t.dataset.id]; S.users=S.users||{}; S.users[t.dataset.id]={club:p.club}; delete S.pending[t.dataset.id]; await save(); return; }
@@ -2803,7 +2809,6 @@ document.addEventListener('click', async ev=>{
   if(a==='fecharepoca'){ if(isAdmin()) await pedirFecho(); return; }
   if(a==='reabrirepoca'){ if(isAdmin()) await pedirReabrir(); return; }
   if(a==='antinscrever'||a==='anttransf'){ await antAccao(a); return; }
-  if(a==='trnovo'){ if(isCoach()) await trNovo(); return; }
   if(a==='saveadmin'){ readCal(); await save('Calendário atualizado'); return; }
   if(['provacls','delstage','nvadd','nvrm','nvsave','nvcancel'].includes(a)){ if(isAdmin()) await nvAccao(a,t); return; }
   if(a==='restore'){ const d=readDraft(); if(d?.race){ openEditor(d.race); V.sec='chegadas'; V.stage=d.race.stage; V.cls=d.race.cls; } render(); return; }
