@@ -988,8 +988,8 @@ function viewInicio(){
    <div class="meta">${esc(clubName(s.club)||'Clube a definir')}</div><div class="meta">${esc(s.dates||'Datas a definir')}</div>
    <div class="row" style="margin-top:6px"><span class="badge ${stageStatus(s)}">${esc(stageStatusTxt(s))}</span>${s.prova?'<span class="badge b-par">Fora do ranking</span>':s.par?'<span class="badge b-par">PAR Optimist</span>':''}</div><span class="go">${S.races.some(r=>r.stage===s.id)?'Ver classificações →':'Ver etapa →'}</span></a>`).join('')}</div></div></section>`;
 }
-function descTxt(list){ const f=list.findIndex(x=>x>0); if(f<0) return 'sem descartes'; const max=Math.max(...list);
-  if(max===1) return `1 descarte a partir de ${f+1} regatas`; return `1 descarte a partir de ${f+1} regatas, até ${max}`; }
+function descTxt(list){ const f=list.findIndex(x=>x>0); if(f<0) return 'sem descartes';
+  return `1 descarte a partir de ${f+1} regatas`; }
 function clsTabs(cur, attr='data-cls', list=clsCampeonato()){ return `<div class="tabs" role="group" aria-label="Classe">${list.map(c=>`<button class="tab" ${attr}="${c.id}" aria-pressed="${c.id===cur}">${esc(c.name)}</button>`).join('')}</div>`; }
 function catChips(clsId){ const c=cls(clsId); if(!c?.cats?.length) return ''; return `<div class="tabs" role="group" aria-label="Categoria"><button class="chip" data-cat="" aria-pressed="${!V.cat}">Geral</button>${c.cats.map(k=>`<button class="chip" data-cat="${k}" aria-pressed="${V.cat===k}">${k}</button>`).join('')}</div>`; }
 /* Categorias por idade: contam os anos que o atleta faz no ano em que a etapa se realiza.
