@@ -1423,7 +1423,9 @@ function viewClubes(){
   if(isCoach()) return viewTreinador();
   if(isAthlete()) return viewAtleta();
   const nreg=regsVisible().length;
-  const tabs=[['chegadas','Chegadas'],['presencas','Presenças'],['slist','Inscritos na etapa'],['inscritos','Inscritos'],['online','Inscrições por verificar'+(nreg?` (${nreg})`:'')]];
+  /* «Inscrições por verificar» (Google Forms, já fechados): o separador só aparece se ainda houver alguma pendente */
+  const _reg=nreg?[['online',`Inscrições por verificar (${nreg})`]]:[]; if(V.sec==='online'&&!nreg) V.sec='inscritos';
+  const tabs=[['chegadas','Chegadas'],['presencas','Presenças'],['slist','Inscritos na etapa'],['inscritos','Inscritos'],..._reg];
   if(temAnteriores()) tabs.splice(3,0,['anteriores','Inscrição rápida']);
   if(CAP.gas) tabs.push(['docsp','Documentos das etapas'],['juri','Comissões e pedidos']);
   if(CAP.gas&&!isAdmin()&&S.stages.some(podeSinal)) tabs.splice(1,0,['sinais','Sinais em terra']);
@@ -1433,7 +1435,7 @@ function viewClubes(){
   if(temAtleta()) tabs.push(['eu','Eu, atleta']);
   const myStages=S.stages.filter(canRes);
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
-  const _pr=[['online','Inscrições por verificar'+(nreg?` (${nreg})`:'')]]; if(temAnteriores()) _pr.push(['anteriores','Inscrição rápida']); _pr.push(['inscritos','Inscritos']); if(CAP.gas) _pr.push(['conf','Confirmação de inscrições']);
+  const _pr=[..._reg]; if(temAnteriores()) _pr.push(['anteriores','Inscrição rápida']); _pr.push(['inscritos','Inscritos']); if(CAP.gas) _pr.push(['conf','Confirmação de inscrições']);
   if(!isAdmin()&&temIRtab()) _pr.push(['ir','Instruções de Regata']); if(CAP.gas) _pr.push(['docsp','Documentos das etapas']);
   const _dp=[]; if(CAP.gas&&!isAdmin()&&S.stages.some(podeSinal)) _dp.push(['sinais','Sinais em terra']); _dp.push(['chegadas','Chegadas']); if(CAP.gas&&!isAdmin()&&S.stages.some(orgDe)) _dp.push(['hlim','Hora limite protestos']);
   if(!isAdmin()&&temAvctab()) _dp.push(['avc','Avisos aos concorrentes']); if(CAP.gas) _dp.push(['juri','Comissões e pedidos']);
@@ -1442,7 +1444,7 @@ function viewClubes(){
   let grupos=null, subtabs='';
   if(isAdmin()){
     const g=CAP.gas;
-    grupos=[['Clubes',[['online','Inscrições por verificar'+(nreg?` (${nreg})`:'')],...(temAnteriores()?[['anteriores','Inscrição rápida']]:[]),['inscritos','Inscritos'],...(CAP.gas?[['conf','Confirmação de inscrições'],['treins','Treinadores']]:[])]],
+    grupos=[['Clubes',[..._reg,...(temAnteriores()?[['anteriores','Inscrição rápida']]:[]),['inscritos','Inscritos'],...(CAP.gas?[['conf','Confirmação de inscrições'],['treins','Treinadores']]:[])]],
       ['Comissão de Regatas',[...(g?[['ir','Instruções de Regata'],['docsp','Documentos das etapas']]:[]),['sinais','Sinais em terra'],['chegadas','Chegadas'],...(g?[['hlim','Hora limite protestos']]:[]),...(g?[['cr_ped','Pedidos']]:[]),['cr_av','Avisos'],...(g?[['avc','Avisos aos concorrentes']]:[])]],
       ...(g?[['Comissão de Protestos',[['cp_ped','Pedidos e protestos']]]]:[]),
       ['Administração',[['admin','Acessos'],['adm_cal','Calendário e regras'],['adm_cls','Classes e escalões'],['adm_docs','Links, documentos e PDFs'],...(g?[['users','Utilizadores']]:[]),...(g?[['adm_epoca','Fechar época']]:[])]]];
