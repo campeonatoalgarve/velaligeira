@@ -233,7 +233,7 @@ function viewRecuperar(){ const R=V.rec, msg=R.msg?`<div class="msg ${R.msg[0]}"
    Clube, treinador, oficial e ARVS: e-mail para recuperar a palavra-passe e mudar a palavra-passe. */
 const CU={d:null,busy:false};
 function viewMinhaConta(){
-  const corpo=isAthlete()?secAtlConta(minhasEnts()):secContaU();
+  const corpo=isAthlete()?secAtlConta(minhasEnts()):secContaU()+cardInscreverStaff();
   const voltar=m=>`<div class="row" style="margin:${m}"><button type="button" class="pri" data-act="minhavoltar">← Voltar</button></div>`;
   return `<section class="band"><div class="wrap">${voltar('0 0 12px')}<h1>Dados da conta</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')}</p>
    ${isAthlete()&&V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${corpo}</div></section>`; }
@@ -325,7 +325,7 @@ function sesGrav(r){ try{ let at=0; try{ at=(JSON.parse(localStorage.getItem('ca
     if(!at||Date.now()-at>SES_H) at=Date.now();
     localStorage.setItem('ca_ses',JSON.stringify({at:at,r:r})); }catch(e){} }
 function sesApagar(){ try{ localStorage.removeItem('ca_ses'); sessionStorage.removeItem('ca_ses'); }catch(e){} }
-function gasSessao(r){ V.vista=''; V.minha=false; TR.minha=null; NASC.m=null; ATL.ins=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.etapa=r.etapa||''; CAP.nom=r.nomeacoes||{}; CAP.tcls=r.classes||[]; CAP.ldConta=r.ld||''; CAP.atlEstado=r.estado||''; CAP.ld=(r.tipo==='atleta'&&r.estado&&r.estado!=='ok')?'':(r.ld||''); ATL.conta=null; CONF.c=null; CONF.err=''; setTimeout(loadConf,0); if(r.tipo==='chegadas'){ V.role='chegadas'; V.club=null; V.sec='chegadas'; V.stage=CAP.etapa; } else if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.tipo==='atleta'){ V.role='athlete'; V.club=null; } else if(r.tipo==='treinador'){ V.role='coach'; V.club=r.clube; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
+function gasSessao(r){ STF.f=null; STF.ins=null; STF.msg=null; V.vista=''; V.minha=false; TR.minha=null; NASC.m=null; ATL.ins=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.etapa=r.etapa||''; CAP.nom=r.nomeacoes||{}; CAP.tcls=r.classes||[]; CAP.ldConta=r.ld||''; CAP.atlEstado=r.estado||''; CAP.ld=(r.tipo==='atleta'&&r.estado&&r.estado!=='ok')?'':(r.ld||''); ATL.conta=null; CONF.c=null; CONF.err=''; setTimeout(loadConf,0); if(r.tipo==='chegadas'){ V.role='chegadas'; V.club=null; V.sec='chegadas'; V.stage=CAP.etapa; } else if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.tipo==='atleta'){ V.role='athlete'; V.club=null; } else if(r.tipo==='treinador'){ V.role='coach'; V.club=r.clube; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
 /* Datas de nascimento completas: só com sessão iniciada (nascimentos.json na pasta privada do Drive).
    O estado público (estado.json) só tem o ano. Chave: licença desportiva; sem licença, 'id:'+id do inscrito. */
 const NASC={m:null,busy:false};
@@ -1593,7 +1593,34 @@ function cardInscreverMe(){ const a=ATL.conta; if(!a){ loadConta(); return '<p c
     ${f.ant?'':`<label class="fld"><span>Classificação feminina</span><div><input type="checkbox" data-ins="fem" ${x.fem?'checked':''}> sou atleta feminina</div></label>`}</div>
    <div class="row" style="margin-top:12px"><button class="pri" data-act="atlinscrever">Inscrever-me</button></div></div>`; }
 function lerIns(){ const x=ATL.ins; if(x) document.querySelectorAll('[data-ins]').forEach(i=>x[i.dataset.ins]=i.type==='checkbox'?i.checked:i.value.trim()); }
-const INS_ERR={idade:'Pela sua idade não pode inscrever-se nessa classe. Escolha outra classe.',ja:'Já está inscrito nesta época. Saia e entre outra vez.',dados:'Os seus dados não conferem: a inscrição tem de ser feita pelo seu clube.',classe:'Escolha a classe.',clube:'Escolha o clube.',vela:'Escreva o número de vela.',busy:'O servidor está ocupado, tente daqui a pouco.',denied:'A sessão terminou: entre outra vez.'};
+const INS_ERR={nasc:'Escreva a sua data de nascimento (não pode ser no futuro).',semld:'A sua conta não tem licença desportiva: fale com a ARVS.',idade:'Pela sua idade não pode inscrever-se nessa classe. Escolha outra classe.',ja:'Já está inscrito nesta época. Saia e entre outra vez.',dados:'Os seus dados não conferem: a inscrição tem de ser feita pelo seu clube.',classe:'Escolha a classe.',clube:'Escolha o clube.',vela:'Escreva o número de vela.',busy:'O servidor está ocupado, tente daqui a pouco.',denied:'A sessão terminou: entre outra vez.'};
+/* Treinador ou oficial (conta sem acesso de atleta, com L.D.): inscrever-se como atleta na época, em «Dados da conta» */
+const STF={f:null,busy:false,ins:null,msg:null};
+function cardInscreverStaff(){ if(isAthlete()||!CAP.gas||!CAP.code||V.role==='chegadas'||temAtleta()) return '';
+  if(!STF.f&&!STF.busy){ STF.busy=true; gasCall('fichaStaff',CAP.code).then(t=>{ const r=JSON.parse(t); STF.f=r.ok?r:{err:1}; }).catch(()=>{ STF.f={err:1}; }).finally(()=>{ STF.busy=false; render(); }); }
+  const r=STF.f; if(!r||r.err||r.semld||!r.ficha||r.ficha.ja) return '';
+  const f=r.ficha, CL=clsCampeonato().filter(c=>!f.nasc||idadeOk(c,f.nasc)), x=STF.ins||(STF.ins={cls:CL.some(c=>c.id===f.cls)?f.cls:'',club:f.club||'',sail:f.sail||'',fem:false,nasc:''});
+  const opt=(L,cur)=>'<option value="">escolher</option>'+L.map(([v,t])=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t)}</option>`).join('');
+  return `<div class="card" style="max-width:560px;margin-top:14px"><h2>Inscrever-me como atleta · época ${esc(S.season)}</h2><p class="note">Se vai fazer etapas como atleta, inscreva-se aqui: fica inscrito na época, na classe e no clube que escolher. Depois aparece o separador «Eu, atleta», onde confirma a inscrição em cada etapa.${f.ant?' Já temos os seus dados de épocas anteriores: confirme a classe, o clube e o número de vela.':''}</p>
+   ${STF.msg?`<div class="msg ${STF.msg[0]}">${esc(STF.msg[1])}</div>`:''}
+   <div class="grid2"><div class="fld"><span>Nome</span><div>${esc(f.nome)}</div></div><div class="fld"><span>Licença desportiva</span><div>${esc(f.ld)}</div></div>
+    ${f.nasc?`<div class="fld"><span>Data de nascimento</span><div>${esc(fmtData(f.nasc))}</div></div><span></span>`:`<label class="fld"><span>Data de nascimento *</span><input type="date" data-sti="nasc" value="${esc(x.nasc)}" max="${hojeISO()}"></label><span></span>`}
+    <label class="fld"><span>Classe *</span><select data-sti="cls">${opt(CL.map(c=>[c.id,c.name]),x.cls)}</select></label>
+    <label class="fld"><span>Clube *</span><select data-sti="club">${opt(S.clubs.filter(k=>k.code!=='ARVS').map(k=>[k.code,clubName(k.code)]),x.club)}</select></label>
+    <label class="fld"><span>Número de vela *</span><input class="sail" data-sti="sail" value="${esc(x.sail)}" maxlength="20"></label>
+    ${f.ant?'':`<label class="fld"><span>Classificação feminina</span><div><input type="checkbox" data-sti="fem" ${x.fem?'checked':''}> sou atleta feminina</div></label>`}</div>
+   <div class="row" style="margin-top:12px"><button class="pri" data-act="stfinscrever">Inscrever-me</button></div></div>`; }
+async function stfInscrever(){ const x=STF.ins, f=STF.f&&STF.f.ficha; if(!x||!f) return;
+  document.querySelectorAll('[data-sti]').forEach(i=>x[i.dataset.sti]=i.type==='checkbox'?i.checked:i.value.trim());
+  const falta=!f.nasc&&!x.nasc?'nasc':!x.cls?'classe':!x.club?'clube':!x.sail?'vela':''; if(falta){ STF.msg=['err',INS_ERR[falta]]; render(); return; }
+  STF.msg=['warn','A inscrever…']; render();
+  try{ const r=JSON.parse(await gasCall('inscreverStaff',CAP.code||'',{cls:x.cls,club:x.club,sail:x.sail,fem:!!x.fem,nasc:f.nasc?'':x.nasc}));
+    if(!r.ok){ STF.msg=['err',INS_ERR[r.code]||'Não foi possível inscrever ('+r.code+').']; render(); return; }
+    await recarregarEstado();
+    if(!CAP.ld){ CAP.ld=f.ld; const sv=sesLer(); if(sv){ sv.ld=f.ld; sesGrav(sv); } }
+    STF.f=null; STF.ins=null; STF.msg=null; NASC.m=null; setTimeout(loadNasc,0);
+    V.minha=false; V.vista='atleta'; V.sec='eu'; V.msg=['ok','Ficou inscrito na época '+S.season+' como atleta. Aqui, em «Eu, atleta», confirma a inscrição em cada etapa.']; render();
+  }catch(e){ STF.msg=['err','Sem resposta do servidor. Atualize a página e confirme se ficou inscrito.']; render(); } }
 async function atlInscrever(){ lerIns(); const x=ATL.ins; if(!x) return;
   const falta=!x.cls?'classe':!x.club?'clube':!x.sail?'vela':''; if(falta){ V.msg=['err',INS_ERR[falta]]; render(); return; }
   V.msg=['warn','A inscrever…']; render();
@@ -2820,6 +2847,7 @@ document.addEventListener('click', async ev=>{
     try{ const r=JSON.parse(await gasCall('treinCancelar',CAP.code||'')); if(r.ok){ if(ATL.conta) ATL.conta.trPend=null; V.msg=['ok','Pedido cancelado.']; } else V.msg=['err',TR_ERR[r.code]||('Não foi possível cancelar ('+r.code+').')]; }
     catch(e){ V.msg=['err','Não foi possível cancelar: '+String(e&&e.message||e)]; } render(); }); return; }
   if(a==='atlinscrever'&&isAthlete()){ await atlInscrever(); return; }
+  if(a==='stfinscrever'&&!isAthlete()){ await stfInscrever(); return; }
   if(a==='atlreload'){ ATLS=null; V.msg=null; render(); return; }
   if(a==='atldel'){ const u=t.dataset.u; askConfirm(`Apagar a conta de atleta «${u}»? A sessão dele termina e ele pode voltar a criar a conta (com a licença e a data de nascimento).`, async()=>{
     try{ const r=JSON.parse(await gasCall('apagarContaAtleta',CAP.code||'',u)); V.msg=r.ok?['ok','Conta «'+u+'» apagada.']:['err','Não foi possível apagar ('+r.code+').']; }catch(e){ V.msg=['err','Não foi possível apagar: '+String(e&&e.message||e)]; }
