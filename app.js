@@ -816,7 +816,7 @@ function aplEditor(p,modo,atalhos){ const L=aplLista(p), cp=pedGrupo(p.tipo)==='
   // frotas misturadas (ex.: Optimist Infantil/Juvenil): mostra as regatas e os atletas das classes da mesma frota
   const rs=S.races.filter(r=>r.stage===p.stage&&fam.includes(r.cls)).sort((a,b)=>a.n-b.n||fam.indexOf(a.cls)-fam.indexOf(b.cls));
   const rLab=r=>`R${r.n}${mix?' · '+esc(cls(r.cls)?.name||r.cls):''}`;
-  const entsDe=x=>{ const rc=cp?aplCls(p,x):x.race&&(S.races.find(r=>r.id===x.race)||{}).cls; return (rc?[rc]:fam).flatMap(c=>S.entries[c]||[]).slice().sort(bySailClub); };
+  const entsDe=x=>{ const rc=cp?aplCls(p,x):x.race&&(S.races.find(r=>r.id===x.race)||{}).cls; return (rc?[rc]:fam).flatMap(c=>S.entries[c]||[]).slice().sort((a,b)=>(sailNum(a.sail)-sailNum(b.sail))||String(a.sail).localeCompare(String(b.sail))); };
   const row=(x,i)=>{ const ents=entsDe(x), c=cp?aplCls(p,x):'', rsx=cp?rs.filter(r=>r.cls===c):rs; return `<div class="row" style="margin:4px 0">
     ${cp?`<select data-apl="${p.id}" data-i="${i}" data-k="cls" aria-label="Classe">${fam.map(k=>`<option value="${k}" ${k===c?'selected':''}>${esc(nomeCls(k))}</option>`).join('')}</select>`:''}
     <select data-apl="${p.id}" data-i="${i}" data-k="race" aria-label="Regata"><option value="">${rsx.length?'Regata':'Sem regatas nesta classe'}</option>${rsx.map(r=>`<option value="${r.id}" ${x.race===r.id?'selected':''}>${rLab(r)}</option>`).join('')}</select>
