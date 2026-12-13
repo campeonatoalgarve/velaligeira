@@ -727,14 +727,14 @@ function pqPainelDec(p){ const modo=pqModo(p), L=aplLista(p), a=modo?pqAuto(p):n
   const fld=(k,lab,val,max)=>`<label class="fld"><span>${lab}</span><input data-ped="${p.id}" data-f="${k}" value="${esc(val)}" maxlength="${max}"></label>`;
   const usados=new Set(L.map(x=>x.e)), atalhos=pqBarcos(p).filter(b=>!usados.has(b.e.id));
   return `<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:6px"><h3 style="margin:6px 0">Decisão</h3>
-   ${pqLinha('Resultado',Object.entries(PQ_RES).map(([k,t])=>pqChip(modo===k,'pqres',p.id,k,t)).join(''))}
+   ${area('dec.factos','Factos apurados')}${area('dec.conclusoes','Conclusões e regras aplicáveis')}${area('dec.texto','Decisão')}
+   <div class="row" role="group" aria-label="Decisão" style="margin:8px 0">${Object.entries(PQ_RES).map(([k,t])=>pqChip(modo===k,'pqres',p.id,k,t)).join('')}</div>
    ${PQ_LINHAS(modo)?aplEditor(p,modo,atalhos):''}
-   ${modo?`${area('dec.factos','Factos apurados')}${area('dec.conclusoes','Conclusões e regras aplicáveis')}${area('dec.texto','Decisão completa')}
-   ${a?`<p class="note">No quadro público: <b>${esc(a.curta)}</b>${a.velas?' · '+esc(a.velas):''}${a.regatas?' · '+esc(a.regatas):''}</p>`:''}
+   ${modo?`${a?`<p class="note">No quadro público: <b>${esc(a.curta)}</b>${a.velas?' · '+esc(a.velas):''}${a.regatas?' · '+esc(a.regatas):''}</p>`:''}
    <details data-pqmais="${p.id}" ${(JURI.mais||{})[p.id]?'open':''}><summary>Mais campos (velas, regatas, Comissão de Protestos, publicação)</summary><div class="grid2">
    ${fld('dec.velas','Velas afetadas (pública)',a?a.velas:pedVal(p,'dec.velas'),80)}${fld('dec.regatas','Regatas afetadas (pública)',a?a.regatas:pedVal(p,'dec.regatas'),60)}${fld('dec.juri','Comissão de Protestos (nomes)',pedVal(p,'dec.juri')||pqJuriDef(p),200)}
    <label class="fld"><span>Publicar no quadro</span><select data-ped="${p.id}" data-f="pub"><option value="resumo">Só o resumo</option><option value="completa" ${pedVal(p,'pub')==='completa'?'selected':''}>Decisão completa</option></select></label></div></details>`
-   :'<p class="note">Escolha o resultado para aparecerem os campos.</p>'}
+   :'<p class="note">Escolha uma das opções antes de publicar.</p>'}
    <div class="row" style="margin-top:10px"><button class="pri" data-act="pqpublicar" data-id="${p.id}">${p.estado==='decidido'?'Gravar correção':'Publicar decisão'}</button><button class="ghost" data-act="pqfechar" data-id="${p.id}">Guardar rascunho e fechar</button></div>${pqMsg(p.id)}</div>`; }
 function pqAcoes(p){ const aberto=(JURI.painel||{})[p.id], bq=p.bloq&&p.bloq.user!==CAP.user?p.bloq:null, b=(act,t,cl='')=>`<button class="${cl}" data-act="${act}" data-id="${p.id}">${t}</button>`;
   const r=JURI.rasc?.['ped:'+p.id];
@@ -777,7 +777,7 @@ async function pqAcao(a,t){ const id=t.dataset.id, v=t.dataset.v, p=JURI.full&&J
     rascAgendar(id); return render(); }
   if(a==='pqbarco'){ aplSet(id,(L,p)=>L.push({race:pqRegata(p,pqBarcos(p).find(b=>b.e.id===v)?.e),e:v,code:pqModo(p)==='repc'?'RDG':'DSQ'})); return render(); }
   if(a==='pqpublicar'){ const modo=pqModo(p), falha=m=>{ (JURI.pmsg=JURI.pmsg||{})[id]=['err',m]; render(); };
-    if(!modo) return falha('Escolha o resultado da decisão.');
+    if(!modo) return falha('Escolha uma das opções da decisão (penalizar, improcedente, etc.).');
     const L=PQ_LINHAS(modo)?aplLista(p).filter(x=>x.e||x.race):[];
     if(L.some(x=>!x.e||!x.race)) return falha('Há uma linha sem barco ou sem regata: complete-a ou carregue em «Tirar».');
     if(new Set(L.map(x=>x.e+'|'+x.race)).size<L.length) return falha('O mesmo barco aparece duas vezes na mesma regata.');
