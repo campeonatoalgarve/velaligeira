@@ -2745,7 +2745,7 @@ function secUsers(){
     return `<tr data-usrrow="${i}"><td><input data-usr="${i}" data-f="nome" value="${esc(u.nome)}" style="width:12em" placeholder="Nome">${tambem.length?`<div class="mute" style="font-size:12px;margin-top:2px">também ${esc(tambem.join(' + '))}</div>`:''}</td>
      <td>${A.clube&&!A.arvs?'<input value="" style="width:5.5em" disabled placeholder="—" title="As contas de clube não têm L.D.">':`<input data-usr="${i}" data-f="ld" value="${esc(u.ld||'')}" style="width:5.5em" inputmode="numeric" placeholder="L.D." title="Licença desportiva">`}</td>
      <td><input data-usr="${i}" data-f="user" value="${esc(u.user)}" style="width:8.5em" autocomplete="off"></td>
-     <td><input data-usr="${i}" data-f="senha" value="${esc(u.senha)}" style="width:6.5em" autocomplete="off"> <button class="sm ghost" data-act="usrgen" data-i="${i}" title="Gerar nova palavra-passe">↻</button></td>
+     <td style="white-space:nowrap"><input data-usr="${i}" data-f="senha" type="password" value="${esc(u.senha)}" style="width:10em" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')" aria-label="Palavra-passe"> <button class="sm ghost" data-act="usrgen" data-i="${i}" title="Gerar nova palavra-passe">↻</button></td>
      <td><input data-usr="${i}" data-f="email" type="email" value="${esc(u.email||'')}" style="width:12em" placeholder="obrigatório em contas novas" title="E-mail para recuperar a palavra-passe">${u.tel?`<div class="mute" style="font-size:12px;margin-top:2px" title="Telemóvel (só a própria pessoa o muda, em «Dados da conta»)">${esc(u.tel)}</div>`:''}</td>
      ${USR_ACESSO.map(cx).join('')}
      <td><button class="sm ghost" data-act="usrdel" data-i="${i}" title="Retirar utilizador">✕</button></td></tr>
@@ -2756,6 +2756,8 @@ function secUsers(){
    <div class="scroll usrscroll"><table class="usrtab"><thead><tr><th>Nome</th><th title="Licença desportiva">L.D.</th><th>Utilizador</th><th>Palavra-passe</th><th>E-mail</th>${USR_ACESSO.map(([k,l,futuro])=>`<th class="rad"${futuro?' title="Os atletas criam a sua conta em «A minha conta» (ver a aba Atletas)"':''}>${esc(l).replace(' (','<br>(')}${futuro?'<br><span class="mute" style="font-weight:400">conta própria</span>':''}</th>`).join('')}<th></th></tr></thead><tbody>${USERS.map(row).join('')}</tbody></table></div>
    <div class="row" style="margin-top:12px"><button data-act="usradd"${tab==='atleta'?' disabled':''}>+ ${({clube:'Novo clube',oficial:'Novo oficial',treinador:'Novo treinador',arvs:'Novo utilizador ARVS'})[tab]||'Novo utilizador'}</button><button class="pri" data-act="usrsave">Gravar utilizadores</button><button class="ghost" data-act="usrreload">Recarregar</button></div></div>`;
 }
+/* Palavra-passe gerada: mostra-a logo (a ARVS tem de a entregar); as outras ficam escondidas */
+function usrRevela(i){ setTimeout(()=>{ const c=document.querySelector(`input[data-usr="${i}"][data-f="senha"]`); if(c&&c.type==='password') c.parentElement.querySelector('.olho')?.click(); },30); }
 function readUsers(){ if(!Array.isArray(USERS)) return;
   document.querySelectorAll('[data-usr][data-f="cls"]').forEach(i=>{ const u=USERS[+i.dataset.usr]; if(u) u.classes=[]; });
   document.querySelectorAll('[data-usr]').forEach(i=>{ const u=USERS[+i.dataset.usr]; if(!u) return; const f=i.dataset.f, v=i.value.trim();
@@ -2843,9 +2845,9 @@ document.addEventListener('click', async ev=>{
   if(a==='docopen'){ docOpen(t.dataset.id,t); return; }
   if(a==='usradd'){ readUsers(); const tb=V.usrTab||'todos', ac=['arvs','clube','treinador'].includes(tb)?tb:'oficial';
     USERS.push({user:'',senha:genPass(),nome:'',tipo:'juiz',clube:ac==='arvs'?'ARVS':ac==='oficial'?'JURI':clube1(),nomeacoes:{},classes:[],acs:{[ac]:true},_fica:tb}); render();
-    const r=[...document.querySelectorAll('tr[data-usrrow]')].pop(); if(r){ r.scrollIntoView({block:'nearest'}); r.querySelector('input')?.focus(); } return; }
+    const r=[...document.querySelectorAll('tr[data-usrrow]')].pop(); if(r){ r.scrollIntoView({block:'nearest'}); r.querySelector('input')?.focus(); } usrRevela(USERS.length-1); return; }
   if(a==='usrdel'){ readUsers(); USERS.splice(+t.dataset.i,1); render(); return; }
-  if(a==='usrgen'){ readUsers(); USERS[+t.dataset.i].senha=genPass(); render(); return; }
+  if(a==='usrgen'){ readUsers(); USERS[+t.dataset.i].senha=genPass(); render(); usrRevela(+t.dataset.i); return; }
   if(a==='usrsave'){ saveUsers(); return; }
   if(a==='usrreload'){ USERS=null; V.msg=null; render(); return; }
   if(a==='recinicio'){ V.rec={passo:1,user:(($('#gasUser')||{}).value||'').trim()}; render(); return; }
