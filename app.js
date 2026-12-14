@@ -557,19 +557,20 @@ function secJuriGest(stFilt,semTabs,com,clubMode){
   const st=juriStage(V.stage);
   /* Vista dos clubes: sub-abas «Para a organização» (só o clube organizador, pode responder), «Comissão de Regatas» e «Comissão de Protestos» (só leitura) */
   const comX=p=>clubMode&&pedGrupo(p.tipo)==='q'&&p.dest==='org'?'org':comDe(p);
-  if(clubMode){ const subs0=[...(orgDe(st)?['org']:[]),'cr','cp']; if(!subs0.includes(V.jsub)) V.jsub=subs0[0]; com=V.jsub; }
+  const org=orgDe(st)||isAdmin(), leitura=clubMode&&isAdmin();
+  if(clubMode){ const subs0=[...(org?['org']:[]),'cr','cp']; if(!subs0.includes(V.jsub)) V.jsub=subs0[0]; com=V.jsub; }
   const SUBN={org:'Para a organização',cr:'Comissão de Regatas',cp:'Comissão de Protestos'};
-  const subHtml=clubMode?`<div class="subtabs" role="group" aria-label="Pedidos">${[...(orgDe(st)?['org']:[]),'cr','cp'].map(k=>{ const nPend=k==='org'?JURI.full.pedidos.filter(p=>p.stage===st.id&&comX(p)==='org'&&!PED_TRATADO.includes(p.estado)).length:0; return `<button class="tab" data-jsub="${k}" aria-pressed="${com===k}">${SUBN[k]}${nPend?` (${nPend})`:''}</button>`; }).join('')}</div>`:'';
-  const ORD={d:-2,n:-1,a:0,r:1,e:2,s:2.5,q:3,p:4}, list=JURI.full.pedidos.filter(p=>p.stage===st.id&&(!com||comX(p)===com)).sort((a,b)=>ORD[pedGrupo(a.tipo)]-ORD[pedGrupo(b.tipo)]||a.n-b.n);
+  const subHtml=clubMode?`<div class="subtabs" role="group" aria-label="Pedidos">${[...(org?['org']:[]),'cr','cp'].map(k=>{ const nPend=k==='org'?JURI.full.pedidos.filter(p=>p.stage===st.id&&comX(p)==='org'&&!PED_TRATADO.includes(p.estado)).length:0; return `<button class="tab" data-jsub="${k}" aria-pressed="${com===k}">${SUBN[k]}${nPend?` (${nPend})`:''}</button>`; }).join('')}</div>`:'';
+  const ORD={d:-2,n:-1,a:0,r:1,e:2,s:2.5,q:3,p:4}, list=JURI.full.pedidos.filter(p=>p.stage===st.id&&(!com||comX(p)===com)).map(p=>leitura&&com!=='org'?{...p,podeDecidir:false}:p).sort((a,b)=>ORD[pedGrupo(a.tipo)]-ORD[pedGrupo(b.tipo)]||a.n-b.n);
   let gAnt=''; const feitos=list.filter(p=>PED_TRATADO.includes(p.estado)), pend=list.filter(p=>!PED_TRATADO.includes(p.estado));
   const cartoes=L=>{ gAnt=''; return L.map(p=>{ const g=pedGrupo(p.tipo), h=g!==gAnt?`<h3 style="margin:18px 0 6px">${{d:'Avisos de desistência (comissão de regatas)',a:'Audiências (Comissão de Protestos)',r:'Revisões da classificação (comissão de regatas)',e:'Substituições de equipamento (comissão de regatas)',s:'Substituições de tripulante (comissão de regatas)',n:'Barcos que não saem para a água (comissão de regatas)',q:'Perguntas aos oficiais',p:'Declarações de penalização'}[g]}</h3>`:''; gAnt=g; return h+cardPedido(p); }).join(''); };
   const pp=(JURI.full.prazos||{})[st.id]||{}, podePrazo=isAdmin()||isJuizDe(st)||orgDe(st), cpOk=!com||com==='cp', crOk=!com||com==='cr';
   return `${semTabs?'':`<div class="tabs" role="group" aria-label="Etapa">${sts.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===st.id}">${esc(s.name)}</button>`).join('')}</div>`}
    ${subHtml}${pend.some(p=>pedGrupo(p.tipo)==='d')?`<h3 style="margin:12px 0 6px;color:#b91c1c">⚠ Desistências por tratar</h3>${pend.filter(p=>pedGrupo(p.tipo)==='d').map(cardPedido).join('')}`:''}
    ${cpOk?(prazosTxt(JURI.full.prazos,st.id)||''):''}
-   ${cpOk?cardAlertas(st):''}${semTabs?'':(cpOk?cardOTW(st):'')+(clubMode&&com!=='cp'?'':cardConflitos(st))}
-   ${isAdmin()&&crOk?`<p class="note" style="margin:8px 0"><a href="${esc(location.href.split('#')[0])}#tv-${esc(st.id)}" target="_blank" rel="noopener">Abrir o ecrã para a TV do secretariado ↗</a> (audiências, decisões e avisos a passar sozinhos · só com a sessão da ARVS)</p>`:''}
-   ${podePedirOficial(st)&&cpOk?formOficial(st):''}
+   ${cpOk&&!leitura?cardAlertas(st):''}${semTabs?'':(cpOk&&!leitura?cardOTW(st):'')+(clubMode&&com!=='cp'?'':cardConflitos(st))}
+   ${isAdmin()&&crOk&&!leitura?`<p class="note" style="margin:8px 0"><a href="${esc(location.href.split('#')[0])}#tv-${esc(st.id)}" target="_blank" rel="noopener">Abrir o ecrã para a TV do secretariado ↗</a> (audiências, decisões e avisos a passar sozinhos · só com a sessão da ARVS)</p>`:''}
+   ${podePedirOficial(st)&&(cpOk||isAdmin())&&!leitura?formOficial(st):''}
    ${!list.length?'<div class="empty">Sem pedidos nesta etapa.</div>':pend.length?cartoes(pend.filter(p=>pedGrupo(p.tipo)!=='d')):'<div class="empty">Nada por tratar.</div>'}
    ${feitos.length?`<div class="row" style="margin:14px 0 6px"><button class="ghost sm" data-act="vertrat" aria-expanded="${!!V.verTrat}">${V.verTrat?'Esconder':'Mostrar'} pedidos já tratados (${feitos.length})</button></div>${V.verTrat?cartoes(feitos):''}`:''}
    <div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>${com&&!(clubMode&&com==='org')?'':cardAvisosWa(st)}`; }
@@ -1066,13 +1067,13 @@ function cardSinais(st,gest){ const L=sinDaEtapa(st,gest), at=L.filter(x=>!x.fim
      <button class="pri" data-act="sinicar" ${SIN.busy?'disabled':''}>${SIN.busy?'A gravar…':'Içar'}</button></div>
     <p class="note">Aparece logo na página da etapa, com a hora. Se o sinal tiver valor formal (alteração às IR, por exemplo), publique também no Quadro de avisos.</p></details>`:''}</div>`; }
 const SIN={f:{},busy:false};
-function secSinais(){ const ok=S.stages.filter(podeSinal); if(!ok.length) return '<div class="empty">Não tem etapas em que possa içar sinais.</div>';
+function secSinais(semTabs){ const ok=S.stages.filter(podeSinal); if(!ok.length) return '<div class="empty">Não tem etapas em que possa içar sinais.</div>';
   if(!ok.some(s=>s.id===V.stage)) V.stage=ok[0].id; const st=stage(V.stage);
-  return `${ok.length>1?stageSelect(podeSinal):''}<p class="note" style="margin:8px 0">Os sinais içados aparecem logo na página da etapa, para todos, com a bandeira e a hora.</p>${cardSinais(st,true)}<p><a href="#sinais-${esc(st.id)}">Ver como o público vê ↗</a></p>`; }
+  return `${ok.length>1&&!semTabs?stageSelect(podeSinal):''}<p class="note" style="margin:8px 0">Os sinais içados aparecem logo na página da etapa, para todos, com a bandeira e a hora.</p>${cardSinais(st,true)}<p><a href="#sinais-${esc(st.id)}">Ver como o público vê ↗</a></p>`; }
 async function sinCall(fn,...a){ SIN.busy=true; render(); try{ const r=JSON.parse(await gasCall(fn,CAP.code||'',...a)); if(r.ok){ await recarregarEstado(); } else V.msg=['err',r.code==='fechada'?'A etapa está confirmada: já não aceita sinais.':r.code==='limite'?'Demasiados sinais em pouco tempo. Aguarde uns minutos.':r.code==='denied'?'Só a ARVS, o clube organizador e a Comissão de Regatas da etapa podem içar sinais.':'Não gravado ('+r.code+').']; }
   catch(e){ V.msg=['err','Não gravado: '+String(e&&e.message||e)]; } SIN.busy=false; render(); }
 // Quem está na página da etapa vê os sinais a mudar sem recarregar (a cada 45 s, só com o separador visível)
-setInterval(()=>{ if(document.hidden||!(V.route==='etapas'||(V.route==='clubes'&&V.sec==='sinais'))||SIN.busy) return; const a=document.activeElement; if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)) return; recarregarEstado().then(()=>render()).catch(()=>{}); },45000);
+setInterval(()=>{ if(document.hidden||!(V.route==='etapas'||(V.route==='clubes'&&/(^|_)sinais$/.test(V.sec||'')))||SIN.busy) return; const a=document.activeElement; if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)) return; recarregarEstado().then(()=>render()).catch(()=>{}); },45000);
 
 /* ---------- Ecrã para a TV do secretariado (#tv-<etapa>) ---------- */
 // Passa sozinho: audiências, decisões, penalizações declaradas e avisos da etapa. Atualiza os dados de minuto a minuto.
@@ -1594,31 +1595,56 @@ function viewClubes(){
   const myStages=S.stages.filter(canRes);
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
   const _pr=[..._reg]; if(temAnteriores()) _pr.push(['anteriores','Inscrição rápida']); _pr.push(['inscritos','Inscritos']); if(CAP.gas) _pr.push(['conf','Confirmação de inscrições']);
-  if(!isAdmin()&&temIRtab()) _pr.push(['ir','Instruções de Regata']); if(CAP.gas) _pr.push(['docsp','Documentos das etapas']);
-  const _dp=[]; if(CAP.gas&&!isAdmin()&&S.stages.some(podeSinal)) _dp.push(['sinais','Sinais em terra']); _dp.push(['chegadas','Chegadas']); if(CAP.gas&&!isAdmin()&&S.stages.some(orgDe)) _dp.push(['hlim','Hora limite protestos']);
-  if(!isAdmin()&&temAvctab()) _dp.push(['avc','Avisos aos concorrentes']); if(CAP.gas) _dp.push(['juri','Comissões e pedidos']);
-  const rowsClube=[...(CAP.gas&&!isAdmin()?[['O meu clube',[['treins','Treinadores do meu clube']]]]:[]),['Preparar a etapa',_pr],['Dia da prova',_dp]];
-  /* ARVS: separadores por competência (Clubes, Comissão de Regatas, Comissão de Protestos, Administração) */
-  let grupos=null, subtabs='';
+  if(temIRtab()) _pr.push(['ir','Instruções de Regata']); if(CAP.gas) _pr.push(['docsp','Documentos das etapas']);
+  const _dp=[]; if(CAP.gas&&S.stages.some(podeSinal)) _dp.push(['sinais','Sinais em terra']); _dp.push(['chegadas','Chegadas']); if(CAP.gas&&(isAdmin()||S.stages.some(orgDe))) _dp.push(['hlim','Hora limite protestos']);
+  if(temAvctab()) _dp.push(['avc','Avisos aos concorrentes']); if(CAP.gas) _dp.push(['juri','Comissões e pedidos']);
+  const rowsClube=[...(CAP.gas?[['O meu clube',[['treins',isAdmin()?'Treinadores':'Treinadores do meu clube']]]]:[]),['Preparar a etapa',_pr],['Dia da prova',_dp]];
+  /* ARVS: grupos por competência, cada um com os mesmos separadores (linhas, nomes e ordem) da conta que faz essa função:
+     Clubes = conta de clube; Comissão de Regatas e Comissão de Protestos = conta de oficial; Administração = só ARVS */
+  let grupos=null, subtabs='', linhas=null, comSt=null, com='';
   if(isAdmin()){
     const g=CAP.gas;
-    grupos=[['Clubes',[..._reg,...(temAnteriores()?[['anteriores','Inscrição rápida']]:[]),['inscritos','Inscritos'],...(CAP.gas?[['conf','Confirmação de inscrições'],['treins','Treinadores']]:[])]],
-      ['Comissão de Regatas',[...(g?[['ir','Instruções de Regata'],['docsp','Documentos das etapas']]:[]),['sinais','Sinais em terra'],['chegadas','Chegadas'],...(g?[['hlim','Hora limite protestos']]:[]),...(g?[['cr_ped','Pedidos']]:[]),['cr_av','Avisos'],...(g?[['avc','Avisos aos concorrentes']]:[])]],
-      ...(g?[['Comissão de Protestos',[['cp_ped','Pedidos e protestos']]]]:[]),
-      ['Administração',[['admin','Acessos'],['adm_cal','Calendário e regras'],['adm_cls','Classes e escalões'],['adm_docs','Links, documentos e PDFs'],...(g?[['users','Utilizadores']]:[]),...(g?[['adm_epoca','Fechar época']]:[])]]];
-    if(temAtleta()) grupos.push(['Eu, atleta',[['eu','Eu, atleta']]]);
-    if(!grupos.some(([,l])=>l.some(([k])=>k===V.sec))) V.sec='admin';
-    const ga=grupos.find(([,l])=>l.some(([k])=>k===V.sec));
-    if(ga[1].length>1) subtabs=`<div class="subtabs" role="group" aria-label="${esc(ga[0])}">${ga[1].map(([k,x])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${x}</button>`).join('')}</div>`;
+    if(V.sec==='cr_av') V.sec='adm_avisos';
+    const rowsAdm=[['Administração',[['admin','Acessos'],['adm_cal','Calendário e regras'],['adm_cls','Classes e escalões'],['adm_docs','Links, documentos e PDFs'],['adm_avisos','Quadro de avisos'],...(g?[['users','Utilizadores'],['adm_epoca','Fechar época']]:[])]]];
+    grupos=[['clubes','Clubes','inscritos',rowsClube],['cr','Comissão de Regatas',g?'cr_ped':'cr_chegadas',linhasCom('cr_',true,false,true)],
+      ...(g?[['cp','Comissão de Protestos','cp_ped',linhasCom('cp_',false,true,true)]]:[]),['adm','Administração','admin',rowsAdm]];
+    if(temAtleta()) grupos.push(['eu','Eu, atleta','eu',[['Eu, atleta',[['eu','Eu, atleta']]]]]);
+    const temK=([,,,r])=>r.some(([,l])=>l.some(([k])=>k===V.sec));
+    if(!grupos.some(temK)) V.sec='admin';
+    const ga=grupos.find(temK);
+    if(ga[0]==='adm') subtabs=`<div class="subtabs" role="group" aria-label="${esc(ga[1])}">${rowsAdm[0][1].map(([k,x])=>`<button class="tab" data-sec="${k}" aria-pressed="${V.sec===k}">${x}</button>`).join('')}</div>`;
+    else if(ga[0]!=='eu') linhas=ga[3];
+    if(ga[0]==='cr'||ga[0]==='cp'){ com=ga[0];
+      if(!V.jIni||!stage(V.stage)){ const nx=nextStage()||S.stages[0]; if(nx) V.stage=nx.id; V.jIni=true; }
+      comSt=S.stages.find(x=>x.id===V.stage)||S.stages[0]; }
   }
   if(V.sec==='presencas') V.sec='inscritos'; if(V.sec==='slist') V.sec='conf'; /* «Presenças» retirada; «Inscritos na etapa» passou a «Confirmação de inscrições» */
   let body='';
-  if(V.sec==='treins'&&CAP.gas) body=secTreins(); else if(V.sec==='cr_ped') body=cardNomeacoes(true)+secJuriGest(()=>true,false,'cr'); else if(V.sec==='cp_ped') body=secJuriGest(()=>true,false,'cp'); else if(V.sec==='hlim'&&CAP.gas) body=secHoraLimite(isAdmin()?()=>true:orgDe,false); else if(V.sec==='cr_av') body=secNotices(); else if(V.sec==='adm_cal') body=secAdmin('cal'); else if(V.sec==='adm_cls'&&isAdmin()) body=secClasses(); else if(V.sec==='adm_docs') body=secAdmin('docs'); else if(V.sec==='adm_epoca'&&isAdmin()) body=secEpoca(); else if(V.sec==='anteriores') body=secAnteriores();
-  else if(V.sec==='avc'&&temAvctab()) body=secAvc(); else if(V.sec==='ir'&&temIRtab()) body=secIR(); else if(V.sec==='sinais') body=secSinais(); else if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='conf') body=secConfirma(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsDaEtapa(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true,false,undefined,!isAdmin()); else if(V.sec==='users'&&isAdmin()) body=secOficPend()+secUsers(); else body=secAdmin('acessos');
+  if(com) body=comSt?corpoCom(comSt,V.sec.slice(3),com):'<div class="empty">Ainda não há etapas.</div>'; else if(V.sec==='treins'&&CAP.gas) body=secTreins(); else if(V.sec==='hlim'&&CAP.gas) body=secHoraLimite(isAdmin()?()=>true:orgDe,false); else if(V.sec==='adm_avisos') body=secNotices(); else if(V.sec==='adm_cal') body=secAdmin('cal'); else if(V.sec==='adm_cls'&&isAdmin()) body=secClasses(); else if(V.sec==='adm_docs') body=secAdmin('docs'); else if(V.sec==='adm_epoca'&&isAdmin()) body=secEpoca(); else if(V.sec==='anteriores') body=secAnteriores();
+  else if(V.sec==='avc'&&temAvctab()) body=secAvc(); else if(V.sec==='ir'&&temIRtab()) body=secIR(); else if(V.sec==='sinais') body=secSinais(); else if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='conf') body=secConfirma(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsDaEtapa(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true,false,undefined,true); else if(V.sec==='users'&&isAdmin()) body=secOficPend()+secUsers(); else body=secAdmin('acessos');
   return `<section class="band"><div class="wrap"><h1>A minha conta</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${fotoOn()?'':' · leitura de fotografias indisponível nesta vista'}</p>
-   ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${draftBanner()}
-   ${grupos?`<div class="tabs" role="group" aria-label="Secção">${grupos.map(([n,l])=>`<button class="tab" data-sec="${l[0][0]}" aria-pressed="${l.some(([k])=>k===V.sec)}">${n}</button>`).join('')}</div>`:tabRows(rowsClube,V.sec,temAtleta()?[['eu','Eu, atleta']]:[])}${subtabs}${body}</div></section>`;
+   ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${com?'':draftBanner()}
+   ${grupos?`<div class="tabs" role="group" aria-label="Grupo">${grupos.map(([,n,def,r])=>`<button class="tab" data-sec="${def}" aria-pressed="${r.some(([,l])=>l.some(([k])=>k===V.sec))}">${n}</button>`).join('')}</div>${subtabs}${comSt&&S.stages.length>1?stageSelect(()=>true):''}${linhas?tabRows(linhas,V.sec):''}`:tabRows(rowsClube,V.sec,temAtleta()?[['eu','Eu, atleta']]:[])}${body}</div></section>`;
 }
+/* Separadores de uma comissão (CR e/ou CP). A conta de oficial usa-os sem prefixo; a ARVS com «cr_» ou «cp_».
+   Assim a ARVS vê sempre os mesmos separadores que a comissão. */
+function linhasCom(px,cr,cp,ir){ const g=CAP.gas, ofic=!px;
+  const k={conf:'j_conf',insc:'j_insc',ir:'j_ir',docs:'j_docs',sinais:'sinais',chegadas:'chegadas',hlim:'j_hlim',ped:'juri',agua:'j_agua',avc:'j_avc'};
+  const t=(n,l)=>[ofic?k[n]:px+n,l], so=(c,...x)=>c?x:[];
+  return [['Preparar a etapa',[...so(g,t('conf','Conflitos de interesse')),t('insc','Inscritos'),...so(g&&ir,t('ir','Instruções de Regata')),...so(g,t('docs','Documentos'))]],
+    ['Dia da prova',[...so(cr,t('sinais','Sinais em terra'),t('chegadas','Chegadas')),...so(g,t('hlim','Hora limite protestos'),t('ped','Pedidos')),...so(g&&cp,t('agua','Na água')),...so(g,t('avc','Avisos aos concorrentes'))]]]; }
+/* Conteúdo de cada separador de comissão, igual para oficiais e ARVS. com ('cr'/'cp') só é usado pela ARVS, que recebe todos os pedidos. */
+function corpoCom(st,n,com){
+  const so=s=>s.id===st.id;
+  if(n==='agua'||n==='conf') return !JURI.full?(loadPedidos(),'<p class="mute">A carregar…</p>'):JURI.full.err?`<div class="msg err">Não foi possível ler os dados (${esc(JURI.full.err)}).</div>`:(n==='agua'?cardOTW(st):cardConflitos(st))+'<div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>';
+  if(n==='hlim') return secHoraLimite(so,true);
+  if(n==='chegadas') return draftBanner()+secChegadas(true);
+  if(n==='sinais') return secSinais(!!com);
+  if(n==='ir') return secIR(so);
+  if(n==='avc') return secAvc(so);
+  if(n==='docs') return secDocsDaEtapa(so,true);
+  if(n==='insc') return `<div class="card"><h2>Atletas inscritos</h2><p class="note">Só para consulta. A data de nascimento completa só se vê com sessão iniciada.</p>${clsTabs(V.cls,'data-cls',usaCls(classesDe(st)))}${tabAtletasLeitura(V.cls)}</div>`;
+  return secJuriGest(so,true,com)+(com&&JURI.full&&!JURI.full.err?cardAvisosWa(juriStage(st.id)):''); }
 /* Uma conta pode ter vários papéis (oficial, treinador, atleta): a barra «Vista» escolhe qual se mostra, cada um com as suas opções */
 const papeis = () => { const P=[]; if(V.role==='juiz'||(V.role==='coach'&&Object.keys(CAP.nom||{}).length>0)) P.push(['oficial','Oficial']); if(V.role==='coach'||V.role==='juiz') P.push(['treinador','Treinador']); if(temAtleta()) P.push(['atleta','Atleta']); return P; };
 const rolBar = P => `<div class="tabs" role="group" aria-label="Vista" style="margin-bottom:12px"><span class="mute" style="align-self:center;margin-right:8px;font-weight:700">Vista:</span>${P.map(([k,l])=>`<button class="tab" data-vista="${k}" aria-pressed="${k===V.vista}">${l}</button>`).join('')}</div>`;
@@ -2616,22 +2642,13 @@ function viewJuri(){
   const mine=S.stages.filter(isJuizDe);
   if(mine.length&&(!V.jIni||!mine.some(s=>s.id===V.stage))){ const nx=nextStage(); V.stage=(nx&&mine.some(s=>s.id===nx.id)?nx:mine[0]).id; V.jIni=true; }
   const st=mine.find(s=>s.id===V.stage), cp=!!st&&ehCP(st), cr=!!st&&ehCR(st);
-  const rowsJ=st?[['Preparar a etapa',[['j_nom','As minhas nomeações'],['j_conf','Conflitos de interesse'],['j_insc','Inscritos'],...(podeEditarIR(st)?[['j_ir','Instruções de Regata']]:[]),['j_docs','Documentos']]],
-    ['Dia da prova',[...(cr?[['sinais','Sinais em terra'],['chegadas','Chegadas']]:[]),['j_hlim','Hora limite protestos'],['juri','Pedidos'],...(cp?[['j_agua','Na água']]:[]),['j_avc','Avisos aos concorrentes']]]]:[];
+  const rowsJ=st?[['Preparar a etapa',[['j_nom','As minhas nomeações'],...linhasCom('',cr,cp,podeEditarIR(st))[0][1]]],linhasCom('',cr,cp,false)[1]]:[];
   const tabs=rowsJ.flatMap(r=>r[1]); if(temAtleta()) tabs.push(['eu','Eu, atleta']); 
   const sec=tabs.some(([k])=>k===V.sec)?V.sec:'juri';
   let body='';
   if(!st) body=cardNomeacoes();
-  else if(sec==='j_agua'||sec==='j_conf') body=!JURI.full?(loadPedidos(),'<p class="mute">A carregar…</p>'):JURI.full.err?`<div class="msg err">Não foi possível ler os dados (${esc(JURI.full.err)}).</div>`:(sec==='j_agua'?cardOTW(st):cardConflitos(st))+'<div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>';
-  else if(sec==='j_hlim') body=secHoraLimite(x=>x.id===st.id,true);
-  else if(sec==='chegadas') body=draftBanner()+secChegadas(true);
-  else if(sec==='sinais') body=secSinais();
-  else if(sec==='j_ir') body=secIR(s=>s.id===st.id);
-  else if(sec==='j_avc') body=secAvc(s=>s.id===st.id);
-  else if(sec==='j_docs') body=secDocsDaEtapa(s=>s.id===st.id,true);
-  else if(sec==='j_insc') body=`<div class="card"><h2>Atletas inscritos</h2><p class="note">Só para consulta. A data de nascimento completa só se vê com sessão iniciada.</p>${clsTabs(V.cls,'data-cls',usaCls(classesDe(st)))}${tabAtletasLeitura(V.cls)}</div>`;
   else if(sec==='j_nom') body=cardNomeacoes();
-  else body=secJuriGest(s=>s.id===st.id,true);
+  else body=corpoCom(st,sec==='juri'?'ped':sec.replace(/^j_/,''));
   return `<section class="band"><div class="wrap"><h1>${st?COMISSAO(st):'Comissões'}</h1><p class="note" style="margin-bottom:14px">${esc(CAP.me||'')}${st?' · '+esc(CARGOS[cargoEm(st)]||cargoEm(st)):''}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}
    ${mine.length>1?`<div class="tabs" role="group" aria-label="Etapa">${mine.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${esc(s.name)} · ${esc(cargoEm(s))}</button>`).join('')}</div>`:st?`<h2>${esc(st.name)}</h2>`:''}
@@ -2794,7 +2811,7 @@ document.addEventListener('click', async ev=>{
     S.docs=S.docs||[]; S.docs.push({id:'d'+Date.now().toString(36),type:$('#dType').value,title:ti,stage:$('#dStage').value,url:u}); await save('Documento publicado: '+ti); return; }
   if(a==='chgnovo'){ await chgCriar(); return; }
   if(a==='sinicar'){ const st=stage(V.stage); if(!st) return; let cod=(document.querySelector('[data-sinf="cod"]')||{}).value||SIN_PRE[0][0]; if(cod==='AP sobre nº') cod='AP sobre '+((document.querySelector('[data-sinf="n"]')||{}).value||'1'); const tx=((document.querySelector('[data-sinf="text"]')||{}).value||'').trim(); if(!tx){ V.msg=['err','Escreva uma mensagem curta.']; render(); return; } SIN.f={}; SIN.open=false; await sinCall('publicarSinal',st.id,cod,tx); return; }
-  if(a==='sinir'){ V.sec='sinais'; V.msg=null; V.editor=null; location.hash='#clubes'; return; }
+  if(a==='sinir'){ V.sec=isAdmin()?'cr_sinais':'sinais'; V.msg=null; V.editor=null; location.hash='#clubes'; return; }
   if(a==='sinimg'){ const st=stage(V.stage); if(st) await sinPartilharImagem(st); return; }
   if(a==='sinanular'){ const st=stage(V.stage); if(!st) return; const id=t.dataset.id; askConfirm('Cancelar este sinal? Use só se foi engano: deixa de aparecer ao público.',async()=>{ await sinCall('anularSinal',st.id,id); }); return; }
   if(a==='sinarriar'){ const st=stage(V.stage); if(!st) return; await sinCall('arriarSinal',st.id,t.dataset.id); return; }
@@ -3001,7 +3018,7 @@ document.addEventListener('click', async ev=>{
   if(a==='antinscrever'||a==='anttransf'){ await antAccao(a); return; }
   if(a==='saveadmin'){ readCal(); await save('Calendário atualizado'); return; }
   if(['provacls','delstage','nvadd','nvrm','nvsave','nvcancel'].includes(a)){ if(isAdmin()) await nvAccao(a,t); return; }
-  if(a==='restore'){ const d=readDraft(); if(d?.race){ openEditor(d.race); V.sec='chegadas'; V.stage=d.race.stage; V.cls=d.race.cls; } render(); return; }
+  if(a==='restore'){ const d=readDraft(); if(d?.race){ openEditor(d.race); V.sec=isAdmin()?'cr_chegadas':'chegadas'; V.stage=d.race.stage; V.cls=d.race.cls; } render(); return; }
   if(a==='dropdraft'){ clearDraft(); render(); return; }
   if(a==='dlgok'){ const f=V.pendingConfirm; V.pendingConfirm=null; closeDlg(); if(f) await f(); return; }
   if(a==='dlgno'){ V.pendingConfirm=null; closeDlg(); return; }
