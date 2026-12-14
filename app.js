@@ -571,6 +571,7 @@ function secJuriGest(stFilt,semTabs,com,clubMode){
    ${cpOk&&!leitura?cardAlertas(st):''}${semTabs?'':(cpOk&&!leitura?cardOTW(st):'')+(clubMode&&com!=='cp'?'':cardConflitos(st))}
    ${isAdmin()&&crOk&&!leitura?`<p class="note" style="margin:8px 0"><a href="${esc(location.href.split('#')[0])}#tv-${esc(st.id)}" target="_blank" rel="noopener">Abrir o ecrã para a TV do secretariado ↗</a> (audiências, decisões e avisos a passar sozinhos · só com a sessão da ARVS)</p>`:''}
    ${podePedirOficial(st)&&(cpOk||isAdmin())&&!leitura?formOficial(st):''}
+   ${JURI.apagOk&&JURI.apagOk.st===st.id?`<div class="msg ok">${esc(JURI.apagOk.txt)}</div>`:''}
    ${!list.length?'<div class="empty">Sem pedidos nesta etapa.</div>':pend.length?cartoes(pend.filter(p=>pedGrupo(p.tipo)!=='d')):'<div class="empty">Nada por tratar.</div>'}
    ${feitos.length?`<div class="row" style="margin:14px 0 6px"><button class="ghost sm" data-act="vertrat" aria-expanded="${!!V.verTrat}">${V.verTrat?'Esconder':'Mostrar'} pedidos já tratados (${feitos.length})</button></div>${V.verTrat?cartoes(feitos):''}`:''}
    <div class="row" style="margin-top:10px"><button class="ghost sm" data-act="pedreload">Atualizar</button></div>${com&&!(clubMode&&com==='org')?'':cardAvisosWa(st)}`; }
@@ -608,6 +609,17 @@ async function enviarOficial(){ const f=Object.assign({},JURI.of||{},{stage:V.st
     if(r.ok){ JURI.of={}; V.pedOf=false; JURI.full=null; JURI.q=null; V.msg=['ok',`Pedido registado: n.º ${r.n}.`+(r.aviso?` Publicado no Quadro de avisos: «${r.aviso}» (regra 60.3(b)).`:'')]; if(r.aviso) recarregarEstado().then(render).catch(()=>{}); }
     else JURI.oferr=r.code==='denied'?'Sem permissão para registar pedidos desta comissão nesta etapa.':r.code==='campos'?'Preencha «Feito por», tipo, classe e a descrição (pelo menos 10 caracteres).':'Não foi possível registar ('+r.code+').'; }
   catch(e){ JURI.oferr='Não foi possível registar: '+String(e&&e.message||e); } render(); }
+/* Apagar de vez um pedido: botão só na conta da ARVS (o servidor, apagarPedido, também recusa a todos os outros) */
+const btnApagar = p => { if(!isAdmin()||!p.podeDecidir) return ''; const x=(JURI.apag||{})[p.id];
+  return `<div class="row" style="margin-top:12px;justify-content:flex-end">${x&&x!=='busy'?`<span class="bad">${esc(x)}</span>`:''}<button class="sm ghost" style="color:#b91c1c" data-act="pedapagar" data-id="${p.id}" ${x==='busy'?'disabled':''}>${x==='busy'?'A apagar…':'Apagar pedido'}</button></div>`; };
+function apagarPed(id){ const p=((JURI.full&&JURI.full.pedidos)||[]).find(x=>x.id===id); if(!p) return;
+  askConfirm(`Apagar de vez o pedido n.º ${p.n} (${PED_TIPO[p.tipo]||p.tipo}, vela ${p.de&&p.de.sail||p.de&&p.de.name||'—'})? Saem também os avisos que publicou e é reposto o que tenha mudado nas classificações. Não se pode anular.`,async()=>{
+    const st=p.stage; JURI.apag=JURI.apag||{}; JURI.apag[id]='busy'; JURI.apagOk=null; render();
+    try{ const r=JSON.parse(await gasCall('apagarPedido',CAP.code||'',id));
+      if(r.ok){ delete JURI.apag[id]; await recarregarEstado(); JURI.full=null; JURI.q=null; JURI.apagOk={st,txt:`Pedido n.º ${r.n} apagado.${r.avisos?' Avisos retirados: '+r.avisos+'.':''}${r.reposto?' Classificações repostas.':''}`}; }
+      else JURI.apag[id]=r.code==='fn'?'O servidor ainda não tem esta função: falta fazer «Implementar» no Apps Script.':r.code==='denied'?'Só a ARVS pode apagar pedidos.':r.code==='naoexiste'?'Este pedido já não existe: carregue em «Atualizar».':'Não foi possível apagar ('+r.code+').'; }
+    catch(e){ JURI.apag[id]='Não foi possível apagar: '+String(e&&e.message||e); }
+    render(); }); }
 function cardPedidoCR(p){ const ed=p.podeDecidir, g=pedGrupo(p.tipo), c=p.contacto, v=k=>esc(pedVal(p,k));
   const sim=k=>`<select data-ped="${p.id}" data-f="${k}"><option value="">Não</option><option value="1" ${pedVal(p,k)?'selected':''}>Sim</option></select>`;
   if(g==='d') return cardDesist(p);
@@ -627,7 +639,7 @@ function cardPedidoCR(p){ const ed=p.podeDecidir, g=pedGrupo(p.tipo), c=p.contac
      ${g==='n'?'<p class="note">Depois de tomar nota, marque «Registada» e grave. Não altera as classificações.</p>':''}
      ${g==='s'?'<p class="note">Marque «Aprovado» ou «Recusado», escreva a resposta (a aprovação por escrito) e escolha se aparece no quadro. Os nomes dos tripulantes não ficam públicos.</p>':''}
      ${g==='r'?'<p class="note">Erro de código (DNF, OCS, RET…): acrescente a linha, marque «Classificação corrigida» e grave. Erro de ordem de chegada: Chegadas → etapa → classe → «Editar» na regata, e depois marque aqui «Classificação corrigida» (ou «Sem alteração») e escreva a resposta.</p>':''}
-     <div class="row"><button class="pri" data-act="pedsave" data-id="${p.id}">Gravar</button></div>`:''}</div>`; }
+     <div class="row"><button class="pri" data-act="pedsave" data-id="${p.id}">Gravar</button></div>`:''}${btnApagar(p)}</div>`; }
 function cardDesist(p){ const ed=p.podeDecidir, v=k=>esc(pedVal(p,k)), c=p.contacto, aberto=p.estado==='recebido';
   return `<div class="card pedcard"${aberto?' style="border-left:4px solid #dc2626"':''}><h3>${pedNum(p)} · vela ${esc(p.de.sail)} · ${esc(cls(p.cls)?.name||p.cls)} · ${esc(p.race)}${idvTxt(p)}</h3>
    <p class="note">${esc(p.de.name)} (${esc(p.de.club)}) · entregue ${esc(fmtDia(p.at))} <b>${esc(String(p.at).slice(11,16))}</b> · <b>${esc(estTxt(p))}</b></p>
@@ -638,7 +650,7 @@ function cardDesist(p){ const ed=p.podeDecidir, v=k=>esc(pedVal(p,k)), c=p.conta
    ${ed?`${aberto?`<div class="row" style="margin:8px 0"><button class="pri" data-act="retconf" data-id="${p.id}">Confirmar RET nas classificações</button></div>`:''}
      <details ${aberto?'':'open'}><summary>Estado e resposta</summary><div class="grid2"><label class="fld"><span>Estado</span><select data-ped="${p.id}" data-f="estado">${PED_EST_GRUPO.d.map(k=>`<option value="${k}" ${pedVal(p,'estado')===k?'selected':''}>${estTxt({tipo:p.tipo,estado:k})}</option>`).join('')}</select></label></div>
      <label class="fld"><span>Resposta</span><textarea data-ped="${p.id}" data-f="resposta" rows="2" maxlength="4000">${v('resposta')}</textarea></label>
-     <div class="row"><button class="sm" data-act="pedsave" data-id="${p.id}">Gravar</button></div></details>`:''}</div>`; }
+     <div class="row"><button class="sm" data-act="pedsave" data-id="${p.id}">Gravar</button></div></details>`:''}${btnApagar(p)}</div>`; }
 /* Identidade de quem entregou: data de nascimento confirmada no servidor; «sem» = o atleta não tem data na inscrição */
 const idvTxt=p=>p.por?'':p.idv==='sem'?' <span class="badge" style="background:#fef3c7;color:#92400e" title="O atleta não tem data de nascimento na inscrição: não foi possível confirmar quem entregou">⚠ identidade não verificada</span>':p.idv==='ok'?' <span class="mute" style="font-size:13px;font-weight:400" title="Data de nascimento confirmada com a inscrição">✓ identidade confirmada</span>':'';
 /* Alertas: 3 erros seguidos na data de nascimento ao entregar em nome de um atleta (só os oficiais veem; nunca bloqueia) */
@@ -657,7 +669,7 @@ function cardPedido(p){ if(pedGrupo(p.tipo)!=='a') return cardPedidoCR(p); const
    ${pedCruz(p)}
    ${cf.length?`<div class="msg warn">Conflito de interesse declarado: ${cf.map(esc).join('; ')}</div>`:''}
    ${p.dec&&(p.dec.curta||p.dec.texto)?`<div class="row" style="margin:6px 0"><button class="sm ghost" data-act="pedpdf" data-id="${p.id}">PDF da decisão</button></div>`:''}
-   ${ed?pqAcoes(p):''}</div>`; }
+   ${ed?pqAcoes(p):''}${btnApagar(p)}</div>`; }
 /* ---------- Ações rápidas nos pedidos à Comissão de Protestos: marcar audiência e decidir ---------- */
 const PQ_RES={pen:'Penalizar barco(s)',imp:'Improcedente',repc:'Reparação concedida',repr:'Reparação recusada',adv:'Advertência',outra:'Outra'};
 const PQ_LINHAS=m=>m==='pen'||m==='repc'||m==='outra';
@@ -2883,6 +2895,7 @@ document.addEventListener('click', async ev=>{
   if(a==='pedreload'){ await rascFlushAll(); JURI.full=null; render(); return; }
   if(a==='retconf'){ const id=t.dataset.id; (JURI.edit[id]=JURI.edit[id]||{}).estado='registado'; await pedGravar(id); return; }
   if(a==='pedsave'){ await pedGravar(t.dataset.id); return; }
+  if(a==='pedapagar'){ apagarPed(t.dataset.id); return; }
   if(a==='przsave'){ await prazoGravar(); return; }
   if(a==='przver'){ V.przDia=($('#przDia')||{}).value||hojeISO(); render(); return; }
   if(a==='przaplicar'){ const v=(document.querySelector('[data-prz="*"]')||{}).value||''; document.querySelectorAll('[data-prz]').forEach(x=>{ if(x.dataset.prz!=='*') x.value=v; }); return; }
