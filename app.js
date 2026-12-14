@@ -1012,7 +1012,7 @@ async function docOfEnviar(st,file,meta){
   JURI.docbusy=false; render(); }
 
 /* ---------- Sinais em terra (painel «Sinais da CR» no topo da etapa) ----------
-   Lista S.sinais = [{id,stage,at,cod,text,by,fim}]. Içar = publicar; arriar = marcar o fim. Publicam: ARVS, clube organizador e membros nomeados da CR (PCR/MCR). */
+   Lista S.sinais = [{id,stage,at,cod,text,by,fim,cls}] (cls = ids das classes; sem cls = todas). Içar = publicar; arriar = marcar o fim. Publicam: ARVS, clube organizador e membros nomeados da CR (PCR/MCR). */
 const SIN_PRE=[['Delta','Sair para a água.'],['AP','Regatas adiadas. Aguardar em terra.'],['AP sobre nº','Regatas adiadas por 1 hora. Aguardar em terra.'],['AP sobre H','Regatas adiadas. Novos sinais em terra em breve.'],['AP sobre A','Regatas adiadas. Não há mais regatas hoje.'],
   ['N','Regatas anuladas.'],['N sobre H','Regatas anuladas. Novos sinais em terra em breve.'],['N sobre A','Regatas anuladas. Não há mais regatas hoje.'],
   ['L','Há um aviso novo no Quadro Oficial de Avisos.'],['Y','Uso obrigatório de colete salva-vidas (regra 40).'],['Outro','']];
@@ -1046,14 +1046,22 @@ function bandeiraSvg(l,h){ const W=44,H=32,id='sf'+(++SIN_ID); l=String(l||'').t
 function sinFlagArr(cod,h){ const L={DELTA:'D'}; return String(cod||'').split(/\s+sobre\s+/i).map(x=>{ x=x.trim().toUpperCase(); return L[x]||x; }).map(x=>bandeiraSvg(x,h)).filter(Boolean); }
 function sinBandeiras(cod,h){ const sv=sinFlagArr(cod,h||34); return sv.length?`<span class="sinfls">${sv.join('')}</span>`:''; }
 
+/* Sinais por classe. AP, N e Delta substituem-se uns aos outros dentro da mesma classe; L, Y e «Outro» somam-se. */
+const sinCls=(st,x)=>{ const L=classesDe(st).map(c=>c.id), k=(x&&x.cls)||[]; return k.length?L.filter(id=>k.includes(id)):L; };
+const sinNomes=ids=>ids.map(id=>(cls(id)||{}).name||id).join(', ');
+const sinPara=(st,x)=>(x.cls||[]).length?sinNomes(x.cls):'Todas as classes';
+const sinDeEstado=cod=>/^(Delta|AP|N)(\s|$)/.test(String(cod||''));
+// sinais içados que o novo sinal (para as classes «alvo») vem substituir
+const sinChoques=(st,cod,alvo)=>sinDeEstado(cod)?sinDaEtapa(st).filter(x=>!x.fim&&!x.anul&&sinDeEstado(x.cod)).map(x=>({x,com:sinCls(st,x).filter(id=>alvo.includes(id))})).filter(o=>o.com.length):[];
+
 /* Imagem dos sinais ativos (para partilhar no WhatsApp: o texto da ligação não leva imagens) */
 function sinQuebra(t,n){ const out=[]; let l=''; String(t||'').split(/\s+/).forEach(w=>{ if((l+' '+w).trim().length>n){ if(l) out.push(l); l=w; } else l=(l+' '+w).trim(); }); if(l) out.push(l); return out; }
 function sinSvgImagem(st,at){ const W=720, fh=64; let y=96, corpo='';
   at.forEach(x=>{ const fl=sinFlagArr(x.cod,fh); let fy=y;
     fl.forEach(f=>{ const m=f.match(/^<svg[^>]*?height="(\d+)"[^>]*?width="(\d+)"/), hh=m?+m[1]:fh, ww=m?+m[2]:fh; corpo+=`<svg x="36" y="${fy}" width="${ww}" height="${hh}">${f}</svg>`; fy+=hh+8; });
-    const altF=Math.max(fy-y,fh), tl=sinQuebra(x.text,30), tx=230;
-    corpo+=`<text x="${tx}" y="${y+30}" font-family="Arial,Helvetica,sans-serif" font-size="32" font-weight="700" fill="#0b3d5c">${esc(x.cod)}</text>`+tl.map((l,i)=>`<text x="${tx}" y="${y+68+i*34}" font-family="Arial,Helvetica,sans-serif" font-size="27" fill="#111">${esc(l)}</text>`).join('')+`<text x="${tx}" y="${y+68+tl.length*34+6}" font-family="Arial,Helvetica,sans-serif" font-size="22" fill="#666">Içado às ${esc(sinHora(x.at))}</text>`;
-    y+=Math.max(altF,68+tl.length*34+30)+26; corpo+=`<line x1="36" x2="${W-36}" y1="${y-14}" y2="${y-14}" stroke="#e5c9a0"/>`; });
+    const altF=Math.max(fy-y,fh), pl=(x.cls||[]).length?sinQuebra('Para: '+sinNomes(x.cls),34):['Todas as classes'], tl=sinQuebra(x.text,30), tx=230, py=y+68+tl.length*34+6, hy=py+pl.length*30;
+    corpo+=`<text x="${tx}" y="${y+30}" font-family="Arial,Helvetica,sans-serif" font-size="32" font-weight="700" fill="#0b3d5c">${esc(x.cod)}</text>`+tl.map((l,i)=>`<text x="${tx}" y="${y+68+i*34}" font-family="Arial,Helvetica,sans-serif" font-size="27" fill="#111">${esc(l)}</text>`).join('')+pl.map((l,i)=>`<text x="${tx}" y="${py+i*30}" font-family="Arial,Helvetica,sans-serif" font-size="24" font-weight="700" fill="#b4540a">${esc(l)}</text>`).join('')+`<text x="${tx}" y="${hy}" font-family="Arial,Helvetica,sans-serif" font-size="22" fill="#666">Içado às ${esc(sinHora(x.at))}</text>`;
+    y+=Math.max(altF,68+tl.length*34+30+pl.length*30)+26; corpo+=`<line x1="36" x2="${W-36}" y1="${y-14}" y2="${y-14}" stroke="#e5c9a0"/>`; });
   const H=y+50;
   return {W,H,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff7ec"/><rect x="3" y="3" width="${W-6}" height="${H-6}" rx="18" fill="none" stroke="#d9822b" stroke-width="6"/><text x="36" y="58" font-family="Arial,Helvetica,sans-serif" font-size="30" font-weight="700" fill="#0b3d5c">Sinais em terra · ${esc(st.name)}</text>${corpo}<text x="36" y="${H-24}" font-family="Arial,Helvetica,sans-serif" font-size="20" fill="#666">Campeonato do Algarve · ARVS · ${esc(new Date().toLocaleDateString('pt-PT'))}</text></svg>`}; }
 async function sinImagemBlob(st,at){ const {W,H,svg}=sinSvgImagem(st,at); const u=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
@@ -1072,16 +1080,24 @@ function cardSinais(st,gest){ const L=sinDaEtapa(st,gest), at=L.filter(x=>!x.fim
   const cod0=f.cod||SIN_PRE[0][0], isN=cod0==='AP sobre nº', nh=f.n||'1', codEf=isN?'AP sobre '+nh:cod0, txtDef=isN?`Regatas adiadas por ${nh} ${nh==='1'?'hora':'horas'}. Aguardar em terra.`:((SIN_PRE.find(x=>x[0]===cod0)||[])[1]||'');
   if(!at.length&&!hist.length&&!pode) return '';
   return `<div class="sinais${at.length?' ativo':''}"><h2>🚩 Sinais da CR</h2>
-   ${at.length?at.map(x=>`<div class="sin"><div class="sin-fl">${sinBandeiras(x.cod,34)}<span class="sin-cod">${esc(x.cod)}</span></div><div><b>${esc(x.text||'')}</b><div class="note" style="margin:2px 0 0">Içado às ${esc(sinHora(x.at))}${x.by?' · '+esc(x.by):''}</div></div>${pode?`<div class="sin-bt"><button class="sm ghost" data-act="sinarriar" data-id="${esc(x.id)}">Arriar</button><button class="sm ghost" data-act="sinanular" data-id="${esc(x.id)}" title="Foi engano: remove o sinal para o público">Cancelar</button></div>`:''}</div>`).join(''):'<p class="mute" style="margin:4px 0">Sem sinais em terra neste momento.</p>'}
-   ${hist.length?`<details style="margin-top:6px"><summary>Histórico de hoje (${hist.length})</summary><ul class="sinhis">${hist.map(x=>`<li${x.anul?' class="sin-anul"':''}>${sinBandeiras(x.cod,16)} <b>${esc(x.cod)}</b> ${esc(x.text||'')} <span class="mute">· ${x.anul?'anulado às '+esc(sinHora(x.anul))+' (engano)':'das '+esc(sinHora(x.at))+' às '+esc(sinHora(x.fim))}</span></li>`).join('')}</ul></details>`:''}
+   ${at.length?at.map(x=>`<div class="sin"><div class="sin-fl">${sinBandeiras(x.cod,34)}<span class="sin-cod">${esc(x.cod)}</span></div><div><b>${esc(x.text||'')}</b><div class="sin-para">${esc(sinPara(st,x))}</div><div class="note" style="margin:2px 0 0">Içado às ${esc(sinHora(x.at))}${x.by?' · '+esc(x.by):''}</div></div>${pode?`<div class="sin-bt"><button class="sm ghost" data-act="sinarriar" data-id="${esc(x.id)}">Arriar</button><button class="sm ghost" data-act="sinanular" data-id="${esc(x.id)}" title="Foi engano: remove o sinal para o público">Cancelar</button></div>`:''}</div>`).join(''):'<p class="mute" style="margin:4px 0">Sem sinais em terra neste momento.</p>'}
+   ${hist.length?`<details style="margin-top:6px"><summary>Histórico de hoje (${hist.length})</summary><ul class="sinhis">${hist.map(x=>`<li${x.anul?' class="sin-anul"':''}>${sinBandeiras(x.cod,16)} <b>${esc(x.cod)}</b> ${esc(x.text||'')} <span class="mute">· ${esc(sinPara(st,x))} · ${x.anul?'anulado às '+esc(sinHora(x.anul))+' (engano)':'das '+esc(sinHora(x.at))+' às '+esc(sinHora(x.fim))}</span></li>`).join('')}</ul></details>`:''}
    ${pode&&at.length?`<p style="margin:8px 0 0"><button class="sm sinwa" data-act="sinimg">Partilhar imagem no WhatsApp</button></p>`:''}
    ${pode&&etapaConfirmada(st.id)?'<p class="note" style="margin-top:8px">Etapa confirmada: já não se içam sinais. Para içar de novo, reabra a etapa em «Chegadas».</p>':''}
    ${pode&&!etapaConfirmada(st.id)?`<details style="margin-top:8px"${SIN.busy||SIN.open?' open':''}><summary>Içar um sinal</summary>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><span class="sin-prev">${sinBandeiras(codEf,30)}</span><select data-sinf="cod">${SIN_PRE.map(([c])=>`<option ${((f.cod||SIN_PRE[0][0])===c)?'selected':''}>${esc(c)}</option>`).join('')}</select>
      ${isN?`<select data-sinf="n" aria-label="Horas de adiamento">${[1,2,3,4,5,6,7,8,9].map(k=>`<option value="${k}" ${String(nh)===String(k)?'selected':''}>${k} h</option>`).join('')}</select>`:''}<input data-sinf="text" value="${esc(f.text!==undefined?f.text:txtDef)}" placeholder="Mensagem curta" maxlength="160" style="min-width:18em;flex:1">
-     <button class="pri" data-act="sinicar" ${SIN.busy?'disabled':''}>${SIN.busy?'A gravar…':'Içar'}</button></div>
+     ${SIN.q?'':`<button class="pri" data-act="sinicar" ${SIN.busy?'disabled':''}>${SIN.busy?'A gravar…':'Içar'}</button>`}</div>
+    ${formSinCls(st)}${perguntaSin(st)}
     <p class="note">Aparece logo na página da etapa, com a hora. Se o sinal tiver valor formal (alteração às IR, por exemplo), publique também no Quadro de avisos.</p></details>`:''}</div>`; }
-const SIN={f:{},busy:false};
+const SIN={f:{},busy:false,q:null};
+function formSinCls(st){ const L=classesDe(st), sel=(SIN.f||{}).cls||[]; if(L.length<2) return '';
+  const chip=(v,nome,on)=>`<button type="button" class="chip" data-act="sincls" data-id="${esc(v)}" aria-pressed="${on}">${esc(nome)}</button>`;
+  return `<div class="row sin-cls" role="group" aria-label="Classes a que o sinal se aplica"><span>Para:</span>${chip('','Todas as classes',!sel.length)}${L.map(c=>chip(c.id,c.name,sel.includes(c.id))).join('')}</div>`; }
+function perguntaSin(st){ const q=SIN.q; if(!q||q.stage!==st.id) return '';
+  const oque=sinChoques(st,q.cod,q.alvo).map(o=>`o ${o.x.cod} para ${sinNomes(o.com)}`).join(' e ');
+  return `<div class="msg warn sin-q" role="alert"><b>Arriar ${esc(oque)}?</b><div class="row" style="margin-top:8px"><button class="pri" data-act="sinsim">Sim, arriar e içar ${esc(q.cod)}</button><button class="sm ghost" data-act="sinnao">Não, içar e manter os dois</button><button class="sm ghost" data-act="sincancela">Voltar atrás</button></div></div>`; }
+async function sinIcar(st,q,tirar){ SIN.f={}; SIN.q=null; SIN.open=false; await sinCall('publicarSinal',st.id,q.cod,q.tx,q.cls,tirar); }
 function secSinais(semTabs){ const ok=S.stages.filter(podeSinal); if(!ok.length) return '<div class="empty">Não tem etapas em que possa içar sinais.</div>';
   if(!ok.some(s=>s.id===V.stage)) V.stage=ok[0].id; const st=stage(V.stage);
   return `${ok.length>1&&!semTabs?stageSelect(podeSinal):''}<p class="note" style="margin:8px 0">Os sinais içados aparecem logo na página da etapa, para todos, com a bandeira e a hora.</p>${cardSinais(st,true)}<p><a href="#sinais-${esc(st.id)}">Ver como o público vê ↗</a></p>`; }
@@ -1116,7 +1132,7 @@ function viewTV(){
     ...pag('Decisões da Comissão de Protestos',dec,p=>`<tr><td class="tvn">${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${velas(p)}</td><td><b>${esc(p.dec||PED_EST[p.estado]||p.estado)}</b></td></tr>`,['N.º','Classe · regata','Velas','Decisão'])];
   const otwT=((JURI.q&&JURI.q.otw)||[]), otwL=otwT.filter(x=>x.stage===st.id).sort((a,b)=>otwKey(b).localeCompare(otwKey(a)));
   if(otwL.length) slides.push(...pag('Penalizações na água (Apêndice P)',otwL,x=>{ const n=otwOrd(otwT,x); return `<tr><td>${x.dia===hojeISO()?'Hoje':esc(fmtDia(x.dia))} ${esc(x.hora||'')}</td><td>${esc(cls(x.cls)?.name||x.cls||'')}${x.race?' · '+esc(x.race):''}</td><td class="tvn">${esc(x.sail)}</td><td>${esc(x.regra||'42')}</td><td class="tvh"${n>=2?' style="color:#f87171"':''}>${ordTxt(n)}</td></tr>`; },['Quando','Classe · regata','Vela','Regra','Penalização']));
-  { const sa=sinDaEtapa(st).filter(x=>!x.fim); if(sa.length) slides.unshift({tit:'Sinais em terra',html:sa.map(x=>`<div class="tvav"><div class="tvl">Içado às ${esc(sinHora(x.at))}</div>${sinBandeiras(x.cod,110)}<div><b style="font-size:1.6em">${esc(x.cod)}</b> · ${esc(x.text||'')}</div></div>`).join('')}); }
+  { const sa=sinDaEtapa(st).filter(x=>!x.fim); if(sa.length) slides.unshift({tit:'Sinais em terra',html:sa.map(x=>`<div class="tvav"><div class="tvl">Içado às ${esc(sinHora(x.at))} · ${esc(sinPara(st,x))}</div>${sinBandeiras(x.cod,110)}<div><b style="font-size:1.6em">${esc(x.cod)}</b> · ${esc(x.text||'')}</div></div>`).join('')}); }
   if(pen.length) slides.push(...pag('Penalizações declaradas',pen,p=>`<tr><td class="tvn">${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de)}</td><td>${esc(PED_PEN[p.pen]||'')}</td></tr>`,['N.º','Classe · regata','Vela','Penalização']));
   if(avs.length) slides.push({tit:'Quadro de avisos',html:avs.map(n=>`<div class="tvav"><div class="tvl">${esc(new Date(n.at).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))}</div><b>${esc(n.title)}</b>${n.text?`<div style="white-space:pre-wrap">${esc(n.text)}</div>`:''}</div>`).join('')});
   const s=slides[TV.i%slides.length], prz=prazosHoje(JURI.q&&JURI.q.prazos,st.id), prazo=prz.length?prz.map(x=>(prz.length>1||x.txt!=='todas as classes'?x.txt+' ':'')+x.h).join(' · '):'';
@@ -1148,7 +1164,7 @@ document.addEventListener('input', ev=>{ const t=ev.target;
   if(t.dataset&&t.dataset.pf){ JURI.form[t.dataset.pf]=t.value; if(t.dataset.pf==='_eu'){ ['cls','sail','ld','nome','_acls'].forEach(k=>delete JURI.form[k]); }
     if(t.dataset.pf==='tipo'||t.dataset.pf==='cls'||t.dataset.pf==='_eu'||t.dataset.pf==='_por') render(); return; }
   if(t.dataset&&t.dataset.ed&&V.editor){ V.editor[t.dataset.ed]=t.value; return; }
-  if(t.dataset&&t.dataset.sinf){ SIN.f=SIN.f||{}; if(t.dataset.sinf==='cod'){ SIN.f={cod:t.value}; SIN.open=true; render(); } else if(t.dataset.sinf==='n'){ SIN.f={cod:'AP sobre nº',n:t.value}; SIN.open=true; render(); } else SIN.f.text=t.value; return; }
+  if(t.dataset&&t.dataset.sinf){ SIN.f=SIN.f||{}; if(t.dataset.sinf==='cod'){ SIN.f={cod:t.value,cls:(SIN.f||{}).cls}; SIN.q=null; SIN.open=true; render(); } else if(t.dataset.sinf==='n'){ SIN.f={cod:'AP sobre nº',n:t.value,cls:(SIN.f||{}).cls}; SIN.q=null; SIN.open=true; render(); } else SIN.f.text=t.value; return; }
   if(t.dataset&&t.dataset.docf){ JURI.docf=JURI.docf||{}; JURI.docf[t.dataset.docf]=t.value; return; }
   if(t.dataset&&t.dataset.otw){ JURI.otwf=JURI.otwf||{}; const k=t.dataset.otw; JURI.otwf[k]=t.value; if(k==='cumpriu'||k==='sail'){ delete JURI.otwf.code; const c=document.querySelector('[data-otw="code"]'); if(c) c.value=otwSugere(otwNOrd(JURI.otwf),JURI.otwf.cumpriu); } return; }
   if(t.dataset&&t.dataset.po){ JURI.of=JURI.of||{}; JURI.of[t.dataset.po]=t.value; return; }
@@ -2906,7 +2922,15 @@ document.addEventListener('click', async ev=>{
   if(a==='adddoc'){ const u=$('#dUrl').value.trim(), ti=$('#dTitle').value.trim(); if(!ti||!okUrl(u)){ V.msg=['err','Indica o título e um link que comece por https://']; render(); return; }
     S.docs=S.docs||[]; S.docs.push({id:'d'+Date.now().toString(36),type:$('#dType').value,title:ti,stage:$('#dStage').value,url:u}); await save('Documento publicado: '+ti); return; }
   if(a==='chgnovo'){ await chgCriar(); return; }
-  if(a==='sinicar'){ const st=stage(V.stage); if(!st) return; let cod=(document.querySelector('[data-sinf="cod"]')||{}).value||SIN_PRE[0][0]; if(cod==='AP sobre nº') cod='AP sobre '+((document.querySelector('[data-sinf="n"]')||{}).value||'1'); const tx=((document.querySelector('[data-sinf="text"]')||{}).value||'').trim(); if(!tx){ V.msg=['err','Escreva uma mensagem curta.']; render(); return; } SIN.f={}; SIN.open=false; await sinCall('publicarSinal',st.id,cod,tx); return; }
+  if(a==='sincls'){ const st=stage(V.stage); if(!st) return; const id=t.dataset.id, L=classesDe(st).map(c=>c.id); let k=(SIN.f||{}).cls||[];
+    k=!id?[]:k.includes(id)?k.filter(x=>x!==id):[...k,id]; if(k.length===L.length) k=[];
+    const tx=(document.querySelector('[data-sinf="text"]')||{}).value; SIN.f={...SIN.f,cls:k}; if(tx!==undefined) SIN.f.text=tx; SIN.q=null; SIN.open=true; render(); return; }
+  if(a==='sinicar'){ const st=stage(V.stage); if(!st) return; let cod=(document.querySelector('[data-sinf="cod"]')||{}).value||SIN_PRE[0][0]; if(cod==='AP sobre nº') cod='AP sobre '+((document.querySelector('[data-sinf="n"]')||{}).value||'1'); const tx=((document.querySelector('[data-sinf="text"]')||{}).value||'').trim(); if(!tx){ V.msg=['err','Escreva uma mensagem curta.']; render(); return; }
+    const k=(SIN.f||{}).cls||[], q={stage:st.id,cod,tx,cls:k,alvo:sinCls(st,{cls:k})}; V.msg=null;
+    if(sinChoques(st,cod,q.alvo).length){ SIN.q=q; SIN.f={...SIN.f,text:tx}; SIN.open=true; render(); return; }
+    await sinIcar(st,q,[]); return; }
+  if(a==='sinsim'||a==='sinnao'){ const st=stage(V.stage), q=SIN.q; if(!st||!q||q.stage!==st.id) return; await sinIcar(st,q,a==='sinsim'?sinChoques(st,q.cod,q.alvo).map(o=>o.x.id):[]); return; }
+  if(a==='sincancela'){ SIN.q=null; render(); return; }
   if(a==='sinir'){ V.sec=isAdmin()?'cr_sinais':'sinais'; V.msg=null; V.editor=null; location.hash='#clubes'; return; }
   if(a==='sinimg'){ const st=stage(V.stage); if(st) await sinPartilharImagem(st); return; }
   if(a==='sinanular'){ const st=stage(V.stage); if(!st) return; const id=t.dataset.id; askConfirm('Cancelar este sinal? Use só se foi engano: deixa de aparecer ao público.',async()=>{ await sinCall('anularSinal',st.id,id); }); return; }
