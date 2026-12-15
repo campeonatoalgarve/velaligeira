@@ -1170,13 +1170,14 @@ document.addEventListener('input', ev=>{ const t=ev.target;
   if(t.dataset&&t.dataset.po){ JURI.of=JURI.of||{}; JURI.of[t.dataset.po]=t.value; return; }
   if(t.dataset&&(t.dataset.cf==='velas'||t.dataset.cf==='texto')){ JURI.cf[t.dataset.cf]=t.value; return; }
   if(t.dataset&&t.dataset.ped){ const id=t.dataset.ped; (JURI.edit[id]=JURI.edit[id]||{})[t.dataset.f]=t.value; rascAgendar(id); } });
+function cartaoEtapa(s){ return `<a class="stage" href="#etapas" data-gostage="${s.id}"><b>${pontua(s)?nEtapa(s)+'. ':''}${esc(s.name)}</b>
+   <div class="meta">${esc(clubName(s.club)||'Clube a definir')}</div><div class="meta">${esc(s.dates||'Datas a definir')}</div>
+   <div class="row" style="margin-top:6px"><span class="badge ${stageStatus(s)}">${esc(stageStatusTxt(s))}</span>${s.prova?'<span class="badge b-par">Fora do ranking</span>':s.par?'<span class="badge b-par">PAR Optimist</span>':''}</div><span class="go">${S.races.some(r=>r.stage===s.id)?'Ver classificações →':'Ver etapa →'}</span></a>`; }
 function viewInicio(){
   return `<section class="hero band"><div class="wrap"><h1>Campeonato do Algarve de Vela Ligeira ${esc(S.season)}</h1>
    <p>${etapas().length===7?'Sete':etapas().length} etapas, de Lagos a Vila Real de Santo António. Classificações publicadas no fim de cada regata, primeiro como provisórias e confirmadas no fim do dia.</p>
    <div class="coast" id="coast"></div></div></section>${noticeBand()}
-  <section class="band"><div class="wrap"><h2>Calendário</h2><div class="stages">${S.stages.map((s,i)=>`<a class="stage" href="#etapas" data-gostage="${s.id}"><b>${pontua(s)?nEtapa(s)+'. ':''}${esc(s.name)}</b>
-   <div class="meta">${esc(clubName(s.club)||'Clube a definir')}</div><div class="meta">${esc(s.dates||'Datas a definir')}</div>
-   <div class="row" style="margin-top:6px"><span class="badge ${stageStatus(s)}">${esc(stageStatusTxt(s))}</span>${s.prova?'<span class="badge b-par">Fora do ranking</span>':s.par?'<span class="badge b-par">PAR Optimist</span>':''}</div><span class="go">${S.races.some(r=>r.stage===s.id)?'Ver classificações →':'Ver etapa →'}</span></a>`).join('')}</div></div></section>`;
+  <section class="band"><div class="wrap"><h2>Calendário</h2><div class="stages">${S.stages.filter(s=>!s.prova).map(cartaoEtapa).join('')}</div>${S.stages.some(s=>s.prova)?`<h3 style="margin:22px 0 0">Provas fora do ranking</h3><div class="stages" style="margin-top:10px">${S.stages.filter(s=>s.prova).map(cartaoEtapa).join('')}</div>`:''}</div></section>`;
 }
 function descTxt(list){ const f=list.findIndex(x=>x>0); if(f<0) return 'sem descartes';
   return `1 descarte a partir de ${f+1} regatas`; }
@@ -1548,10 +1549,11 @@ function readStageList(){ const st=slStage(); if(!st) return; S.out=S.out||{}; c
 function viewEtapas(){
   if(!stage(V.stage)) V.stage=S.stages[0].id;
   const st=stage(V.stage), CL=usaCls(classesDe(st)); const T=etapaTable(V.cls,V.stage); V.pdf=null; const c=cls(V.cls);
-  const lg=st.club&&(S.logos||{})[st.club];
+  const lg=st.club&&Object.assign({},LOGO_BASE,S.logos||{})[st.club];
   const logoBox=lg?`<figure class="stagelogo"><img src="${lg}" alt="Logótipo ${esc(clubName(st.club))}" width="112" height="112"><figcaption>${esc(clubName(st.club))}</figcaption></figure>`:'';
   return `<section class="band"><div class="wrap"><div class="stagehead"><div class="sh-main"><h1>Etapas</h1>
-   <div class="tabs" role="group" aria-label="Etapa">${S.stages.map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${pontua(s)?nEtapa(s)+'. ':''}${esc(s.name)}</button>`).join('')}</div>
+   <div class="tabs" role="group" aria-label="Etapa">${S.stages.filter(pontua).map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${nEtapa(s)}. ${esc(s.name)}</button>`).join('')}</div>
+   ${S.stages.some(s=>s.prova)?`<div class="tabs" role="group" aria-label="Provas fora do ranking" style="margin-top:-4px"><span class="mute" style="align-self:center;font-size:13px">Fora do ranking:</span>${S.stages.filter(s=>s.prova).map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${esc(s.name)}</button>`).join('')}</div>`:''}
    <p class="note">${esc(clubName(st.club))} · ${esc(st.dates||'datas a definir')} ${st.prova?'· não pontua para o ranking':st.par?'· conta como PAR (Optimist Infantil e Juvenil)':''} · <span class="badge ${stageStatus(st)}">${esc(stageStatusTxt(st))}</span></p></div>${logoBox}</div>
    ${cardSinais(st)}${podeSinal(st)?`<p style="margin:-6px 0 10px"><button class="sm ghost" data-act="sinir">Gerir sinais (içar, arriar, cancelar) →</button></p>`:''}
    ${(()=>{ if(V.etabStage!==st.id){ V.etabStage=st.id; V.etab=V.etabPedido||etabInicial(st); V.etabPedido=null; } const nv=novosQuadro(st);
