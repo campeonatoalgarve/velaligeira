@@ -19,14 +19,18 @@ function partirMod(T){
   ['stages','classes','rankings'].forEach(k=>arr(k,x=>modDe(x)===MOD));
   arr('races',r=>daSt(r&&r.stage)); ['notices','docs','sinais'].forEach(k=>arr(k,daItem));
   obj('entries',daCl); obj('present',daSt); obj('out',daSt);
-  if(MOD==='cru'){ O.__season=T.season; T.season=T.seasonCru||T.season; }   // nos cruzeiros, a época à vista é a dos cruzeiros
+  if(MOD==='cru'){ O.__season=T.season; T.season=T.seasonCru||T.season;   // nos cruzeiros, a época à vista é a dos cruzeiros
+    O.__rules=T.rules; T.rules=regrasCru(T.rulesCru); }   // e os descartes também são os deles (rulesCru)
   return O; }
+/* Descartes dos cruzeiros (regulamento): 0 até 3, 1 com 4 ou mais. Na etapa conta por regata; no ranking do Campeonato, por prova. */
+function regrasCru(r){ const de=l=>Array.isArray(l)&&l.length?l.slice():[0,0,0,1]; return {etapa:de(r&&r.etapa), ranking:de(r&&r.ranking)}; }
 /* Estado completo para gravar: cópia do que está à vista + o que ficou posto de lado. Nos cruzeiros, o que se cria aqui leva mod:'cru'. */
 function juntarMod(T){
   if(MOD==='cru'){ const marca=x=>{ if(x&&typeof x==='object'&&!x.mod) x.mod='cru'; };
     ['stages','classes','rankings'].forEach(k=>(T[k]||[]).forEach(marca)); ['notices','docs'].forEach(k=>(T[k]||[]).forEach(x=>{ if(x&&!x.stage) marca(x); })); }
   if('__season' in OUTRA){ T.seasonCru=T.season; T.season=OUTRA.__season; }
-  Object.keys(OUTRA).forEach(k=>{ if(k==='__season') return; const b=OUTRA[k]; if(Array.isArray(b)) T[k]=(Array.isArray(T[k])?T[k]:[]).concat(b); else T[k]=Object.assign({},b,(T[k]&&typeof T[k]==='object')?T[k]:{}); });
+  if('__rules' in OUTRA){ T.rulesCru=T.rules; T.rules=OUTRA.__rules; }
+  Object.keys(OUTRA).forEach(k=>{ if(k==='__season'||k==='__rules') return; const b=OUTRA[k]; if(Array.isArray(b)) T[k]=(Array.isArray(T[k])?T[k]:[]).concat(b); else T[k]=Object.assign({},b,(T[k]&&typeof T[k]==='object')?T[k]:{}); });
   return T; }
 let OUTRA=partirMod(S);
 /* Histórico desta modalidade. As tabelas de cruzeiros das épocas antigas (Cruzeiros ORC, ORC Sportboat, Cruzeiros NHC, Cruzeiros)
@@ -123,7 +127,7 @@ const stageOrder = id => S.stages.findIndex(s=>s.id===id);
 function racesOf(clsId, stageId){
   return S.races.filter(r=>r.cls===clsId && (!stageId||r.stage===stageId)).sort((a,b)=>stageOrder(a.stage)-stageOrder(b.stage)||a.n-b.n);
 }
-function raceLabel(r){ if(!pontua(stage(r.stage))) return (stage(r.stage)?.code||'')+String(r.n).padStart(2,'0'); const all=racesOf(r.cls).filter(x=>pontua(stage(x.stage))); const i=all.indexOf(r); return (stage(r.stage)?.code||'')+String(i+1).padStart(2,'0'); }
+function raceLabel(r){ if(r.prova) return stage(r.stage)?.code||stage(r.stage)?.name||''; if(!pontua(stage(r.stage))) return (stage(r.stage)?.code||'')+String(r.n).padStart(2,'0'); const all=racesOf(r.cls).filter(x=>pontua(stage(x.stage))); const i=all.indexOf(r); return (stage(r.stage)?.code||'')+String(i+1).padStart(2,'0'); }
 function entriesWithResult(rs){ const s=new Set(); rs.forEach(r=>r.results.forEach(x=>{ if(x.e&&x.code!=='DNC') s.add(x.e); })); return s; }
 function etapaTable(clsId, stageId){
   const rs=racesOf(clsId,stageId); if(!rs.length) return null;
@@ -133,7 +137,18 @@ function etapaTable(clsId, stageId){
 }
 const parStages = () => etapas().filter(st=>st.par).map(st=>st.id);
 const hasPar = clsId => /^o(inf|juv)$/.test(clsId);
+/* Cruzeiros: cada prova (etapa) vale um resultado, o lugar na classificação dessa prova. Só entram os barcos que fizeram
+   pelo menos uma regata no Campeonato; quem falta a uma prova leva DNC = esses barcos + 1. */
+function rankingPorProva(clsId){
+  const races=etapas().map(st=>{ const t=etapaTable(clsId,st.id); if(!t) return null;
+    const com=entriesWithResult(t.races); let ant=null;
+    return {stage:st.id, cls:clsId, n:1, prova:true, status:t.races.every(r=>r.status==='confirmada')?'confirmada':'provisoria',
+      results:t.rows.filter(x=>com.has(x.id)).map(x=>{ const tie=ant===x.rank; ant=x.rank; return {e:x.id,tie}; })}; }).filter(Boolean);
+  if(!races.length) return null;
+  return {races, ...scoreSeries([...entriesWithResult(races)], races, S.rules.ranking)};
+}
 function rankingTable(clsId, par=false){
+  if(MOD==='cru') return rankingPorProva(clsId);
   const ps=parStages(); const rs=racesOf(clsId).filter(r=>pontua(stage(r.stage))&&(!par||ps.includes(r.stage))); if(!rs.length) return null;
   const ids=entriesWithResult(rs);
   Object.entries(S.present).forEach(([stId,p])=>{ if(!pontua(stage(stId))||(par&&!ps.includes(stId))) return; S.entries[clsId].forEach(e=>{ if(p[e.id]) ids.add(e.id); }); });
@@ -1220,8 +1235,10 @@ function viewInicio(){
    <div class="coast" id="coast"></div></div></section>${noticeBand()}
   <section class="band"><div class="wrap"><h2>Calendário</h2><div class="stages">${S.stages.filter(s=>!s.prova).map(cartaoEtapa).join('')}</div>${S.stages.some(s=>s.prova)?`<h3 style="margin:22px 0 0">Provas fora do ranking</h3><div class="stages" style="margin-top:10px">${S.stages.filter(s=>s.prova).map(cartaoEtapa).join('')}</div>`:''}</div></section>`;
 }
-function descTxt(list){ const f=list.findIndex(x=>x>0); if(f<0) return 'sem descartes';
-  return `1 descarte a partir de ${f+1} regatas`; }
+function descTxt(list,un='regatas'){ const f=list.findIndex(x=>x>0); if(f<0) return 'sem descartes';
+  return `1 descarte a partir de ${f+1} ${un}`; }
+/* O ranking conta regatas na vela ligeira e provas nos cruzeiros */
+const UN_RK = MOD==='cru'?'provas':'regatas';
 function clsTabs(cur, attr='data-cls', list=clsCampeonato()){ return `<div class="tabs" role="group" aria-label="Classe">${list.map(c=>`<button class="tab" ${attr}="${c.id}" aria-pressed="${c.id===cur}">${esc(c.name)}</button>`).join('')}</div>`; }
 function catChips(clsId){ const c=cls(clsId); if(!c?.cats?.length) return ''; return `<div class="tabs" role="group" aria-label="Categoria"><button class="chip" data-cat="" aria-pressed="${!V.cat}">Geral</button>${c.cats.map(k=>`<button class="chip" data-cat="${k}" aria-pressed="${V.cat===k}">${k}</button>`).join('')}</div>`; }
 /* Categorias por idade: contam os anos que o atleta faz no ano em que a etapa se realiza.
@@ -1265,7 +1282,7 @@ function resultTable(clsId, T, labelFn){
   let rows=T.rows; const ent=id=>entryById(clsId,id), yr=tableYear(T), ecats=id=>entCats(clsId,ent(id),yr), one=T.races.every(r=>r.stage===T.races[0]?.stage)?T.races[0]?.stage:null;
   if(V.cat) rows=rows.filter(r=>ecats(r.id).includes(V.cat));
   if(!rows.length) return '<div class="empty">Ninguém nesta categoria.</div>';
-  const heads=T.races.map(r=>`<th class="n" title="${esc(stage(r.stage)?.name)} · regata ${r.n}${r.status!=='confirmada'?' · provisória':''}">${esc(labelFn(r))}${r.status!=='confirmada'?'*':''}</th>`).join('');
+  const heads=T.races.map(r=>`<th class="n" title="${esc(stage(r.stage)?.name)}${r.prova?'':' · regata '+r.n}${r.status!=='confirmada'?' · provisória':''}">${esc(labelFn(r))}${r.status!=='confirmada'?'*':''}</th>`).join('');
   return `<div class="scroll"><table><thead><tr><th class="n">${V.cat?'Cat.':'Pos.'}</th>${V.cat?'<th class="n">Geral</th>':''}<th class="stick">Atleta</th><th>Vela</th><th>Clube</th><th>Cat.</th>${heads}<th class="n">Total</th><th class="n">Líq.</th></tr></thead><tbody>
    ${rows.map((r,i)=>{ const e=ent(r.id); return `<tr class="${r.rank<=3&&!V.cat?'top3':''}"><td class="n pos">${V.cat?i+1:r.rank}</td>${V.cat?`<td class="n">${r.rank}</td>`:''}<td class="stick big">${esc(e.name)}</td><td>${esc(sailAt(e,one))}</td><td>${esc(e.club)}</td><td>${esc(ecats(r.id).join(' · '))}</td>
      ${r.pts.map((p,k)=>`<td class="r ${r.disc[k]?'d':''}">${r.disc[k]?'('+fmt(p)+')':fmt(p)}${r.codes[k]?`<span class="c">${esc(r.codes[k])}</span>`:''}</td>`).join('')}<td class="n">${fmt(r.total)}</td><td class="n big">${fmt(r.nett)}</td></tr>`; }).join('')}
@@ -1477,7 +1494,7 @@ async function exportZip(btn){
       const R=withRk&&pontua(st)&&rankingTable(c.id);
       if(R) for(const k of cats){ V.cat=k; const tb=htmlTable(resultTable(c.id,R,raceLabel)); if(!tb) continue;
         const prov=R.races.some(r=>r.status!=='confirmada');
-        const M={title:`Ranking ${S.season} · ${c.name}${k?' · '+k:''}`,sub:`${R.races.length} regatas · ${R.discards} descarte(s)${prov?' · * regata provisória, sujeita a protestos':''}`,file:`Ranking ${S.season} ${c.name} ${k}`};
+        const M={title:`Ranking ${S.season} · ${c.name}${k?' · '+k:''}`,sub:`${R.races.length} ${UN_RK} · ${R.discards} descarte(s)${prov?' · * regata provisória, sujeita a protestos':''}`,file:`Ranking ${S.season} ${c.name} ${k}`};
         files.push({name:pdfName(M.file),data:new Uint8Array(buildPdf(jsPDF,M,tableData(tb)).output('arraybuffer'))}); }
     }
   }catch(e){ console.log('zip',e); Object.assign(V,keep); return done('Erro ao gerar. Tente de novo.'); }
@@ -1494,8 +1511,8 @@ function viewRanking(){
   const rkTabs=hasPar(V.cls)?`<div class="tabs" role="group" aria-label="Tipo de ranking"><button class="chip" data-rk="ca" aria-pressed="${!par}">Campeonato do Algarve</button><button class="chip" data-rk="par" aria-pressed="${par}">Ranking PAR (Provas de Apuramento Regional)</button></div>`:'';
   const parNote=par?`<p class="note">Conta só as etapas que são PAR Optimist: ${pn.length?esc(pn.join(', ')):'ainda nenhuma definida'}.</p>`:'';
   return `<section class="band"><div class="wrap"><h1>${lbl} ${esc(S.season)}</h1>${clsTabs(V.cls)}${rkTabs}${parNote}${catChips(V.cls)}
-   ${T?`<div class="notebar"><p class="note">${esc(c.name)} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).${prov?' * Regata provisória, sujeita a protestos.':''}</p>${pdfBtn({title:`${lbl} ${S.season} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)${prov?' · * regata provisória, sujeita a protestos':''}`,file:`${lbl} ${S.season} ${c.name} ${V.cat}`,key:`${par?'rkpar':'rk'}:${c.id}:${V.cat}`})}${blwBtn({cls:V.cls,par})}</div>${resultTable(V.cls,T,raceLabel)}`:`<div class="empty">${par?'Ainda não há regatas em etapas PAR nesta época.':'Ainda não há regatas desta classe nesta época.'}</div>`}
-   <p class="note" style="margin-top:16px">Pontuação pelo Apêndice A das Regras de Regata à Vela. Etapa: ${descTxt(S.rules.etapa)}. Ranking: ${descTxt(S.rules.ranking)}.</p></div></section>`;
+   ${T?`<div class="notebar"><p class="note">${esc(c.name)} · ${T.races.length} ${UN_RK} · ${T.rows.length} atletas · ${T.discards} descarte(s).${prov?' * Regata provisória, sujeita a protestos.':''}</p>${pdfBtn({title:`${lbl} ${S.season} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${T.races.length} ${UN_RK} · ${T.rows.length} atletas · ${T.discards} descarte(s)${prov?' · * regata provisória, sujeita a protestos':''}`,file:`${lbl} ${S.season} ${c.name} ${V.cat}`,key:`${par?'rkpar':'rk'}:${c.id}:${V.cat}`})}${blwBtn({cls:V.cls,par})}</div>${resultTable(V.cls,T,raceLabel)}`:`<div class="empty">${par?'Ainda não há regatas em etapas PAR nesta época.':'Ainda não há regatas desta classe nesta época.'}</div>`}
+   <p class="note" style="margin-top:16px">Pontuação pelo Apêndice A das Regras de Regata à Vela. Etapa: ${descTxt(S.rules.etapa)}. Ranking: ${descTxt(S.rules.ranking,UN_RK)}${MOD==='cru'?' (cada prova vale um resultado)':''}.</p></div></section>`;
 }
 /* ---------- Inscritos por etapa: todos os inscritos da época (e os novos), menos os retirados pelos treinadores ---------- */
 const stageStarted = st => S.races.some(r=>r.stage===st.id);
@@ -2491,7 +2508,7 @@ function secAdmin(part){
   const nm=id=>CAP.names[id]||'Utilizador';
   const cAcessos=`<div class="card"><h2>Pedidos de acesso</h2>${pend.length?pend.map(([id,p])=>`<div class="row" style="margin:6px 0"><b>${esc(nm(id))}</b> → ${esc(clubName(p.club))} <button class="sm pri" data-act="approve" data-id="${id}">Aprovar</button><button class="sm ghost" data-act="reject" data-id="${id}">Recusar</button></div>`).join(''):'<p class="mute">Sem pedidos.</p>'}
    <h3>Utilizadores dos clubes</h3>${users.length?users.map(([id,u])=>`<div class="row" style="margin:6px 0">${esc(nm(id))} · ${esc(clubName(u.club))} <button class="sm ghost" data-act="rmuser" data-id="${id}">Retirar acesso</button></div>`).join(''):'<p class="mute">Ainda nenhum. Partilhe a página como Editor com cada clube; ao abrirem, pedem acesso aqui.</p>'}</div>`;
-  const cRegras=`<div class="card"><h2>Regras de descarte</h2><label class="f">Etapa (lista Sailwave)<input id="rEt" value="${esc(S.rules.etapa.join(','))}"></label><label class="f" style="margin-top:8px">Ranking<input id="rRk" value="${esc(S.rules.ranking.join(','))}"></label></div>`;
+  const cRegras=`<div class="card"><h2>Regras de descarte</h2><label class="f">Etapa (lista Sailwave)<input id="rEt" value="${esc(S.rules.etapa.join(','))}"></label><label class="f" style="margin-top:8px">${MOD==='cru'?'Ranking (conta por prova)':'Ranking'}<input id="rRk" value="${esc(S.rules.ranking.join(','))}"></label></div>`;
   const cPdfs=`<div class="card" style="margin-top:18px"><h2>PDFs públicos</h2><p class="note">Os PDF das classificações ficam na pasta pública do Google Drive. Sempre que alguém com sessão grava alterações, os PDFs que mudaram são atualizados automaticamente (mantêm o mesmo link). Na página, qualquer pessoa pode também descarregar o PDF de cada classificação.</p>${CAP.gas?`<div class="row" style="margin-top:8px"><button data-act="pdfdrive">Atualizar PDFs no Drive agora</button><span class="note pdfst">${V.pdfStatus?' · '+esc(V.pdfStatus):''}</span></div>`:''}
    <label class="f" style="margin-top:8px">Link da pasta partilhada (Google Drive)<input id="pdfLink" value="${esc(S.pdfLink||'')}" placeholder="https://drive.google.com/drive/folders/..."></label>
    <div class="row" style="margin-top:8px"><button class="pri" data-act="savepdflink">Gravar link</button>${CAP.downloads?`<select id="pdfStage">${S.stages.filter(x=>S.races.some(r=>r.stage===x.id)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><label class="row" style="gap:6px"><input type="checkbox" id="pdfRank" checked> com ranking</label><button data-act="pdfzip">Descarregar .zip da etapa</button>`:''}</div></div>`;
