@@ -1583,8 +1583,8 @@ function viewHistorico(){
   if(V.hcat&&!hcats.includes(V.hcat)) V.hcat='';
   const hrows=hc?(V.hcat?hc.rows.filter(r=>(r.cats||[]).includes(V.hcat)):hc.rows):[];
   const hchips=hcats.length?`<div class="tabs" role="group" aria-label="Categoria"><button class="chip" data-hcat="" aria-pressed="${!V.hcat}">Geral</button>${hcats.map(k=>`<button class="chip" data-hcat="${esc(k)}" aria-pressed="${V.hcat===k}">${esc(k)}</button>`).join('')}</div>`:'';
-  const hname=(hc||ho)?.name||'', hb=x=>`<div class="notebar">${x}${pdfBtn({season:H.season,title:`Ranking final · ${hname}${V.hcat?' · '+V.hcat:''}`,sub:x.replace(/<[^>]+>/g,''),file:`Ranking final ${H.season} ${hname}${V.hcat?' '+V.hcat:''}`,key:`h:${H.season}:${V.hcls}${V.hcat?':'+V.hcat:''}`})}${hc&&isAdmin()&&CAP.code?`<button class="sm ghost" data-act="blwh" data-bh="${V.hseason}" data-bhc="${esc(hc.id)}" type="button" title="Ficheiro para abrir no Sailwave">Sailwave (.blw)</button>`:''}</div>`;
-  if(hc) body=`${hb(`<p class="note">${hrows.length} atletas${V.hcat?' ('+esc(V.hcat)+')':''} · ${hc.races.length} regatas · classificação final (Sailwave).</p>`)}<div class="scroll"><table><thead><tr><th class="n">${V.hcat?'Cat.':'Pos.'}</th>${V.hcat?'<th class="n">Geral</th>':''}<th class="stick">Atleta</th><th>Vela</th><th>Clube</th><th>Cat.</th>${hc.races.map(r=>`<th class="n">${esc(r)}</th>`).join('')}<th class="n">Total</th><th class="n">Líq.</th></tr></thead><tbody>
+  const hname=(hc||ho)?.name||'', hb=x=>`<div class="notebar">${x}${pdfBtn({season:H.season,title:`Ranking final · ${hname}${V.hcat?' · '+V.hcat:''}`,sub:x.replace(/<[^>]+>/g,''),file:`Ranking final ${H.season} ${hname}${V.hcat?' '+V.hcat:''}`,key:`h:${H.season}:${V.hcls}${V.hcat?':'+V.hcat:''}`})}${hc&&hc.unit!=='provas'&&isAdmin()&&CAP.code?`<button class="sm ghost" data-act="blwh" data-bh="${V.hseason}" data-bhc="${esc(hc.id)}" type="button" title="Ficheiro para abrir no Sailwave">Sailwave (.blw)</button>`:''}</div>`;
+  if(hc) body=`${hb(`<p class="note">${hrows.length} atletas${V.hcat?' ('+esc(V.hcat)+')':''} · ${hc.races.length} ${hc.unit||'regatas'} · classificação final${hc.unit?'':' (Sailwave)'}.</p>`)}<div class="scroll"><table><thead><tr><th class="n">${V.hcat?'Cat.':'Pos.'}</th>${V.hcat?'<th class="n">Geral</th>':''}<th class="stick">Atleta</th><th>Vela</th><th>Clube</th><th>Cat.</th>${hc.races.map(r=>`<th class="n">${esc(r)}</th>`).join('')}<th class="n">Total</th><th class="n">Líq.</th></tr></thead><tbody>
     ${hrows.map((r,i)=>`<tr class="${(V.hcat?i+1:r.rank)<=3?'top3':''}"><td class="n pos">${V.hcat?i+1:r.rank}</td>${V.hcat?`<td class="n">${r.rank}</td>`:''}<td class="stick big">${esc(r.name)}</td><td>${esc(r.sail)}</td><td>${esc(r.club)}</td><td>${esc(r.cats.join(' · '))}</td>${r.r.map(x=>{ if(typeof x==='string'){ const d=x[0]==='(', t=d?x.slice(1,-1):x, i=t.indexOf(' '); x=[i<0?t:t.slice(0,i), i<0?'':t.slice(i+1), d]; } return `<td class="r ${x[2]?'d':''}">${x[2]?'('+esc(x[0])+')':esc(x[0])}${x[1]?`<span class="c">${esc(x[1])}</span>`:''}</td>`; }).join('')}<td class="n">${esc(r.total)}</td><td class="n big">${esc(r.nett)}</td></tr>`).join('')}</tbody></table></div>`;
   if(ho) body=`${hb(`<p class="note">${ho.rows.length} embarcações · ${ho.provas.length} provas · ${esc(ho.name)}.</p>`)}<div class="scroll"><table><thead><tr><th class="n">Pos.</th><th class="stick">Embarcação</th><th>Clube</th><th>Skipper</th>${ho.provas.map(p=>`<th class="n">${esc(p)}</th>`).join('')}<th class="n">Total</th><th class="n">Líq.</th></tr></thead><tbody>
     ${ho.rows.map((r,i)=>`<tr class="${i<3?'top3':''}"><td class="n pos">${i+1}</td><td class="stick big">${esc(r.boat)}</td><td>${esc(r.club)}</td><td>${esc(r.skipper)}</td>${r.cells.map(c=>`<td class="r ${c.disc?'d':''}">${c.disc?'('+fmt(c.v)+')':fmt(c.v)}${(c.code||(c.dnc?'DNC':''))?`<span class="c">${esc(c.code||'DNC')}</span>`:''}</td>`).join('')}<td class="n">${fmt(r.total)}</td><td class="n big">${fmt(r.nett)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -2193,30 +2193,40 @@ function histTabela(id,nome,clsId,T,labelFn){ const yr=tableYear(T), one=T.races
     return {rank:r.rank, sail:sailAt(e,one)||'', name:e.name, club:e.club||'', cats:entCats(clsId,e,yr), total:fmt(r.total), nett:fmt(r.nett),
       r:r.pts.map((p,k)=>{ const t=fmt(p)+(r.codes[k]?' '+r.codes[k]:''); return r.disc[k]?'('+t+')':t; })}; })}; }
 const provasComResultados = () => S.stages.filter(st=>st.prova&&stageStarted(st));
-function historicoDaEpoca(provas){
+/* O fecho desta página é o da vela ligeira: o que for de cruzeiros («mod:'cru'») fica de fora. */
+const daLigeira = x => !!x && x.mod!=='cru';
+const rkDoFecho = () => rkLista().filter(r=>daLigeira(r)&&rkClasses(r).length);
+const rkPorConfirmar = r => rkEtapas(r).some(st=>S.races.some(x=>x.stage===st.id&&x.status!=='confirmada'));
+function histRanking(r,nome,k){ const T=rkTabela(r,nome); if(!T) return null;
+  return {id:'rk-'+r.id+'-'+k, name:r.nome+' · '+nome, unit:r.contagem==='prova'?'provas':'regatas', races:T.cols, rows:T.rows.map(x=>(
+    {rank:x.rank, sail:x.e.sail||'', name:x.e.name, club:x.e.club||'', cats:x.e.cats||[], total:fmt(x.total), nett:fmt(x.nett),
+     r:x.pts.map((p,i)=>{ const t=fmt(p)+(x.codes[i]?' '+x.codes[i]:''); return x.disc[i]?'('+t+')':t; })}))}; }
+function historicoDaEpoca(provas, rks=[]){
   const out=[];
   clsCampeonato().forEach(c=>{ const T=rankingTable(c.id); if(T) out.push(histTabela(c.id,c.name,c.id,T,raceLabel));
     const P=hasPar(c.id)?rankingTable(c.id,true):null; if(P) out.push(histTabela(c.id+'-par',c.name+' · PAR',c.id,P,raceLabel)); });
   provasComResultados().filter(st=>provas.includes(st.id)).forEach(st=>classesDe(st).forEach(c=>{ const T=etapaTable(c.id,st.id); if(T) out.push(histTabela(st.id+'-'+c.id,st.name+' · '+c.name,c.id,T,r=>'R'+r.n)); }));
+  rkDoFecho().filter(r=>rks.includes(r.id)).forEach(r=>rkClasses(r).forEach((nome,k)=>{ const T=histRanking(r,nome,k); if(T) out.push(T); }));
   return {season:S.season, classes:out}; }
 const epocaSeguinte = s => { const a=+String(s).slice(0,4); return a?`${a+1}/${String((a+2)%100).padStart(2,'0')}`:''; };
-const porConfirmar = () => S.races.filter(r=>pontua(stage(r.stage))&&r.status!=='confirmada');
-function fechoForm(){ if(!V.fecho||V.fecho.season!==S.season) V.fecho={season:S.season, nova:epocaSeguinte(S.season), provas:{}, et:{}}; return V.fecho; }
+const porConfirmar = () => S.races.filter(r=>pontua(stage(r.stage))&&daLigeira(stage(r.stage))&&r.status!=='confirmada');
+function fechoForm(){ if(!V.fecho||V.fecho.season!==S.season) V.fecho={season:S.season, nova:epocaSeguinte(S.season), provas:{}, rks:{}, et:{}}; return V.fecho; }
 function secEpoca(){
-  const F=fechoForm(), pc=porConfirmar(), H=historicoDaEpoca([]), semRegatas=etapas().filter(st=>!stageStarted(st));
+  const F=fechoForm(), pc=porConfirmar(), H=historicoDaEpoca([]), semRegatas=etapas().filter(st=>daLigeira(st)&&!stageStarted(st));
   const nomes=[...new Set(pc.map(r=>`${stage(r.stage).name} · ${cls(r.cls)?.name} R${r.n}`))];
   const bloqueio=!CAP.gas?'Só disponível com sessão iniciada na página.':pc.length?`Há ${pc.length} regata(s) do campeonato por confirmar: ${nomes.slice(0,8).join('; ')}${nomes.length>8?'…':''}.`:!H.classes.length?'Ainda não há resultados nesta época.':'';
-  const provas=provasComResultados();
+  const provas=provasComResultados().filter(daLigeira), rks=rkDoFecho();
   return `<div class="card"><h2>Fechar a época ${esc(S.season)}</h2>
-   <p class="note">Ao fechar: o ranking final (e o PAR) passa para o Histórico e abre a época nova sem inscritos, regatas, avisos, sinais, documentos das etapas nem pedidos ao júri. Clubes, utilizadores, regras de descarte e documentos gerais mantêm-se. Antes de mexer, é guardada uma cópia de segurança no Drive. <b>Não há botão para voltar atrás.</b></p>
+   <p class="note">Ao fechar: o ranking do Campeonato (e o PAR) e o que marcar abaixo passam para o Histórico e abre a época nova sem inscritos, regatas, avisos, sinais, documentos das etapas nem pedidos ao júri. Clubes, utilizadores, regras de descarte e documentos gerais mantêm-se. Antes de mexer, é guardada uma cópia de segurança no Drive. <b>Não há botão para voltar atrás.</b></p>
    ${bloqueio?`<div class="msg warn">${esc(bloqueio)}</div>`:''}
    ${semRegatas.length&&!bloqueio?`<div class="msg warn">Atenção: ${semRegatas.length} etapa(s) sem regatas (${esc(semRegatas.map(s=>s.name).join(', '))}).</div>`:''}
    <h3>Vai para o Histórico</h3><p class="note">${H.classes.length?H.classes.map(c=>`${esc(c.name)} (${c.rows.length})`).join(' · '):'Nada por agora.'}</p>
+   ${rks.length?`<p class="note">Rankings: marque os que também ficam no Histórico.</p>${rks.map(r=>`<label class="row" style="gap:6px"><input type="checkbox" data-frk="${esc(r.id)}" ${F.rks[r.id]!==false?'checked':''}> ${esc(r.nome)}${rkPorConfirmar(r)?' <span class="mute">(tem regatas por confirmar)</span>':''}</label>`).join('')}`:''}
    ${provas.length?`<p class="note">Provas fora do ranking: marque as que também ficam no Histórico.</p>${provas.map(st=>`<label class="row" style="gap:6px"><input type="checkbox" data-fprova="${st.id}" ${F.provas[st.id]?'checked':''}> ${esc(st.name)}</label>`).join('')}`:''}
    <h3>Época nova</h3><label class="f">Época<input id="fNova" value="${esc(F.nova)}" style="width:8em"></label>
    <p class="note">Marque as etapas que se mantêm e escreva as datas (pode deixar em branco e preencher depois, em «Calendário e regras», onde também acrescenta etapas novas).</p>
    <div class="scroll"><table><thead><tr><th>Manter</th><th>Etapa</th><th>Clube</th><th>Datas</th></tr></thead><tbody>
-   ${etapas().map(st=>{ const x=F.et[st.id]||{on:true,dates:''}; return `<tr><td><input type="checkbox" data-fet="${st.id}" ${x.on?'checked':''} aria-label="manter"></td><td>${esc(st.name)}${st.par?' <span class="mute">PAR</span>':''}</td><td>${esc(st.club||'a definir')}</td><td><input data-fdat="${st.id}" value="${esc(x.dates)}" placeholder="ex.: 30 e 31 jan 2028" style="width:14em"></td></tr>`; }).join('')}</tbody></table></div>
+   ${etapas().filter(daLigeira).map(st=>{ const x=F.et[st.id]||{on:true,dates:''}; return `<tr><td><input type="checkbox" data-fet="${st.id}" ${x.on?'checked':''} aria-label="manter"></td><td>${esc(st.name)}${st.par?' <span class="mute">PAR</span>':''}</td><td>${esc(st.club||'a definir')}</td><td><input data-fdat="${st.id}" value="${esc(x.dates)}" placeholder="ex.: 30 e 31 jan 2028" style="width:14em"></td></tr>`; }).join('')}</tbody></table></div>
    <div class="row" style="margin-top:12px"><button class="pri" data-act="fecharepoca" ${bloqueio?'disabled':''}>Fechar a época ${esc(S.season)}</button></div></div>${cardReabrir()}`;
 }
 /* Por precaução: desfazer o último fecho, a partir das cópias que o servidor guardou. */
@@ -2240,11 +2250,12 @@ async function pedirReabrir(){
 }
 function readFecho(){ const F=fechoForm(), n=document.getElementById('fNova'); if(n) F.nova=n.value.trim();
   document.querySelectorAll('[data-fprova]').forEach(i=>F.provas[i.dataset.fprova]=i.checked);
+  document.querySelectorAll('[data-frk]').forEach(i=>F.rks[i.dataset.frk]=i.checked);
   document.querySelectorAll('[data-fet]').forEach(i=>{ const d=document.querySelector(`[data-fdat="${i.dataset.fet}"]`); F.et[i.dataset.fet]={on:i.checked, dates:d?d.value.trim():''}; });
   return F; }
 const FECHO_ERR={denied:'A sessão expirou ou não tem permissão. Saia e entre outra vez.',busy:'O servidor está ocupado. Tente outra vez.',conflict:'Alguém gravou alterações entretanto. Confirme os dados e carregue outra vez.',epoca:'Escreva a época nova no formato 2027/28 (posterior à atual).',provisorias:'Há regatas por confirmar.',etapas:'Marque pelo menos uma etapa.',semcopia:'Não há cópia do último fecho para repor.',fn:'O servidor ainda não tem esta função: falta fazer «Implementar» no Apps Script.'};
 async function pedirFecho(){
-  const F=readFecho(), et=etapas().filter(st=>F.et[st.id]?.on);
+  const F=readFecho(), et=etapas().filter(st=>daLigeira(st)&&F.et[st.id]?.on);
   const erro=m=>{ V.msg=['err',m]; render(); };
   if(!/^20\d\d\/\d\d$/.test(F.nova)||F.nova<=S.season) return erro(FECHO_ERR.epoca);
   if(!et.length) return erro(FECHO_ERR.etapas);
@@ -2252,7 +2263,7 @@ async function pedirFecho(){
     V.msg=['warn','A fechar a época… não feche a página.']; render();
     try{
       await recarregarEstado();
-      const d={rev:S.rev||0, nova:F.nova, historico:historicoDaEpoca(Object.keys(F.provas).filter(k=>F.provas[k])), etapas:et.map(st=>({de:st.id, dates:F.et[st.id].dates}))};
+      const d={rev:S.rev||0, nova:F.nova, historico:historicoDaEpoca(Object.keys(F.provas).filter(k=>F.provas[k]), rkDoFecho().filter(r=>F.rks[r.id]!==false).map(r=>r.id)), etapas:et.map(st=>({de:st.id, dates:F.et[st.id].dates}))};
       const r=JSON.parse(await gasCall('fecharEpoca',CAP.code||'',d));
       if(!r.ok) return erro(FECHO_ERR[r.code]||'Não foi possível fechar a época ('+r.code+').');
       delete S.history; HIST.p=null; IR.m={}; await recarregarEstado();
