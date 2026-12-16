@@ -3771,6 +3771,11 @@ try{ const p=JSON.parse(CA_POS||'null'), h=(location.hash||'').slice(1);
     if(p.sec) V.sec=p.sec; if(p.stage) V.jIni=true; POS=p; if(p.rk) V.rk=p.rk; if(p.hseason!=null) V.hseason=p.hseason; if(p.hcls) V.hcls=p.hcls;
     render(); } }catch(e){}
 try{ const sv=JSON.parse(sessionStorage.getItem('ca_view')||'null'); if(sv){ sessionStorage.removeItem('ca_view'); Object.assign(V,{sec:sv.sec,cls:sv.cls,stage:sv.stage}); V.backTo=sv.route; } }catch(e){}
+/* Arranque com a cópia guardada no navegador (index.html): quando chegam os dados do servidor, troca-os e volta a desenhar.
+   Se a pessoa estiver a escrever numa caixa, espera que saia dela para não perder o que escreveu. */
+if(window.DADOS_FRESCOS){ window.DADOS_FRESCOS.then(t=>{ const aplicar=()=>{ const a=document.activeElement; if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){ setTimeout(aplicar,1000); return; }
+    try{ const N=JSON.parse(t), H=S.history; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,N); if(H&&!N.history) S.history=H; BASE_TXT=JSON.stringify(N); render(); }catch(e){} };
+  aplicar(); }).catch(()=>{}); }
 if(window.GAS){ CAP.gas=true;
   CAP.downloads={save:async({filename,data})=>{ const u=URL.createObjectURL(data); const a=document.createElement('a'); a.href=u; a.download=filename; a.target='_blank'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(u); a.remove(); },60000); }};
   // Chegadas à mão: «Enter» na caixa da vela faz o mesmo que «+ Acrescentar chegada».

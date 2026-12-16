@@ -166,7 +166,9 @@ window.GAS = { modo: 'publico', api: 'https://script.google.com/macros/s/AKfycbz
 (function () {
   function erro(msg) { document.getElementById('root').innerHTML = '<div class="loading">' + msg + '</div>'; }
   /* app.js começa a descarregar já, em paralelo com os dados */
-  var appUrl = 'app.js?v=' + Math.floor(Date.now() / 60000).toString(36);
+  /* Versão do app.js: mudar a cada publicação (o navegador guarda o ficheiro e só o volta a descarregar quando muda). */
+  var VERSAO = '20261216a';
+  var appUrl = 'app.js?v=' + VERSAO;
   var pl = document.createElement('link'); pl.rel = 'preload'; pl.as = 'script'; pl.href = appUrl; document.head.appendChild(pl);
   /* Pedido ao servidor do Google com "pedidos de reserva": alguns pedidos ficam pendurados do lado
      do Google sem nunca chegarem ao script. Se não houver resposta em 4 s, lança outro pedido em
@@ -191,11 +193,35 @@ window.GAS = { modo: 'publico', api: 'https://script.google.com/macros/s/AKfycbz
     });
   };
   /* dados públicos SEM o histórico (o histórico vem à parte, só quando se abre «Histórico») */
-  var aviso = setTimeout(function () { erro('O servidor está a demorar a responder. A tentar de novo…'); }, 5000);
-  pedirGAS('publico').then(function (t) {
-    clearTimeout(aviso);
+  function arrancar(t) {
     var s = document.createElement('script'); s.type = 'application/json'; s.id = 'state'; s.textContent = t; document.body.appendChild(s);
     var a = document.createElement('script'); a.id = 'app'; a.src = appUrl; document.body.appendChild(a);
+  }
+  function guardarCopia(t) { try { localStorage.setItem('ca_pub', JSON.stringify({ at: Date.now(), t: t })); } catch (e) {} }
+  /* Última cópia dos dados públicos guardada neste navegador. Só para quem não tem sessão iniciada
+     (quem gere lê sempre os dados do servidor). Os sinais em terra nunca vêm da cópia. */
+  var copia = null;
+  try {
+    var semSessao = !localStorage.getItem('ca_ses') && !sessionStorage.getItem('ca_ses');
+    var c = semSessao && JSON.parse(localStorage.getItem('ca_pub') || 'null');
+    if (c && c.t && Date.now() - c.at < 30 * 864e5) { var d = JSON.parse(c.t); if (d && Array.isArray(d.stages)) { delete d.sinais; copia = JSON.stringify(d); } }
+  } catch (e) { copia = null; }
+  var frescos = pedirGAS('publico');
+  frescos.then(guardarCopia, function () {});
+  if (copia) {
+    /* Mostra já a cópia; o app.js troca pelos dados do servidor quando chegarem (window.DADOS_FRESCOS). */
+    var barra = document.createElement('div'); barra.id = 'barraDados';
+    barra.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:9999;background:rgba(20,40,70,.92);color:#fff;font:500 13px Barlow,sans-serif;padding:6px 14px;border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.3);pointer-events:none';
+    barra.textContent = 'A atualizar os dados…'; document.body.appendChild(barra);
+    window.DADOS_FRESCOS = frescos;
+    frescos.then(function () { barra.remove(); }, function () { barra.textContent = 'Sem ligação ao servidor: dados guardados neste dispositivo.'; });
+    arrancar(copia);
+    return;
+  }
+  var aviso = setTimeout(function () { erro('O servidor está a demorar a responder. A tentar de novo…'); }, 5000);
+  frescos.then(function (t) {
+    clearTimeout(aviso);
+    arrancar(t);
   }).catch(function () {
     clearTimeout(aviso);
     erro('Não foi possível carregar os dados. Recarregue a página dentro de momentos.');
