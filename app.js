@@ -2590,14 +2590,14 @@ function rkEtapasCard(){
 /* Provas criadas pelo clube (nunca etapas do campeonato) */
 function rkProvaCard(){
   if(isAdmin()) return '';
-  const N=V.rkp||(V.rkp=novaVazia()), minhas=S.stages.filter(st=>st.criador===V.club);
+  const N=V.rkp||(V.rkp=novaVazia()), minhas=S.stages.filter(st=>st.prova&&ehOrg(st,V.club)); /* o 2.º clube altera; só o criador apaga */
   const inp=(f,lab,ph='')=>`<label class="f">${lab}<input data-rkp="${f}" value="${esc(N[f]||'')}" placeholder="${ph}"></label>`;
   const opt=(v,t,sel)=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(t)}</option>`;
   const daEpoca=clsCampeonato().some(c=>c.id===N.sel);
   return `<div class="card" style="margin-top:14px"><h2>${N.edit?'Alterar prova':'Nova prova do clube'}</h2>
-   ${minhas.length?`<ul class="log">${minhas.map(st=>`<li><b>${esc(st.name)}</b> · ${esc(st.dates||'datas a definir')} · ${esc(orgTxt(st))} <button class="sm ghost" data-act="rkped" data-st="${esc(st.id)}">Alterar</button>${temDados(st)?'':` <button class="sm ghost" data-act="rkpdel" data-st="${esc(st.id)}">Apagar</button>`}</li>`).join('')}</ul>`:''}
+   ${minhas.length?`<ul class="log">${minhas.map(st=>`<li><b>${esc(st.name)}</b> · ${esc(st.dates||'datas a definir')} · ${esc(orgTxt(st))} <button class="sm ghost" data-act="rkped" data-st="${esc(st.id)}">Alterar</button>${temDados(st)||st.criador!==V.club?'':` <button class="sm ghost" data-act="rkpdel" data-st="${esc(st.id)}">Apagar</button>`}</li>`).join('')}</ul>`:''}
    <div class="grid2">${inp('name','Nome','ex.: Travessia da Baía')}${inp('dates','Datas','ex.: 25 e 26 set 2027')}${inp('code','Código curto','ex.: TRV')}
-   <label class="f">2.º clube organizador (opcional)<select data-rkp="club2">${opt('','— nenhum —',N.club2)}${orgCodes().filter(c=>c!==V.club&&c!=='ARVS').map(c=>opt(c,c,N.club2)).join('')}</select></label></div>
+   ${N.edit&&stage(N.edit).criador!==V.club?'':`<label class="f">2.º clube organizador (opcional)<select data-rkp="club2">${opt('','— nenhum —',N.club2)}${orgCodes().filter(c=>c!==V.club&&c!=='ARVS').map(c=>opt(c,c,N.club2)).join('')}</select></label>`}</div>
    <h3>Classes</h3>${N.classes.length?`<ul class="log">${N.classes.map((k,i)=>`<li><b>${esc(k.name)}</b> · ${k.epoca?'inscritos da época':'lista de inscritos própria'} <button class="sm ghost" data-act="rkprm" data-i="${i}">Retirar</button></li>`).join('')}</ul>`:'<p class="mute">Ainda nenhuma. Acrescente uma a uma.</p>'}
    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f">Classe<select data-rkp="sel">${opt('','— escolher —',N.sel)}<optgroup label="Do campeonato">${clsCampeonato().map(c=>opt(c.id,c.name,N.sel)).join('')}</optgroup><optgroup label="Outras (monotipia)">${CLASSES_PROVA.map(n=>opt('n:'+n,n,N.sel)).join('')}${opt('outra','Outra classe…',N.sel)}</optgroup></select></label>
    ${N.sel==='outra'?inp('outra','Nome da classe'):''}${daEpoca?`<label class="f">Inscritos<select data-rkp="lista">${opt('epoca','Os da época',N.lista)}${opt('nova','Lista nova',N.lista)}</select></label>`:''}
