@@ -26,6 +26,17 @@ function juntarMod(T){
   Object.keys(OUTRA).forEach(k=>{ const b=OUTRA[k]; if(Array.isArray(b)) T[k]=(Array.isArray(T[k])?T[k]:[]).concat(b); else T[k]=Object.assign({},b,(T[k]&&typeof T[k]==='object')?T[k]:{}); });
   return T; }
 let OUTRA=partirMod(S);
+/* Histórico desta modalidade. As tabelas de cruzeiros das épocas antigas (Cruzeiros ORC, ORC Sportboat, Cruzeiros NHC, Cruzeiros)
+   estão na parte «orc» das épocas da vela ligeira: na vela ligeira tiram-se; nos cruzeiros ficam só elas, juntas na mesma época
+   com as entradas novas de cruzeiros (mod:'cru'). Épocas que ficam vazias não aparecem. */
+function histDaMod(L){
+  const tem=h=>(h.classes||[]).length||(h.orc||[]).length;
+  if(MOD==='lig') return L.filter(h=>modDe(h)==='lig').map(h=>(h.orc||[]).length?Object.assign({},h,{orc:[]}):h).filter(tem);
+  const P=new Map();
+  L.forEach(h=>{ const x=modDe(h)==='cru'?h:{season:h.season,classes:[],orc:h.orc||[]}; if(!tem(x)) return;
+    const y=P.get(h.season); if(!y){ P.set(h.season,Object.assign({},x,{classes:[...(x.classes||[])],orc:[...(x.orc||[])]})); return; }
+    y.classes.push(...(x.classes||[])); y.orc.push(...(x.orc||[])); });
+  return [...P.values()]; }
 /* Histórico das épocas anteriores: vem num pedido à parte (?api=historico), só quando é preciso. */
 const HIST={p:null, err:false};
 function pedirAPI(api,fresco){ return window.pedirGAS ? pedirGAS(api,undefined,fresco) : fetch(GAS.api+'?api='+api,{credentials:'omit',cache:'no-store'}).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); }); }
@@ -34,7 +45,7 @@ function loadHistorico(){
   // Épocas antigas (2011/12 a 2015/16), tiradas dos PDF e HTML da ARVS: ficam em historico-antigo.json, ao lado da página.
   const antigo=fetch('historico-antigo.json',{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[]);
   if(!HIST.p) HIST.p=Promise.all([pedirAPI('historico'),antigo]).then(([t,A])=>{ const H=JSON.parse(t), tem=new Set(H.map(h=>h.season));
-    S.history=H.concat((A||[]).filter(h=>!tem.has(h.season))).filter(h=>modDe(h)===MOD).sort((a,b)=>b.season.localeCompare(a.season)); HIST.err=false; }).catch(e=>{ HIST.p=null; HIST.err=true; throw e; });
+    S.history=H.concat((A||[]).filter(h=>!tem.has(h.season))).sort((a,b)=>b.season.localeCompare(a.season)); S.history=histDaMod(S.history); HIST.err=false; }).catch(e=>{ HIST.p=null; HIST.err=true; throw e; });
   return HIST.p; }
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
