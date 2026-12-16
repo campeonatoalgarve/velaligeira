@@ -9,6 +9,7 @@ let BASE_TXT=JSON.stringify(S);
    documentos e sinais seguem a etapa e, sem etapa (gerais), o seu próprio «mod». */
 const MOD = (window.GAS&&GAS.mod)==='cru'?'cru':'lig';
 const modDe = x => x&&x.mod==='cru'?'cru':'lig';
+const NOME_CAMP = MOD==='cru'?'Campeonato do Algarve de Vela de Cruzeiro':'Campeonato do Algarve de Vela Ligeira';
 function partirMod(T){
   const O={}, stM={}, clM={};
   (T.stages||[]).forEach(x=>{ if(x&&x.id!=null) stM[x.id]=modDe(x); }); (T.classes||[]).forEach(x=>{ if(x&&x.id!=null) clM[x.id]=modDe(x); });
@@ -18,12 +19,14 @@ function partirMod(T){
   ['stages','classes','rankings'].forEach(k=>arr(k,x=>modDe(x)===MOD));
   arr('races',r=>daSt(r&&r.stage)); ['notices','docs','sinais'].forEach(k=>arr(k,daItem));
   obj('entries',daCl); obj('present',daSt); obj('out',daSt);
+  if(MOD==='cru'){ O.__season=T.season; T.season=T.seasonCru||T.season; }   // nos cruzeiros, a época à vista é a dos cruzeiros
   return O; }
 /* Estado completo para gravar: cópia do que está à vista + o que ficou posto de lado. Nos cruzeiros, o que se cria aqui leva mod:'cru'. */
 function juntarMod(T){
   if(MOD==='cru'){ const marca=x=>{ if(x&&typeof x==='object'&&!x.mod) x.mod='cru'; };
     ['stages','classes','rankings'].forEach(k=>(T[k]||[]).forEach(marca)); ['notices','docs'].forEach(k=>(T[k]||[]).forEach(x=>{ if(x&&!x.stage) marca(x); })); }
-  Object.keys(OUTRA).forEach(k=>{ const b=OUTRA[k]; if(Array.isArray(b)) T[k]=(Array.isArray(T[k])?T[k]:[]).concat(b); else T[k]=Object.assign({},b,(T[k]&&typeof T[k]==='object')?T[k]:{}); });
+  if('__season' in OUTRA){ T.seasonCru=T.season; T.season=OUTRA.__season; }
+  Object.keys(OUTRA).forEach(k=>{ if(k==='__season') return; const b=OUTRA[k]; if(Array.isArray(b)) T[k]=(Array.isArray(T[k])?T[k]:[]).concat(b); else T[k]=Object.assign({},b,(T[k]&&typeof T[k]==='object')?T[k]:{}); });
   return T; }
 let OUTRA=partirMod(S);
 /* Histórico desta modalidade. As tabelas de cruzeiros das épocas antigas (Cruzeiros ORC, ORC Sportboat, Cruzeiros NHC, Cruzeiros)
@@ -43,7 +46,7 @@ function pedirAPI(api,fresco){ return window.pedirGAS ? pedirGAS(api,undefined,f
 function loadHistorico(){
   if(S.history||!window.GAS||!GAS.api) return Promise.resolve();
   // Épocas antigas (2011/12 a 2015/16), tiradas dos PDF e HTML da ARVS: ficam em historico-antigo.json, ao lado da página.
-  const antigo=fetch('historico-antigo.json',{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[]);
+  const antigo=MOD!=='lig'?Promise.resolve([]):fetch('historico-antigo.json',{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[]);
   if(!HIST.p) HIST.p=Promise.all([pedirAPI('historico'),antigo]).then(([t,A])=>{ const H=JSON.parse(t), tem=new Set(H.map(h=>h.season));
     S.history=H.concat((A||[]).filter(h=>!tem.has(h.season))).sort((a,b)=>b.season.localeCompare(a.season)); S.history=histDaMod(S.history); HIST.err=false; }).catch(e=>{ HIST.p=null; HIST.err=true; throw e; });
   return HIST.p; }
@@ -139,13 +142,13 @@ function rankingTable(clsId, par=false){
 const entryById = (clsId,id) => S.entries[clsId].find(e=>e.id===id) || {name:'?',sail:'',club:'',cats:[]};
 
 /* ---------- estado da sessão ---------- */
-const V = {route:'inicio', rk:'ca', cls:S.classes[0].id, cat:'', stage:null, hseason:0, hcls:null, role:'public', club:null, sec:'chegadas', editor:null, msg:null};
+const V = {route:'inicio', rk:'ca', cls:(S.classes[0]||{}).id, cat:'', stage:null, hseason:0, hcls:null, role:'public', club:null, sec:'chegadas', editor:null, msg:null};
 const CAP = {user:null, artifact:null, assets:null, sample:null, me:null, names:{}};
 function stageStatus(st){ const rs=S.races.filter(r=>r.stage===st.id); if(!rs.length) return st.imported?'b-none':'b-none';
   return rs.every(r=>r.status==='confirmada')?'b-conf':'b-prov'; }
 function stageStatusTxt(st){ const rs=S.races.filter(r=>r.stage===st.id); if(!rs.length) return st.note||'Por realizar';
   return rs.every(r=>r.status==='confirmada')?'Confirmada':'Provisória'; }
-V.stage = (S.stages.find(s=>S.races.some(r=>r.stage===s.id))||S.stages[0]).id;
+V.stage = ((S.stages.find(s=>S.races.some(r=>r.stage===s.id))||S.stages[0])||{}).id;
 
 /* ---------- vistas públicas ---------- */
 function header(){
@@ -951,7 +954,7 @@ function pedPdf(o){ const st=juriStage(o.stage), c=cls(o.cls), linhas=[['Etapa',
    body{font:12pt/1.45 Barlow,Arial,sans-serif;color:#0c1f2e;margin:18mm}h1{font-size:17pt;margin:0 0 4px}h2{font-size:12.5pt;margin:16px 0 4px;border-bottom:1px solid #cfd9e0;padding-bottom:2px}
    .top{font-size:10.5pt;color:#4b5d6b;margin-bottom:12px}table{border-collapse:collapse;width:100%;margin-top:8px}td{border:1px solid #cfd9e0;padding:5px 8px;vertical-align:top}td:first-child{width:32%;font-weight:600;background:#f1f5f8}
    .pre{white-space:pre-wrap;margin:0}.foot{margin-top:22px;font-size:10pt;color:#4b5d6b}@page{size:A4;margin:0}</style></head><body>
-   <div class="top">Associação Regional de Vela do Sul · Campeonato do Algarve de Vela Ligeira ${esc(S.season||'')}</div><h1>Decisão da Comissão de Protestos · pedido n.º ${o.n}</h1>
+   <div class="top">Associação Regional de Vela do Sul · ${NOME_CAMP} ${esc(S.season||'')}</div><h1>Decisão da Comissão de Protestos · pedido n.º ${o.n}</h1>
    <table>${linhas.map(([a,b])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>
    ${sec('Factos apurados',o.factos)}${sec('Conclusões e regras aplicáveis',o.conclusoes)}${sec('Decisão',o.texto)}${sec('Comissão de Protestos',o.juri)}
    <p class="foot">Documento emitido em ${esc(new Date().toLocaleString('pt-PT'))} a partir da página do campeonato.</p></body></html>`;
@@ -1174,7 +1177,7 @@ function viewTV(){
   if(pen.length) slides.push(...pag('Penalizações declaradas',pen,p=>`<tr><td class="tvn">${p.n}</td><td>${esc(cls(p.cls)?.name||p.cls)}${p.race?' · '+esc(p.race):''}</td><td>${esc(p.de)}</td><td>${esc(PED_PEN[p.pen]||'')}</td></tr>`,['N.º','Classe · regata','Vela','Penalização']));
   if(avs.length) slides.push({tit:'Quadro de avisos',html:avs.map(n=>`<div class="tvav"><div class="tvl">${esc(new Date(n.at).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))}</div><b>${esc(n.title)}</b>${n.text?`<div style="white-space:pre-wrap">${esc(n.text)}</div>`:''}</div>`).join('')});
   const s=slides[TV.i%slides.length], prz=prazosHoje(JURI.q&&JURI.q.prazos,st.id), prazo=prz.length?prz.map(x=>(prz.length>1||x.txt!=='todas as classes'?x.txt+' ':'')+x.h).join(' · '):'';
-  return `<div class="tvw"><div class="tvtop"><div><div class="tvl">Campeonato do Algarve de Vela Ligeira ${esc(S.season)} · ${esc(st.name)}</div><h1>${s.tit}</h1></div>
+  return `<div class="tvw"><div class="tvtop"><div><div class="tvl">${NOME_CAMP} ${esc(S.season)} · ${esc(st.name)}</div><h1>${s.tit}</h1></div>
    <div class="tvclock">${new Date().toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'})}${prazo?`<div class="tvl">Hora limite para protestos: ${esc(prazo)}</div>`:''}</div></div>
    ${JURI.q?s.html:'<p class="tvvazio">A carregar…</p>'}
    <div class="tvfoot">${slides.map((_,k)=>`<span class="${k===TV.i%slides.length?'on':''}"></span>`).join('')}<span class="tvl" style="margin-left:auto">${TV.at?'Atualizado às '+TV.at.toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):''}</span></div></div>`; }
@@ -1212,7 +1215,7 @@ function cartaoEtapa(s){ return `<a class="stage" href="#etapas" data-gostage="$
    <div class="meta">${esc(orgTxt(s)||'Clube a definir')}</div><div class="meta">${esc(s.dates||'Datas a definir')}</div>
    <div class="row" style="margin-top:6px"><span class="badge ${stageStatus(s)}">${esc(stageStatusTxt(s))}</span>${s.prova?'<span class="badge b-par">Fora do ranking</span>':s.par?'<span class="badge b-par">PAR Optimist</span>':''}</div><span class="go">${S.races.some(r=>r.stage===s.id)?'Ver classificações →':'Ver etapa →'}</span></a>`; }
 function viewInicio(){
-  return `<section class="hero band"><div class="wrap"><h1>Campeonato do Algarve de Vela Ligeira ${esc(S.season)}</h1>
+  return `<section class="hero band"><div class="wrap"><h1>${NOME_CAMP} ${esc(S.season)}</h1>
    <p>${etapas().length===7?'Sete':etapas().length} etapas, de Lagos a Vila Real de Santo António. Classificações publicadas no fim de cada regata, primeiro como provisórias e confirmadas no fim do dia.</p>
    <div class="coast" id="coast"></div></div></section>${noticeBand()}
   <section class="band"><div class="wrap"><h2>Calendário</h2><div class="stages">${S.stages.filter(s=>!s.prova).map(cartaoEtapa).join('')}</div>${S.stages.some(s=>s.prova)?`<h3 style="margin:22px 0 0">Provas fora do ranking</h3><div class="stages" style="margin-top:10px">${S.stages.filter(s=>s.prova).map(cartaoEtapa).join('')}</div>`:''}</div></section>`;
@@ -1585,7 +1588,8 @@ function readStageList(){ const st=slStage(); if(!st) return; S.out=S.out||{}; c
     else if(i.dataset.f==='sail') mudaVela(e,i.value.trim()); });
   if(!Object.keys(o).length) delete S.out[st.id]; }
 function viewEtapas(){
-  if(!stage(V.stage)) V.stage=S.stages[0].id;
+  if(!stage(V.stage)) V.stage=(S.stages[0]||{}).id;
+  if(!stage(V.stage)) return '<section class="band"><div class="wrap"><h1>Etapas</h1><div class="empty">Ainda não há etapas nesta época.</div></div></section>';
   const st=stage(V.stage), CL=usaCls(classesDe(st)); const T=etapaTable(V.cls,V.stage); V.pdf=null; const c=cls(V.cls);
   const lg=st.club&&Object.assign({},LOGO_BASE,S.logos||{})[st.club];
   const logoBox=lg?`<figure class="stagelogo"><img src="${lg}" alt="Logótipo ${esc(clubName(st.club))}" width="112" height="112"><figcaption>${esc(clubName(st.club))}</figcaption></figure>`:'';
@@ -2247,6 +2251,7 @@ const epocaSeguinte = s => { const a=+String(s).slice(0,4); return a?`${a+1}/${S
 const porConfirmar = () => S.races.filter(r=>pontua(stage(r.stage))&&daLigeira(stage(r.stage))&&r.status!=='confirmada');
 function fechoForm(){ if(!V.fecho||V.fecho.season!==S.season) V.fecho={season:S.season, nova:epocaSeguinte(S.season), provas:{}, rks:{}, et:{}}; return V.fecho; }
 function secEpoca(){
+  if(MOD!=='lig') return '<div class="card" style="margin-top:18px"><h2>Fechar a época</h2><p class="note">O fecho da época dos cruzeiros ainda está em preparação.</p></div>';
   const F=fechoForm(), pc=porConfirmar(), H=historicoDaEpoca([]), semRegatas=etapas().filter(st=>daLigeira(st)&&!stageStarted(st));
   const nomes=[...new Set(pc.map(r=>`${stage(r.stage).name} · ${cls(r.cls)?.name} R${r.n}`))];
   const bloqueio=!CAP.gas?'Só disponível com sessão iniciada na página.':pc.length?`Há ${pc.length} regata(s) do campeonato por confirmar: ${nomes.slice(0,8).join('; ')}${nomes.length>8?'…':''}.`:!H.classes.length?'Ainda não há resultados nesta época.':'';
@@ -2270,6 +2275,7 @@ function cardReabrir(){ if(!S.fechada||!CAP.gas) return '';
   return `<div class="card" style="margin-top:18px"><h2>Reabrir a época ${esc(S.fechada)}</h2><p class="note">Só para corrigir um engano no fecho. Volta tudo ao que estava antes de fechar (regatas, inscritos, calendário, avisos, pedidos ao júri, contas de «Chegadas») e a época ${esc(S.fechada)} sai do Histórico. <b>Perde-se o que foi feito na época ${esc(S.season)}</b> (agora: ${feitoNaEpoca()}); fica uma cópia no Drive.</p>
    <div class="row" style="margin-top:8px"><button class="ghost" data-act="reabrirepoca">Reabrir a época ${esc(S.fechada)}</button></div></div>`; }
 async function pedirReabrir(){
+  if(MOD!=='lig') return;
   const erro=m=>{ V.msg=['err',m]; render(); };
   await recarregarEstado(); render(); if(!S.fechada) return;
   askConfirm(`Reabrir a época ${S.fechada}? Perde-se o que foi feito na época ${S.season}: ${feitoNaEpoca()}.`, async ()=>{
@@ -2290,6 +2296,7 @@ function readFecho(){ const F=fechoForm(), n=document.getElementById('fNova'); i
   return F; }
 const FECHO_ERR={denied:'A sessão expirou ou não tem permissão. Saia e entre outra vez.',busy:'O servidor está ocupado. Tente outra vez.',conflict:'Alguém gravou alterações entretanto. Confirme os dados e carregue outra vez.',epoca:'Escreva a época nova no formato 2027/28 (posterior à atual).',provisorias:'Há regatas por confirmar.',etapas:'Marque pelo menos uma etapa.',semcopia:'Não há cópia do último fecho para repor.',fn:'O servidor ainda não tem esta função: falta fazer «Implementar» no Apps Script.'};
 async function pedirFecho(){
+  if(MOD!=='lig') return;
   const F=readFecho(), et=etapas().filter(st=>daLigeira(st)&&F.et[st.id]?.on);
   const erro=m=>{ V.msg=['err',m]; render(); };
   if(!/^20\d\d\/\d\d$/.test(F.nova)||F.nova<=S.season) return erro(FECHO_ERR.epoca);
@@ -2545,7 +2552,7 @@ async function nvAccao(a,t){
     const n=S.classes.filter(c=>c.prova===st.id).reduce((x,c)=>x+(S.entries[c.id]||[]).length,0);
     askConfirm(`Apagar «${st.name}» do calendário?${n?` A lista própria com ${n} inscrito(s) também é apagada.`:''}`, async()=>{
       nvAplica(st,{classes:[]}); S.stages.splice(S.stages.indexOf(st),1); delete (S.present||{})[st.id]; delete (S.out||{})[st.id];
-      if(V.stage===st.id) V.stage=S.stages[0].id; V.nova=novaVazia(); await save(`${st.name}: retirada do calendário`); }); return; }
+      if(V.stage===st.id) V.stage=(S.stages[0]||{}).id; V.nova=novaVazia(); await save(`${st.name}: retirada do calendário`); }); return; }
   if(a==='nvcancel'){ V.nova=novaVazia(); V.msg=null; render(); return; }
   readCal(); const N=readNova(), erro=m=>{ V.msg=['err',m]; render(); };
   if(a==='nvrm'){ const k=N.classes[+t.dataset.i]; if(N.edit&&k&&S.races.some(r=>r.stage===N.edit&&r.cls===(k.epoca?k.base:k.id))) return erro('Essa classe já tem regatas nesta prova.'); N.classes.splice(+t.dataset.i,1); V.msg=null; render(); return; }
@@ -2826,7 +2833,7 @@ async function saveGas(){
       // Outra pessoa gravou entretanto: vai buscar o estado atual, junta as duas alterações e grava outra vez.
       V.msg=['warn','Outra pessoa gravou ao mesmo tempo. A juntar as alterações…']; render();
       const remoto=JSON.parse(await pedirAPI('publico',true)); delete remoto.history;
-      if(remoto.season!==S.season){ V.msg=['err','A época mudou entretanto: as alterações não foram gravadas. Atualize a página.']; render(); return false; }
+      if((MOD==='cru'?(remoto.seasonCru||remoto.season):remoto.season)!==S.season){ V.msg=['err','A época mudou entretanto: as alterações não foram gravadas. Atualize a página.']; render(); return false; }
       const junto=merge3(JSON.parse(BASE_TXT||'{}'), JSON.parse(txt), remoto);
       const H=S.history; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,junto); if(H) S.history=H; OUTRA=partirMod(S);
       S.rev=remoto.rev; BASE_TXT=JSON.stringify(remoto);
@@ -3213,7 +3220,7 @@ document.addEventListener('click', async ev=>{
   if(a==='pedenviar'){ await enviarPedido(); return; }
   if(a==='pedoutro'){ JURI.sent=null; JURI.rec=null; JURI.ferr=null; V.pedForm=true; render(); return; }
   if(a==='pedver'){ const conta=JURI.rec&&JURI.rec.conta; JURI.sent=null; JURI.rec=null; if(conta){ V.sec=isAthlete()?'juri':'eu-juri'; location.hash='#clubes'; render(); } else { V.etab='quadro'; V.pedForm=false; render(); } return; }
-  if(a==='pedcopiar'){ const r=JURI.rec||{}, txt=`Pedido n.º ${r.n} entregue em ${r.at}. ${r.tipo}${r.etapa?' · '+r.etapa:''}${r.cls?' · '+r.cls:''}${r.vela?' · vela '+r.vela:''}. Campeonato do Algarve de Vela Ligeira.`; let ok=false; try{ await navigator.clipboard.writeText(txt); ok=true; }catch(e){} const el=document.getElementById('pedCopiado'); if(el) el.textContent=ok?'Comprovativo copiado.':txt; return; }
+  if(a==='pedcopiar'){ const r=JURI.rec||{}, txt=`Pedido n.º ${r.n} entregue em ${r.at}. ${r.tipo}${r.etapa?' · '+r.etapa:''}${r.cls?' · '+r.cls:''}${r.vela?' · vela '+r.vela:''}. ${NOME_CAMP}.`; let ok=false; try{ await navigator.clipboard.writeText(txt); ok=true; }catch(e){} const el=document.getElementById('pedCopiado'); if(el) el.textContent=ok?'Comprovativo copiado.':txt; return; }
   if(a==='pedreload'){ await rascFlushAll(); JURI.full=null; render(); return; }
   if(a==='retconf'){ const id=t.dataset.id; (JURI.edit[id]=JURI.edit[id]||{}).estado='registado'; await pedGravar(id); return; }
   if(a==='pedsave'){ await pedGravar(t.dataset.id); return; }
