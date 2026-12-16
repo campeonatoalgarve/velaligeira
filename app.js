@@ -2,6 +2,30 @@
 const S = JSON.parse(document.getElementById('state').textContent);
 /* Cópia do estado tal como está no servidor (base para juntar alterações em caso de gravações simultâneas). */
 let BASE_TXT=JSON.stringify(S);
+/* Modalidade desta página: 'lig' (vela ligeira) ou 'cru' (cruzeiros), dita pelo index.html (GAS.mod). O servidor é o mesmo.
+   Ao receber o estado, o que é da outra modalidade fica posto de lado em OUTRA (não se mostra nem se altera) e volta a ser
+   junto ao estado quando se grava, para uma página nunca apagar os dados da outra. Sem «mod» = vela ligeira.
+   Etapas, classes e rankings têm «mod»; regatas, inscritos, presenças e ausências seguem a etapa ou a classe; avisos,
+   documentos e sinais seguem a etapa e, sem etapa (gerais), o seu próprio «mod». */
+const MOD = (window.GAS&&GAS.mod)==='cru'?'cru':'lig';
+const modDe = x => x&&x.mod==='cru'?'cru':'lig';
+function partirMod(T){
+  const O={}, stM={}, clM={};
+  (T.stages||[]).forEach(x=>{ if(x&&x.id!=null) stM[x.id]=modDe(x); }); (T.classes||[]).forEach(x=>{ if(x&&x.id!=null) clM[x.id]=modDe(x); });
+  const daSt=id=>(stM[id]||'lig')===MOD, daCl=id=>(clM[id]||'lig')===MOD, daItem=x=>x&&x.stage&&stM[x.stage]?stM[x.stage]===MOD:modDe(x)===MOD;
+  const arr=(k,f)=>{ if(!Array.isArray(T[k])) return; const a=[],b=[]; T[k].forEach(x=>(f(x)?a:b).push(x)); T[k]=a; if(b.length) O[k]=b; };
+  const obj=(k,f)=>{ const v=T[k]; if(!v||typeof v!=='object'||Array.isArray(v)) return; const b={}; let n=0; Object.keys(v).forEach(id=>{ if(!f(id)){ b[id]=v[id]; delete v[id]; n++; } }); if(n) O[k]=b; };
+  ['stages','classes','rankings'].forEach(k=>arr(k,x=>modDe(x)===MOD));
+  arr('races',r=>daSt(r&&r.stage)); ['notices','docs','sinais'].forEach(k=>arr(k,daItem));
+  obj('entries',daCl); obj('present',daSt); obj('out',daSt);
+  return O; }
+/* Estado completo para gravar: cópia do que está à vista + o que ficou posto de lado. Nos cruzeiros, o que se cria aqui leva mod:'cru'. */
+function juntarMod(T){
+  if(MOD==='cru'){ const marca=x=>{ if(x&&typeof x==='object'&&!x.mod) x.mod='cru'; };
+    ['stages','classes','rankings'].forEach(k=>(T[k]||[]).forEach(marca)); ['notices','docs'].forEach(k=>(T[k]||[]).forEach(x=>{ if(x&&!x.stage) marca(x); })); }
+  Object.keys(OUTRA).forEach(k=>{ const b=OUTRA[k]; if(Array.isArray(b)) T[k]=(Array.isArray(T[k])?T[k]:[]).concat(b); else T[k]=Object.assign({},b,(T[k]&&typeof T[k]==='object')?T[k]:{}); });
+  return T; }
+let OUTRA=partirMod(S);
 /* Histórico das épocas anteriores: vem num pedido à parte (?api=historico), só quando é preciso. */
 const HIST={p:null, err:false};
 function pedirAPI(api,fresco){ return window.pedirGAS ? pedirGAS(api,undefined,fresco) : fetch(GAS.api+'?api='+api,{credentials:'omit',cache:'no-store'}).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); }); }
@@ -10,7 +34,7 @@ function loadHistorico(){
   // Épocas antigas (2011/12 a 2015/16), tiradas dos PDF e HTML da ARVS: ficam em historico-antigo.json, ao lado da página.
   const antigo=fetch('historico-antigo.json',{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[]);
   if(!HIST.p) HIST.p=Promise.all([pedirAPI('historico'),antigo]).then(([t,A])=>{ const H=JSON.parse(t), tem=new Set(H.map(h=>h.season));
-    S.history=H.concat((A||[]).filter(h=>!tem.has(h.season))).sort((a,b)=>b.season.localeCompare(a.season)); HIST.err=false; }).catch(e=>{ HIST.p=null; HIST.err=true; throw e; });
+    S.history=H.concat((A||[]).filter(h=>!tem.has(h.season))).filter(h=>modDe(h)===MOD).sort((a,b)=>b.season.localeCompare(a.season)); HIST.err=false; }).catch(e=>{ HIST.p=null; HIST.err=true; throw e; });
   return HIST.p; }
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -870,7 +894,7 @@ async function pedGravar(id){ V.msg=['warn','A gravar…']; render();
     else if(r.code==='ocupado'){ delete JURI.mine[id]; const p=JURI.full.pedidos.find(x=>x.id===id); if(p) p.bloq={user:'?',nome:r.nome,desde:r.desde}; V.msg=['err',`Não gravado: ${r.nome} está a editar este pedido desde ${r.desde}. O seu texto ficou no rascunho.`]; }
     else V.msg=['err',r.code==='denied'?'Sem permissão para tratar este pedido (audiências: PCP/MCP da etapa; revisões: comissão de regatas e clube organizador; ARVS em tudo).':'Não foi possível gravar ('+r.code+').']; }
   catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; } render(); }
-async function recarregarEstado(){ try{ const t=await pedirAPI('publico',true); const N=JSON.parse(t), H=S.history; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,N); if(H&&!N.history) S.history=H; BASE_TXT=JSON.stringify(N); }catch(e){} }
+async function recarregarEstado(){ try{ const t=await pedirAPI('publico',true); const N=JSON.parse(t), H=S.history; Object.keys(S).forEach(k=>delete S[k]); BASE_TXT=JSON.stringify(N); Object.assign(S,N); if(H&&!N.history) S.history=H; OUTRA=partirMod(S); }catch(e){} }
 /* ---------- Júri: bloqueio de edição, decisão em PDF, conflitos de interesse ---------- */
 // Bloqueio: «Editar» pede o pedido ao servidor (10 min, renovado enquanto a página está aberta); os outros juízes veem quem está a editar.
 async function pedBloq(id,acao){ try{ const r=JSON.parse(await gasCall('bloqueioPed',CAP.code||'',id,acao));
@@ -2782,7 +2806,7 @@ async function saveGas(){
   V.msg=['warn','A gravar…']; render();
   try{
     for(let tent=0; tent<4; tent++){
-      const txt=JSON.stringify(S,semPrivados);
+      const txt=JSON.stringify(juntarMod(JSON.parse(JSON.stringify(S,semPrivados))));
       const r=JSON.parse(await gasCall('guardarEstado', txt, S.rev||0, CAP.code||''));
       if(r.ok){ S.rev=r.rev; DIRTY=false; BASE_TXT=JSON.stringify(Object.assign(JSON.parse(txt),{rev:r.rev})); V.msg=['ok','Gravado. Já está visível na página pública.']; if(r.otw){ await recarregarEstado(); V.msg=['ok','Gravado. As penalizações na água foram aplicadas a esta classificação.']; } render(); agendarPdfs(); return true; }
       if(r.code==='busy'){ await new Promise(ok=>setTimeout(ok,1500+tent*1500)); continue; }
@@ -2793,7 +2817,7 @@ async function saveGas(){
       const remoto=JSON.parse(await pedirAPI('publico',true)); delete remoto.history;
       if(remoto.season!==S.season){ V.msg=['err','A época mudou entretanto: as alterações não foram gravadas. Atualize a página.']; render(); return false; }
       const junto=merge3(JSON.parse(BASE_TXT||'{}'), JSON.parse(txt), remoto);
-      const H=S.history; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,junto); if(H) S.history=H;
+      const H=S.history; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,junto); if(H) S.history=H; OUTRA=partirMod(S);
       S.rev=remoto.rev; BASE_TXT=JSON.stringify(remoto);
     }
     V.msg=['err','Várias pessoas estão a gravar ao mesmo tempo. Espere uns segundos e carregue outra vez em gravar.']; render(); return false;
@@ -2805,7 +2829,7 @@ async function save(logTxt){
   S.updated=new Date().toISOString();
   try{ sessionStorage.setItem('ca_view',JSON.stringify({route:V.route,sec:V.sec,cls:V.cls,stage:V.stage})); }catch(e){}
   V.msg=['warn','A gravar…']; render();
-  try{ await CAP.artifact.publish(buildDoc(S)); return true; }
+  try{ await CAP.artifact.publish(buildDoc(juntarMod(JSON.parse(JSON.stringify(S))))); return true; }
   catch(e){
     if(e?.code==='conflict') V.msg=['warn','Outra pessoa gravou ao mesmo tempo. A página vai recarregar com a versão dela; se a sua alteração não aparecer, repita-a.'];
     else if(e?.code==='not_writer'||e?.code==='not_granted') V.msg=['err','Esta conta só pode ver a página. Peça à ARVS acesso de edição.'];
@@ -3952,7 +3976,7 @@ try{ const sv=JSON.parse(sessionStorage.getItem('ca_view')||'null'); if(sv){ ses
 /* Arranque com a cópia guardada no navegador (index.html): quando chegam os dados do servidor, troca-os e volta a desenhar.
    Se a pessoa estiver a escrever numa caixa, espera que saia dela para não perder o que escreveu. */
 if(window.DADOS_FRESCOS){ window.DADOS_FRESCOS.then(t=>{ const aplicar=()=>{ const a=document.activeElement; if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){ setTimeout(aplicar,1000); return; }
-    try{ const N=JSON.parse(t), H=S.history; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,N); if(H&&!N.history) S.history=H; BASE_TXT=JSON.stringify(N); render(); }catch(e){} };
+    try{ const N=JSON.parse(t), H=S.history; Object.keys(S).forEach(k=>delete S[k]); BASE_TXT=JSON.stringify(N); Object.assign(S,N); if(H&&!N.history) S.history=H; OUTRA=partirMod(S); render(); }catch(e){} };
   aplicar(); }).catch(()=>{}); }
 if(window.GAS){ CAP.gas=true;
   CAP.downloads={save:async({filename,data})=>{ const u=URL.createObjectURL(data); const a=document.createElement('a'); a.href=u; a.download=filename; a.target='_blank'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(u); a.remove(); },60000); }};
