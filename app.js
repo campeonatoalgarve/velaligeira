@@ -190,8 +190,8 @@ function drawAlgarveMap(box,S,M){
   const mun=Object.entries(M.mun).map(([n,d])=>`<path d="${d}"/>`).join('');
   const labs=narrow?'':Object.entries(M.lab).map(([n,p])=>{const q=MUN_LAB[n]||p, L=MUN_NAME[n].split('|');
     return `<text x="${q[0]}" y="${q[1]-(L.length-1)*7}" text-anchor="middle">${L.map((t,i)=>`<tspan x="${q[0]}" dy="${i?14:0}">${e(t)}</tspan>`).join('')}</text>`;}).join('');
-  /* cruzeiros: sem nomes no mapa; cada clube (também o 2.º organizador) leva o número de todas as suas etapas */
-  const cru=MOD==='cru', doClube={}; (S.stages||[]).filter(s=>!s.prova).forEach((s,i)=>{ (cru?[s.club,s.club2]:[s.club]).filter(Boolean).forEach(c=>(doClube[c]=doClube[c]||[]).push({s,i})); });
+  /* cruzeiros: sem nomes no mapa; cada clube organizador (o 2.º não conta) leva o número de todas as suas etapas */
+  const cru=MOD==='cru', doClube={}; (S.stages||[]).filter(s=>!s.prova).forEach((s,i)=>{ if(s.club)(doClube[s.club]=doClube[s.club]||[]).push({s,i}); });
   const stageOf={}; Object.keys(doClube).forEach(c=>stageOf[c]=doClube[c][0]); let nums='';
   const R=Math.min(30,Math.max(24,13/k)), r2=Math.min(24,Math.max(20,11/k)), fs=Math.max(15,11/k);
   let marks='';
