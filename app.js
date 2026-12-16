@@ -27,6 +27,9 @@ const stage = id => S.stages.find(s=>s.id===id);
 /* Etapas do campeonato pontuam para o ranking; «provas» (prova:true) não pontuam e têm as suas próprias classes:
    as do campeonato (inscritos da época) ou classes só dessa prova (c.prova = id da prova), com lista de inscritos própria. */
 const pontua = st => !!st && !st.prova;
+/* Organizadores de uma etapa: o clube e, se houver, o 2.º clube */
+const ehOrg = (st,c) => !!st && !!c && (st.club===c || st.club2===c);
+const orgTxt = st => [st.club,st.club2].filter(Boolean).map(clubName).join(' + ');
 const etapas = () => S.stages.filter(pontua);
 const nEtapa = st => pontua(st)?etapas().indexOf(st)+1:0;
 const nomeEtapa = st => pontua(st)?`Etapa ${nEtapa(st)} · ${st.name}`:st.name;
@@ -546,7 +549,7 @@ function pedVal(p,path){ const e=JURI.edit[p.id], dr=JURI.use[p.id]&&JURI.rasc?.
 const cargoEm = st => (CAP.nom||{})[st.id]||'';
 const ehCP = st => /^[PM]CP$/.test(cargoEm(st));
 const ehCR = st => /^[PM]CR$/.test(cargoEm(st));
-const orgDe = st => V.role==='club'&&st.club===V.club;
+const orgDe = st => V.role==='club'&&ehOrg(st,V.club);
 const COMISSAO = st => ehCP(st)?'Comissão de Protestos':ehCR(st)?'Comissão de Regatas':'Comissões';
 const PED_TRATADO=['decidido','respondido','corrigido','sem_alteracao','registado','aprovado','recusado','retirado','invalido'];
 /* com: 'cr' (comissão de regatas) ou 'cp' (Comissão de Protestos) separa os pedidos por competência; sem com mostra tudo (clubes). */
@@ -594,7 +597,7 @@ function cardAvisosWa(st){ const l=podeWa(st.id)?sortedNotices(n=>n.stage===st.i
 const anexosHtml=p=>(p.anexos||[]).length?`<p class="note">Anexos: ${p.anexos.map(x=>`<button class="sm ghost" data-act="docopen" data-id="${esc(x.id)}">📎 ${esc(x.name)}</button>`).join(' ')}</p>`:'';
 /* Pedidos feitos pelos oficiais: protesto/reparação pela CR, júri ou comissão técnica; reabertura pelo júri */
 const PED_POR={cr:'Comissão de regatas',juri:'Comissão de Protestos',ct:'Comissão técnica'};
-function podePedirOficial(st){ return isAdmin()||!!(CAP.nom||{})[st.id]||(V.role==='club'&&st.club===V.club); }
+function podePedirOficial(st){ return isAdmin()||!!(CAP.nom||{})[st.id]||(V.role==='club'&&ehOrg(st,V.club)); }
 function pedPorDe(st){ if(isAdmin()||orgDe(st)) return Object.keys(PED_POR); return ehCP(st)?['juri']:ehCR(st)?['cr']:[]; }
 function formOficial(st){ const f=JURI.of||{}, v=k=>esc(f[k]||''), por=pedPorDe(st);
   if(por.length===1) (JURI.of=JURI.of||{}).por=por[0]; else if(f.por&&!por.includes(f.por)) f.por='';
@@ -984,7 +987,7 @@ async function otwGravar(){ const f=Object.assign({dia:hojeISO(),regra:'42'},JUR
    PDF carregado na página; o servidor guarda-o no Drive do campeonato com ligação pública e regista-o em S.docs.
    Ficam afixados no topo do Quadro de avisos da etapa (e no separador Documentos). Publicam: clube organizador, juízes nomeados e ARVS. */
 const DOC_OF=['Anúncio de Regata','Instruções de Regata','Aditamento','Outro'];
-const podeDocEtapa=st=>!!CAP.code&&(isAdmin()||(V.role==='club'&&st.club===V.club)||isJuizDe(st));
+const podeDocEtapa=st=>!!CAP.code&&(isAdmin()||(V.role==='club'&&ehOrg(st,V.club))||isJuizDe(st));
 function docsEtapa(st){ return (S.docs||[]).filter(d=>d.stage===st.id&&okUrl(d.url)&&(d.fileId||DOC_OF.includes(d.type)))
   .sort((a,b)=>DOC_OF.indexOf(a.type)-DOC_OF.indexOf(b.type)||(a.n||0)-(b.n||0)||String(a.at||'').localeCompare(String(b.at||''))); }
 function quandoTxt(iso){ if(!iso) return ''; const d=new Date(iso); return isNaN(d)?'':d.toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
@@ -1171,7 +1174,7 @@ document.addEventListener('input', ev=>{ const t=ev.target;
   if(t.dataset&&(t.dataset.cf==='velas'||t.dataset.cf==='texto')){ JURI.cf[t.dataset.cf]=t.value; return; }
   if(t.dataset&&t.dataset.ped){ const id=t.dataset.ped; (JURI.edit[id]=JURI.edit[id]||{})[t.dataset.f]=t.value; rascAgendar(id); } });
 function cartaoEtapa(s){ return `<a class="stage" href="#etapas" data-gostage="${s.id}"><b>${pontua(s)?nEtapa(s)+'. ':''}${esc(s.name)}</b>
-   <div class="meta">${esc(clubName(s.club)||'Clube a definir')}</div><div class="meta">${esc(s.dates||'Datas a definir')}</div>
+   <div class="meta">${esc(orgTxt(s)||'Clube a definir')}</div><div class="meta">${esc(s.dates||'Datas a definir')}</div>
    <div class="row" style="margin-top:6px"><span class="badge ${stageStatus(s)}">${esc(stageStatusTxt(s))}</span>${s.prova?'<span class="badge b-par">Fora do ranking</span>':s.par?'<span class="badge b-par">PAR Optimist</span>':''}</div><span class="go">${S.races.some(r=>r.stage===s.id)?'Ver classificações →':'Ver etapa →'}</span></a>`; }
 function viewInicio(){
   return `<section class="hero band"><div class="wrap"><h1>Campeonato do Algarve de Vela Ligeira ${esc(S.season)}</h1>
@@ -1240,7 +1243,7 @@ function swModelo(){ if(!SW_MODELO) SW_MODELO=fetch('sailwave-modelo.blw',{cache
 const swq=v=>'"'+String(v==null?'':v).replace(/"/g,"'").replace(/[\r\n]+/g,' ')+'"', swl=(k,v,c='',r='')=>[k,v,c,r].map(swq).join(',');
 const swn=x=>x==null?'0':String(Math.round(x*10)/10);
 /* Quem pode descarregar: a ARVS tudo (etapas e ranking); cada clube só as etapas que organiza. */
-const podeBlw=o=>!!CAP.code&&(isAdmin()||(!!o.stage&&V.role==='club'&&stage(o.stage)?.club===V.club));
+const podeBlw=o=>!!CAP.code&&(isAdmin()||(!!o.stage&&V.role==='club'&&ehOrg(stage(o.stage),V.club)));
 function blwBtn(o){ if(!podeBlw(o)) return ''; return `<button class="sm ghost" data-act="blw" data-bcls="${esc(o.cls)}" data-bstage="${esc(o.stage||'')}" data-bpar="${o.par?1:''}" type="button" title="Ficheiro para abrir no Sailwave">Sailwave (.blw)</button>`; }
 async function blwTexto(clsId,stId,par){
   const T=stId?etapaTable(clsId,stId):rankingTable(clsId,par); if(!T) return null;
@@ -1431,7 +1434,7 @@ async function exportZip(btn){
       const cats=['',...(c.cats||[])]; V.cls=c.id;
       const T=etapaTable(c.id,st.id);
       if(T) for(const k of cats){ V.cat=k; const tb=htmlTable(resultTable(c.id,T,r=>'R'+r.n)); if(!tb) continue;
-        const M={title:`${nomeEtapa(st)} · ${c.name}${k?' · '+k:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.discards} descarte(s)`,file:`${pontua(st)?'Etapa '+nEtapa(st)+' ':''}${st.name} ${c.name} ${k}`};
+        const M={title:`${nomeEtapa(st)} · ${c.name}${k?' · '+k:''}`,sub:`${orgTxt(st)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.discards} descarte(s)`,file:`${pontua(st)?'Etapa '+nEtapa(st)+' ':''}${st.name} ${c.name} ${k}`};
         files.push({name:pdfName(M.file),data:new Uint8Array(buildPdf(jsPDF,M,tableData(tb)).output('arraybuffer'))}); }
       const R=withRk&&pontua(st)&&rankingTable(c.id);
       if(R) for(const k of cats){ V.cat=k; const tb=htmlTable(resultTable(c.id,R,raceLabel)); if(!tb) continue;
@@ -1478,7 +1481,7 @@ function listaInscritos(st,clsId){
   return `<div class="notebar"><p class="note"><b>Lista de inscritos</b> · ${L.length} atleta(s). Os treinadores podem corrigir em «A minha conta», em "Inscritos na etapa", até começar a primeira regata.</p></div>
    <div class="scroll"><table><thead><tr><th class="n">#</th><th>Vela</th><th class="stick">Atleta</th><th>Clube</th><th>Cat.</th></tr></thead><tbody>${L.map((e,i)=>`<tr><td class="n">${i+1}</td><td>${esc(e.sail)}</td><td class="stick big">${esc(e.name)}</td><td>${esc(e.club)}</td><td>${esc(entCats(clsId,e,yr).join(' · '))}</td></tr>`).join('')}</tbody></table></div>`;
 }
-const canStageList = st => isAdmin() || (V.role==='club' && (st.club===V.club || !stageStarted(st)));
+const canStageList = st => isAdmin() || (V.role==='club' && (ehOrg(st,V.club) || !stageStarted(st)));
 /* Confirmação das inscrições: o servidor diz se a janela de cada etapa está aberta (abre 7 dias antes do 1.º dia, fecha 1 h antes do 1.º sinal de advertência;
    a organização pode abrir/fechar à mão). Depois do fecho só a organização e a ARVS alteram. Sem resposta do servidor, vale a regra antiga (até à 1.ª regata). */
 const CONF={c:null,busy:false,err:'',t:0};
@@ -1489,7 +1492,7 @@ const confAberta = st => { const j=confDe(st); return j?!!j.aberta:!stageStarted
 /* Velas congeladas: do fecho até a etapa terminar. Não vale para a ARVS nem para o clube organizador dessa etapa. */
 const velaGelada = () => !isAdmin() && !!CONF.c && S.stages.some(st=>CONF.c[st.id]&&CONF.c[st.id].gelada&&!orgDe(st));
 const confFmt = x => x?`${x.slice(8,10)}/${x.slice(5,7)} às ${x.slice(11,16)}`:'';
-const canOutEntry = (st,e) => isAdmin() || (V.role==='club' && (st.club===V.club || (e.club===V.club && confAberta(st)))) || (isCoach() && e.club===V.club && (CAP.tcls||[]).includes(V.cls) && confAberta(st));
+const canOutEntry = (st,e) => isAdmin() || (V.role==='club' && (ehOrg(st,V.club) || (e.club===V.club && confAberta(st)))) || (isCoach() && e.club===V.club && (CAP.tcls||[]).includes(V.cls) && confAberta(st));
 /* Treinador: um clube e as classes que treina (escolhidos pela ARVS em Utilizadores). Inscreve/retira os seus atletas nas etapas,
    vê os dados deles e os pedidos que os envolvem. Não tem os poderes do clube (chegadas, presenças, gestão da etapa). */
 const isCoach = () => V.role==='coach';
@@ -1500,10 +1503,10 @@ function secInscEtapa(semTabs,semGravar){
   const cs=isCoach()?coachCls().filter(c=>classesDe(st).includes(c)):null; if(cs&&!cs.length) return tbE+'<div class="empty">Não tem classes atribuídas nesta etapa. Fale com a ARVS.</div>';
   const CL=usaCls(cs||classesDe(st)); if(!CL.length) return tbE+'<div class="empty">Esta prova ainda não tem classes.</div>';
   const c=cls(V.cls), ents=S.entries[V.cls].slice().sort(bySailClub), yr=stageYear(st);
-  const mine=e=>isAdmin()||e.club===V.club||(!cs&&st.club===V.club);
+  const mine=e=>isAdmin()||e.club===V.club||(!cs&&ehOrg(st,V.club));
   const rows=ents.filter(mine), n=stageList(st.id,V.cls).length;
   return `${tbE}${clsTabs(V.cls,'data-cls',CL)}<div class="card"><h2>Inscritos na etapa · ${esc(st.name)}</h2>
-   <p class="note">Estão inscritos todos os atletas da época nesta classe (${n} de ${ents.length}). Retire quem não vai a esta etapa e corrija o número de vela, se mudou de barco. A correção da vela vale desta etapa em diante. ${cs?(!confAberta(st)?'A confirmação desta etapa está fechada: já não pode alterar.':'Só altera os atletas do seu clube nas classes que treina, enquanto a confirmação estiver aberta.')+' Se um atleta mudou de barco, corrija aqui a vela: vale desta etapa em diante (as etapas já feitas ficam com a vela antiga). Para acrescentar um atleta novo, fale com o clube.':`Para acrescentar um atleta novo use o separador Inscritos. ${isAdmin()?'Pode alterar todos os clubes.':st.club===V.club?'É o clube organizador: pode retirar qualquer atleta desta etapa e corrigir a vela de qualquer atleta (vale desta etapa em diante).':'Só altera os atletas do seu clube.'}`}</p>
+   <p class="note">Estão inscritos todos os atletas da época nesta classe (${n} de ${ents.length}). Retire quem não vai a esta etapa e corrija o número de vela, se mudou de barco. A correção da vela vale desta etapa em diante. ${cs?(!confAberta(st)?'A confirmação desta etapa está fechada: já não pode alterar.':'Só altera os atletas do seu clube nas classes que treina, enquanto a confirmação estiver aberta.')+' Se um atleta mudou de barco, corrija aqui a vela: vale desta etapa em diante (as etapas já feitas ficam com a vela antiga). Para acrescentar um atleta novo, fale com o clube.':`Para acrescentar um atleta novo use o separador Inscritos. ${isAdmin()?'Pode alterar todos os clubes.':ehOrg(st,V.club)?'É o clube organizador: pode retirar qualquer atleta desta etapa e corrigir a vela de qualquer atleta (vale desta etapa em diante).':'Só altera os atletas do seu clube.'}`}</p>
    <div class="scroll"><table><thead><tr><th>Participa</th><th>Vela</th><th class="stick">Atleta</th><th>Clube</th><th>Cat.</th></tr></thead><tbody>
    ${rows.map(e=>{ const fi=foraIdade(st.id,e.id), ed=!fi&&canOutEntry(st,e), eds=ed&&canSail(st,e)&&!velaGelada(); return `<tr${isOut(st.id,e.id)?' class="mute"':''}><td><input type="checkbox" data-sl="${e.id}" data-f="in" ${isOut(st.id,e.id)?'':'checked'} ${ed?'':'disabled'} aria-label="participa">${fi?' <span class="mute" title="Passou da idade desta classe no ano desta etapa">fora de idade</span>':''}</td>
      <td>${eds?`<input class="sail" data-sl="${e.id}" data-f="sail" value="${esc(e.sail)}">`:esc(e.sail)}</td><td class="stick">${esc(e.name)}</td><td>${esc(e.club)}</td><td>${esc(entCats(V.cls,e,yr).join(' · '))}</td></tr>`; }).join('')}
@@ -1554,13 +1557,13 @@ function viewEtapas(){
   return `<section class="band"><div class="wrap"><div class="stagehead"><div class="sh-main"><h1>Etapas</h1>
    <div class="tabs" role="group" aria-label="Etapa">${S.stages.filter(pontua).map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${nEtapa(s)}. ${esc(s.name)}</button>`).join('')}</div>
    ${S.stages.some(s=>s.prova)?`<div class="tabs" role="group" aria-label="Provas fora do ranking" style="margin-top:-4px"><span class="mute" style="align-self:center;font-size:13px">Fora do ranking:</span>${S.stages.filter(s=>s.prova).map(s=>`<button class="tab" data-stage="${s.id}" aria-pressed="${s.id===V.stage}">${esc(s.name)}</button>`).join('')}</div>`:''}
-   <p class="note">${esc(clubName(st.club))} · ${esc(st.dates||'datas a definir')} ${st.prova?'· não pontua para o ranking':st.par?'· conta como PAR (Optimist Infantil e Juvenil)':''} · <span class="badge ${stageStatus(st)}">${esc(stageStatusTxt(st))}</span></p></div>${logoBox}</div>
+   <p class="note">${esc(orgTxt(st))} · ${esc(st.dates||'datas a definir')} ${st.prova?'· não pontua para o ranking':st.par?'· conta como PAR (Optimist Infantil e Juvenil)':''} · <span class="badge ${stageStatus(st)}">${esc(stageStatusTxt(st))}</span></p></div>${logoBox}</div>
    ${cardSinais(st)}${podeSinal(st)?`<p style="margin:-6px 0 10px"><button class="sm ghost" data-act="sinir">Gerir sinais (içar, arriar, cancelar) →</button></p>`:''}
    ${(()=>{ if(V.etabStage!==st.id){ V.etabStage=st.id; V.etab=V.etabPedido||etabInicial(st); V.etabPedido=null; } const nv=novosQuadro(st);
      return `<div class="tabs etabs" role="tablist" aria-label="Secções da etapa">${[['class','Classificações'],['quadro','Quadro Oficial de Avisos'+(nv&&V.etab!=='quadro'?` · ${nv} novo${nv>1?'s':''}`:'')],['pedidos','Pedidos']].map(([k,n])=>`<button class="tab" role="tab" data-etab="${k}" aria-pressed="${V.etab===k}">${n}</button>`).join('')}</div>`; })()}
    ${V.etab==='quadro'?`${(()=>{ setTimeout(()=>lidoMarca(st.id),0); return ''; })()}<div class="card noticecard"><h2>Quadro Oficial de Avisos · ${esc(st.name)}</h2>${cardDocsEtapa(st)}<h3 style="margin-top:4px">Avisos</h3>${noticeList(sortedNotices(n=>n.stage===st.id||!n.stage),false)}</div>${cardJuriPublico(st,'quadro')}`
     :V.etab==='pedidos'?cardPedidosEtapa(st)
-    :`${clsTabs(V.cls,'data-cls',CL)}${catChips(V.cls)}${T&&podeWa(st.id)?`<p>${waLink(st.id,['Classificações ('+stageStatusTxt(st).toLowerCase()+') disponíveis.'],'resultados','Enviar classificações para o WhatsApp')}</p>`:''}${T?`<div class="notebar"><p class="note">${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).</p>${pdfBtn({logo:lg||'',title:`${nomeEtapa(st)} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${clubName(st.club)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)`,file:`${pontua(st)?'Etapa '+nEtapa(st)+' ':''}${st.name} ${c.name} ${V.cat}`,key:`et:${st.id}:${c.id}:${V.cat}`})}${blwBtn({cls:V.cls,stage:st.id})}</div>${resultTable(V.cls,T,r=>'R'+r.n)}`:!stageStarted(st)?listaInscritos(st,V.cls):`<div class="empty">${esc(st.note||'Sem resultados desta classe nesta etapa.')}</div>`}`}</div></section>`;
+    :`${clsTabs(V.cls,'data-cls',CL)}${catChips(V.cls)}${T&&podeWa(st.id)?`<p>${waLink(st.id,['Classificações ('+stageStatusTxt(st).toLowerCase()+') disponíveis.'],'resultados','Enviar classificações para o WhatsApp')}</p>`:''}${T?`<div class="notebar"><p class="note">${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s).</p>${pdfBtn({logo:lg||'',title:`${nomeEtapa(st)} · ${c.name}${V.cat?' · '+V.cat:''}`,sub:`${orgTxt(st)||'Clube a definir'} · ${st.dates||'datas a definir'} · Classificação ${stageStatusTxt(st).toLowerCase()} · ${T.races.length} regatas · ${T.rows.length} atletas · ${T.discards} descarte(s)`,file:`${pontua(st)?'Etapa '+nEtapa(st)+' ':''}${st.name} ${c.name} ${V.cat}`,key:`et:${st.id}:${c.id}:${V.cat}`})}${blwBtn({cls:V.cls,stage:st.id})}</div>${resultTable(V.cls,T,r=>'R'+r.n)}`:!stageStarted(st)?listaInscritos(st,V.cls):`<div class="empty">${esc(st.note||'Sem resultados desta classe nesta etapa.')}</div>`}`}</div></section>`;
 }
 /* Separadores da etapa: abre no «Quadro Oficial de Avisos» quando há novidades de hoje (dia de prova), senão nas classificações. */
 function novosQuadro(st){ const lim=lidoRef(st.id), rec=x=>{ const t=new Date(x||0).getTime(); return t>lim; };
@@ -1592,11 +1595,12 @@ function viewHistorico(){
 
 /* ---------- área reservada ---------- */
 const isAdmin = () => V.role==='admin';
-const canStage = st => isAdmin() || (V.role==='club' && st.club===V.club);
+const canStage = st => isAdmin() || (V.role==='club' && ehOrg(st,V.club));
 const isChegadas = () => V.role==='chegadas';
 const canRes = st => canStage(st) || ehCR(st) || (isChegadas() && st.id===CAP.etapa); // chegadas: ARVS, clube organizador e Comissão de Regatas da etapa
-const canSail = (st,e) => canEntry(e) || (V.role==='club' && st && st.club===V.club);
-const canEntry = e => isAdmin() || (V.role==='club' && e.club===V.club) || (isCoach() && e.club===V.club && (CAP.tcls||[]).includes(V.cls));
+const canSail = (st,e) => canEntry(e) || (V.role==='club' && ehOrg(st,V.club));
+const listaPropriaMinha = () => { const c=cls(V.cls); return V.role==='club' && !!c && !!c.prova && ehOrg(stage(c.prova),V.club); };
+const canEntry = e => isAdmin() || listaPropriaMinha() || (V.role==='club' && e.club===V.club) || (isCoach() && e.club===V.club && (CAP.tcls||[]).includes(V.cls));
 /* Abas em duas linhas pela ordem de uso: «Preparar a etapa» e «Dia da prova». rows=[[titulo,[[chave,texto],...]],...]; extra=abas soltas à direita */
 function tabRows(rows,sec,extra){ const btn=([k,t])=>`<button class="tab" data-sec="${k}" aria-pressed="${k===sec}">${t}</button>`;
   rows=rows.filter(r=>r[1].length);
@@ -1628,7 +1632,7 @@ function viewClubes(){
   const myStages=S.stages.filter(canRes);
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
   const _pr=[..._reg]; if(temAnteriores()) _pr.push(['anteriores','Inscrição rápida']); _pr.push(['inscritos','Inscritos']); if(CAP.gas) _pr.push(['conf','Confirmação de inscrições']);
-  if(temIRtab()) _pr.push(['ir','Instruções de Regata']); if(CAP.gas) _pr.push(['docsp','Documentos das etapas']);
+  if(temIRtab()) _pr.push(['ir','Instruções de Regata']); if(CAP.gas) _pr.push(['docsp','Documentos das etapas']); if(CAP.gas&&!isAdmin()) _pr.push(['rankings',RK_CLUBES?'Rankings e provas':'Provas do clube']);
   const _dp=[]; if(CAP.gas&&S.stages.some(podeSinal)) _dp.push(['sinais','Sinais em terra']); _dp.push(['chegadas','Chegadas']); if(CAP.gas&&(isAdmin()||S.stages.some(orgDe))) _dp.push(['hlim','Hora limite protestos']);
   if(temAvctab()) _dp.push(['avc','Avisos aos concorrentes']); if(CAP.gas) _dp.push(['juri','Comissões e pedidos']);
   const rowsClube=[...(CAP.gas?[['O meu clube',[['treins',isAdmin()?'Treinadores':'Treinadores do meu clube'],['catletas','Atletas']]]]:[]),['Preparar a etapa',_pr],['Dia da prova',_dp]];
@@ -1638,7 +1642,7 @@ function viewClubes(){
   if(isAdmin()){
     const g=CAP.gas;
     if(V.sec==='cr_av') V.sec='adm_avisos';
-    const rowsAdm=[['Administração',[['admin','Acessos'],['adm_cal','Calendário e regras'],['adm_cls','Classes e escalões'],['adm_docs','Links, documentos e PDFs'],['adm_avisos','Quadro de avisos'],...(g?[['users','Utilizadores'],['adm_epoca','Fechar época']]:[])]]];
+    const rowsAdm=[['Administração',[['admin','Acessos'],['adm_cal','Calendário e regras'],['adm_cls','Classes e escalões'],['adm_rk','Rankings'],['adm_docs','Links, documentos e PDFs'],['adm_avisos','Quadro de avisos'],...(g?[['users','Utilizadores'],['adm_epoca','Fechar época']]:[])]]];
     grupos=[['clubes','Clubes','inscritos',rowsClube],['cr','Comissão de Regatas',g?'cr_ped':'cr_chegadas',linhasCom('cr_',true,false,true)],
       ...(g?[['cp','Comissão de Protestos','cp_ped',linhasCom('cp_',false,true,true)]]:[]),['adm','Administração','admin',rowsAdm]];
     if(temAtleta()) grupos.push(['eu','Eu, atleta','eu',[['Eu, atleta',[['eu','Eu, atleta']]]]]);
@@ -1653,7 +1657,7 @@ function viewClubes(){
   }
   if(V.sec==='presencas') V.sec='inscritos'; if(V.sec==='slist') V.sec='conf'; /* «Presenças» retirada; «Inscritos na etapa» passou a «Confirmação de inscrições» */
   let body='';
-  if(com) body=comSt?corpoCom(comSt,V.sec.slice(3),com):'<div class="empty">Ainda não há etapas.</div>'; else if(V.sec==='treins'&&CAP.gas) body=secTreins(); else if(V.sec==='catletas'&&CAP.gas) body=secAtletasClube(); else if(V.sec==='hlim'&&CAP.gas) body=secHoraLimite(isAdmin()?()=>true:orgDe,false); else if(V.sec==='adm_avisos') body=secNotices(); else if(V.sec==='adm_cal') body=secAdmin('cal'); else if(V.sec==='adm_cls'&&isAdmin()) body=secClasses(); else if(V.sec==='adm_docs') body=secAdmin('docs'); else if(V.sec==='adm_epoca'&&isAdmin()) body=secEpoca(); else if(V.sec==='anteriores') body=secAnteriores();
+  if(com) body=comSt?corpoCom(comSt,V.sec.slice(3),com):'<div class="empty">Ainda não há etapas.</div>'; else if(V.sec==='treins'&&CAP.gas) body=secTreins(); else if(V.sec==='catletas'&&CAP.gas) body=secAtletasClube(); else if(V.sec==='hlim'&&CAP.gas) body=secHoraLimite(isAdmin()?()=>true:orgDe,false); else if(V.sec==='adm_avisos') body=secNotices(); else if(V.sec==='adm_cal') body=secAdmin('cal'); else if(V.sec==='adm_cls'&&isAdmin()) body=secClasses(); else if(V.sec==='adm_docs') body=secAdmin('docs'); else if(V.sec==='adm_rk'&&isAdmin()) body=secRankings(); else if(V.sec==='rankings'&&V.role==='club') body=secRankings(); else if(V.sec==='adm_epoca'&&isAdmin()) body=secEpoca(); else if(V.sec==='anteriores') body=secAnteriores();
   else if(V.sec==='avc'&&temAvctab()) body=secAvc(); else if(V.sec==='ir'&&temIRtab()) body=secIR(); else if(V.sec==='sinais') body=secSinais(); else if(V.sec==='chegadas') body=secChegadas(); else if(V.sec==='presencas') body=secPresencas(); else if(V.sec==='inscritos') body=secInscritos(); else if(V.sec==='conf') body=secConfirma(); else if(V.sec==='online') body=secOnline(); else if(V.sec==='docsp') body=secDocsDaEtapa(canDocs); else if(V.sec==='juri') body=cardNomeacoes(true)+secJuriGest(()=>true,false,undefined,true); else if(V.sec==='users'&&isAdmin()) body=secOficPend()+secUsers(); else body=secAdmin('acessos');
   return `<section class="band"><div class="wrap"><h1>A minha conta</h1><p class="note" style="margin-bottom:14px">${isAdmin()?'Administração ARVS':'Clube: '+esc(clubName(V.club))}${fotoOn()?'':' · leitura de fotografias indisponível nesta vista'}</p>
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${com?'':draftBanner()}
@@ -2012,7 +2016,7 @@ function viewChegadas(){ V.stage=CAP.etapa; const st=stage(CAP.etapa);
    ${V.msg?`<div class="msg ${V.msg[0]}">${esc(V.msg[1])}</div>`:''}${st?draftBanner()+secChegadas(true):''}</div></section>`; }
 /* Criar e retirar utilizadores «Chegadas»: ARVS e clube organizador; o PCR vê e retira. */
 const CHG={lista:null,busy:false};
-const podeCriarChg = st => !!CAP.gas&&!!CAP.code&&(isAdmin()||(V.role==='club'&&st.club===V.club));
+const podeCriarChg = st => !!CAP.gas&&!!CAP.code&&(isAdmin()||(V.role==='club'&&ehOrg(st,V.club)));
 const podeVerChg = st => !!CAP.code&&(podeCriarChg(st)||(CAP.nom||{})[st.id]==='PCR');
 async function loadChg(){ if(CHG.busy) return; CHG.busy=true;
   try{ const r=JSON.parse(await gasCall('listarChegadas',CAP.code||'')); CHG.lista=r.ok?(r.lista||[]):[]; CHG.erro=!r.ok; }catch(e){ CHG.lista=[]; CHG.erro=true; } finally{ CHG.busy=false; render(); } }
@@ -2098,7 +2102,7 @@ function secInscritos(){
      <td class="stick">${ed&&!fx?`<input data-ent="${e.id}" data-f="name" value="${esc(e.name)}" style="width:16em">`:esc(e.name)}${idadeAviso(V.cls,e)}</td>
      <td>${ed&&!(fx&&e.ld)?`<input class="small" data-ent="${e.id}" data-f="ld" value="${esc(e.ld)}">`:esc(e.ld)}</td>
      <td>${nascCell(e,ed&&!(fx&&nascOf(e)))}</td>
-     <td>${isAdmin()?`<select data-ent="${e.id}" data-f="club">${S.clubs.map(k=>`<option value="${k.code}" ${k.code===e.club?'selected':''}>${esc(k.code)}</option>`).join('')}</select>`:esc(e.club)}</td>
+     <td>${isAdmin()||listaPropriaMinha()?`<select data-ent="${e.id}" data-f="club">${S.clubs.map(k=>`<option value="${k.code}" ${k.code===e.club?'selected':''}>${esc(k.code)}</option>`).join('')}</select>`:esc(e.club)}</td>
      <td>${(()=>{ const auto=!!birthYear(e.birth), now=entCats(V.cls,e,ry); return c.cats.map(k=>{ const byAge=auto&&AGE_CATS[k]; return `<label class="row" style="gap:4px;display:inline-flex;margin-right:8px"${byAge?` title="Calculada pelo ano de nascimento em cada etapa"`:''}><input type="checkbox" data-ent="${e.id}" data-f="cat" data-cat="${k}" ${(byAge?now:(e.cats||[])).includes(k)?'checked':''} ${ed&&!byAge?'':'disabled'}>${k}${byAge?'*':''}</label>`; }).join(''); })()}</td>
      <td>${ed?`<button class="sm ghost" data-act="delent" data-id="${e.id}">Retirar</button>`:''}</td></tr>`; }).join('')}
    </tbody></table></div>
@@ -2440,7 +2444,7 @@ function secAdmin(part){
    <div class="row" style="margin-top:8px"><button class="pri" data-act="savepdflink">Gravar link</button>${CAP.downloads?`<select id="pdfStage">${S.stages.filter(x=>S.races.some(r=>r.stage===x.id)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><label class="row" style="gap:6px"><input type="checkbox" id="pdfRank" checked> com ranking</label><button data-act="pdfzip">Descarregar .zip da etapa</button>`:''}</div></div>`;
   const cCal=`<div class="card" style="margin-top:18px"><h2>Calendário</h2><div class="scroll"><table><thead><tr><th>#</th><th>Etapa / prova</th><th>Código</th><th>Clube organizador</th><th>Datas</th><th>PAR</th><th>Nota pública</th><th></th></tr></thead><tbody>
    ${S.stages.map(s=>`<tr><td>${pontua(s)?nEtapa(s):'—'}</td><td><input data-stg="${s.id}" data-f="name" value="${esc(s.name)}" style="width:10em">${s.prova?`<div class="mute" style="font-size:.85em">Fora do ranking · ${esc(classesDe(s).map(c=>c.name).join(', ')||'sem classes')}</div>`:''}</td><td><input class="small" data-stg="${s.id}" data-f="code" value="${esc(s.code)}" style="width:4em"></td>
-     <td><select data-stg="${s.id}" data-f="club"><option value="">a definir</option>${orgCodes().map(c=>`<option value="${c}" ${c===s.club?'selected':''}>${esc(c)}</option>`).join('')}</select></td>
+     <td><select data-stg="${s.id}" data-f="club"><option value="">a definir</option>${orgCodes().map(c=>`<option value="${c}" ${c===s.club?'selected':''}>${esc(c)}</option>`).join('')}</select><br><select data-stg="${s.id}" data-f="club2" aria-label="2.º clube organizador" style="margin-top:4px"><option value="">sem 2.º clube</option>${orgCodes().map(c=>`<option value="${c}" ${c===s.club2?'selected':''}>${esc(c)}</option>`).join('')}</select></td>
      <td><input data-stg="${s.id}" data-f="dates" value="${esc(s.dates)}" placeholder="ex.: 30 e 31 jan" style="width:10em"></td><td>${s.prova?'—':`<input type="checkbox" data-stg="${s.id}" data-f="par" ${s.par?'checked':''}>`}</td>
      <td><input data-stg="${s.id}" data-f="note" value="${esc(s.note||'')}" style="width:14em"></td>
      <td style="white-space:nowrap">${s.prova?`<button class="sm ghost" data-act="provacls" data-id="${s.id}">Classes</button> `:''}${temDados(s)?'':`<button class="sm ghost" data-act="delstage" data-id="${s.id}">Apagar</button>`}</td></tr>`).join('')}</tbody></table></div>
@@ -2454,7 +2458,7 @@ function secAdmin(part){
 const CLASSES_PROVA=['Optimist','420','29er','ILCA 7','Techno 293','iQFOiL','Hansa 303'];
 /* Com regatas, documentos ou avisos, a etapa já não se pode apagar. */
 const temDados = st => stageStarted(st)||(S.docs||[]).some(d=>d.stage===st.id)||(S.notices||[]).some(n=>n.stage===st.id)||(S.sinais||[]).some(x=>x.stage===st.id);
-const novaVazia = () => ({name:'',code:'',club:'',dates:'',rank:'sim',pos:'',classes:[],sel:'',lista:'epoca',outra:'',edit:''});
+const novaVazia = () => ({name:'',code:'',club:'',club2:'',dates:'',rank:'sim',pos:'',classes:[],sel:'',lista:'epoca',outra:'',edit:''});
 function cardNova(){ const N=V.nova||(V.nova=novaVazia()), ed=N.edit?stage(N.edit):null; if(N.edit&&!ed) V.nova=novaVazia();
   const prova=!!ed||N.rank==='nao', daEpoca=clsCampeonato().some(c=>c.id===N.sel);
   const inp=(f,lab,ph='')=>`<label class="f">${lab}<input data-nv="${f}" value="${esc(N[f])}" placeholder="${ph}"></label>`;
@@ -2470,6 +2474,7 @@ function cardNova(){ const N=V.nova||(V.nova=novaVazia()), ed=N.edit?stage(N.edi
     <label class="f">Pontua para o ranking da época?<select data-nv="rank">${opt('sim','Sim · etapa do campeonato',N.rank)}${opt('nao','Não · prova à parte',N.rank)}</select></label>
     ${inp('name','Nome',prova?'ex.: Regional de Escolas de Vela':'ex.: Alvor')}
     <label class="f">Clube organizador<select data-nv="club">${opt('','a definir',N.club)}${orgCodes().map(c=>opt(c,c,N.club)).join('')}</select></label>
+    <label class="f">2.º clube organizador (opcional)<select data-nv="club2">${opt('','— nenhum —',N.club2)}${orgCodes().map(c=>opt(c,c,N.club2)).join('')}</select></label>
     ${inp('dates','Datas','ex.: 12 e 13 jun 2027')}
     ${inp('code','Código curto (nas colunas das regatas)','ex.: REV')}
     <label class="f">Posição no calendário<select data-nv="pos">${opt('','No fim',N.pos)}${S.stages.map(st=>opt(st.id,'Antes de '+st.name,N.pos)).join('')}</select></label></div>
@@ -2505,10 +2510,138 @@ async function nvAccao(a,t){
   if(S.stages.some(x=>x.name.toLowerCase()===name.toLowerCase())) return erro('Já existe uma etapa ou prova com esse nome.');
   if(prova&&!N.classes.length) return erro('Acrescente pelo menos uma classe (botão «+ Acrescentar classe»).');
   const st={id:(prova?'pv':'et')+uid(),name,code:(N.code.trim()||name.normalize('NFD').replace(/[^A-Za-z]/g,'').slice(0,3)).toUpperCase(),club:N.club,dates:N.dates.trim(),par:false,note:''};
+  if(N.club2&&N.club2!==N.club) st.club2=N.club2;
   if(prova){ st.prova=true; nvAplica(st,N); }
   const i=S.stages.findIndex(x=>x.id===N.pos); S.stages.splice(i<0?S.stages.length:i,0,st); V.nova=novaVazia();
   await save(`${name}: ${prova?'prova':'etapa'} criada no calendário`); }
 document.addEventListener('change', ev=>{ const t=ev.target; if(t&&t.dataset&&(t.dataset.nv==='sel'||t.dataset.nv==='rank')){ readCal(); readNova(); V.msg=null; render(); } });
+
+/* ---------- Rankings, gestores e provas dos clubes (fase 1) ----------
+   S.rankings = [{id,nome,gestores,desde,ate,contagem,de1,de2}]; st.rks = {idRanking:'ok'|'pend'|'nao'}.
+   O Campeonato do Algarve e o PAR não estão nesta lista: continuam como sempre. As operações são validadas no servidor (função «rankings»). */
+/* Na vela ligeira os clubes só criam provas: os rankings ficam na administração da ARVS.
+   Passar a true para os clubes verem e gerirem os seus rankings (cruzeiros). */
+const RK_CLUBES = false;
+const rkLista = () => S.rankings||[];
+const rkGere = r => isAdmin() || (V.role==='club' && (r.gestores||[]).includes(V.club));
+const rkEtapas = r => S.stages.filter(st=>st.rks&&st.rks[r.id]==='ok');
+const rkDescartes = r => Array.from({length:100},(_,i)=>(r.de1&&i+1>=r.de1?1:0)+(r.de2&&i+1>=r.de2?1:0));
+const rkChave = e => ldN(e.ld) || 'n:'+norm(e.name);
+/* Classificação de um ranking numa classe (junta as classes com o mesmo nome; o atleta é reconhecido pela L.D. ou, sem ela, pelo nome) */
+function rkTabela(r, nome){
+  const etapasR=rkEtapas(r), quem={}, partes=[];
+  etapasR.forEach(st=>classesDe(st).filter(c=>c.name===nome).forEach(c=>{
+    const rs=racesOf(c.id,st.id); if(!rs.length) return;
+    const k=id=>{ const e=(S.entries[c.id]||[]).find(x=>x.id===id); if(!e) return null; const ch=rkChave(e); quem[ch]=e; return ch; };
+    partes.push({st,c,rs:rs.map(x=>({stage:x.stage,status:x.status,results:(x.results||[]).map(y=>Object.assign({},y,{e:k(y.e)})).filter(y=>y.e)})),k}); }));
+  if(!partes.length) return null;
+  let races, cols, T;
+  if(r.contagem==='prova'){ /* cada prova vale um resultado: o lugar na classificação da prova */
+    races=partes.map(p=>{ const t=etapaTable(p.c.id,p.st.id); let ant=null;
+      return {stage:p.st.id,results:(t?t.rows:[]).map(row=>{ const tie=ant===row.rank; ant=row.rank; return {e:p.k(row.id),tie}; }).filter(y=>y.e)}; });
+    cols=partes.map(p=>p.st.code||p.st.name);
+    T=scoreSeries([...entriesWithResult(races)], races, rkDescartes(r)); }
+  else {
+    races=partes.flatMap(p=>p.rs); const n={};
+    cols=races.map(x=>{ n[x.stage]=(n[x.stage]||0)+1; return (stage(x.stage).code||'')+String(n[x.stage]).padStart(2,'0'); });
+    T=scoreSeries([...entriesWithResult(races)], races, rkDescartes(r), true); }
+  return {cols, rows:T.rows.map(x=>({...x,e:quem[x.id]})), discards:T.discards};
+}
+const rkClasses = r => [...new Set(rkEtapas(r).flatMap(st=>classesDe(st).filter(c=>racesOf(c.id,st.id).length).map(c=>c.name)))];
+function rkTabelaHtml(r){
+  const L=rkClasses(r); if(!L.length) return '<p class="mute">Ainda sem resultados.</p>';
+  V.rkCls=V.rkCls||{}; const nome=L.includes(V.rkCls[r.id])?V.rkCls[r.id]:L[0], T=rkTabela(r,nome);
+  const tabs=`<div class="tabs" role="group" aria-label="Classe">${L.map(n=>`<button class="tab" data-act="rkcls" data-id="${esc(r.id)}" data-n="${esc(n)}" aria-pressed="${n===nome}">${esc(n)}</button>`).join('')}</div>`;
+  return `${tabs}<p class="note">${T.cols.length} ${r.contagem==='prova'?'prova(s)':'regata(s)'} · ${T.rows.length} atletas · ${T.discards} descarte(s).</p>
+   <div class="scroll"><table><thead><tr><th class="n">Pos.</th><th class="stick">Atleta</th><th>Vela</th><th>Clube</th>${T.cols.map(c=>`<th class="n">${esc(c)}</th>`).join('')}<th class="n">Total</th><th class="n">Líq.</th></tr></thead><tbody>
+   ${T.rows.map(x=>`<tr><td class="n pos">${x.rank}</td><td class="stick big">${esc(x.e.name)}</td><td>${esc(x.e.sail)}</td><td>${esc(x.e.club)}</td>${x.pts.map((p,i)=>`<td class="r ${x.disc[i]?'d':''}">${x.disc[i]?'('+fmt(p)+')':fmt(p)}${x.codes[i]?`<span class="c">${esc(x.codes[i])}</span>`:''}</td>`).join('')}<td class="n">${fmt(x.total)}</td><td class="n big">${fmt(x.nett)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+const rkPeriodo = r => r.desde||r.ate ? `${r.desde?'de '+r.desde.split('-').reverse().join('/'):''} ${r.ate?'até '+r.ate.split('-').reverse().join('/'):''}`.trim() : 'período por definir';
+const rkRegrasTxt = r => `Apêndice A · conta por ${r.contagem==='prova'?'prova':'regata'} · ${r.de1?`1 descarte a partir de ${r.de1}${r.de2?`, 2 a partir de ${r.de2}`:''}`:'sem descartes'}`;
+const rkForm = r => { const g=(r&&r.gestores)||[], p=r?r.id:'novo';
+  return `<div class="grid2"><label class="f">Nome<input id="rkn_${p}" value="${esc(r?r.nome:'')}" placeholder="ex.: Troféu da Baía"></label>
+   <label class="f">De<input type="date" id="rkd_${p}" value="${esc(r?r.desde:'')}"></label><label class="f">Até<input type="date" id="rka_${p}" value="${esc(r?r.ate:'')}"></label></div>
+   <p class="note" style="margin:8px 0 2px">Clube(s) gestor(es):</p><div class="row" style="gap:10px;flex-wrap:wrap">${orgCodes().filter(c=>c!=='ARVS').map(c=>`<label class="row" style="gap:4px"><input type="checkbox" data-rkg="${p}" value="${esc(c)}" ${g.includes(c)?'checked':''}> ${esc(c)}</label>`).join('')}</div>`; };
+function rkCard(r){
+  const gere=rkGere(r), pend=S.stages.filter(st=>st.rks&&st.rks[r.id]==='pend'), ok=rkEtapas(r);
+  const linha=(st,extra)=>`<li><b>${esc(st.name)}</b> · ${esc(orgTxt(st)||'clube a definir')} · ${esc(st.dates||'datas a definir')} ${extra}</li>`;
+  const btn=(st,sim,t)=>`<button class="sm ghost" data-act="rkdec" data-id="${esc(r.id)}" data-st="${esc(st.id)}" data-sim="${sim?1:''}">${t}</button>`;
+  return `<div class="card" style="margin-top:14px"><h2>${esc(r.nome)}</h2>
+   <p class="note">Gestor: ${esc((r.gestores||[]).map(clubName).join(' e ')||'ARVS')} · ${esc(rkPeriodo(r))} · ${esc(rkRegrasTxt(r))}</p>
+   ${pend.length&&gere?`<h3>À espera da sua decisão</h3><ul class="log">${pend.map(st=>linha(st,btn(st,true,'Aceitar')+' '+btn(st,false,'Rejeitar'))).join('')}</ul><p class="note">Enquanto está pendente não conta.</p>`:pend.length?`<p class="note">À espera do gestor: ${esc(pend.map(s=>s.name).join(', '))}.</p>`:''}
+   <h3>Etapas que contam</h3>${ok.length?`<ul class="log">${ok.map(st=>linha(st,gere?btn(st,false,'Retirar'):'')).join('')}</ul>`:'<p class="mute">Ainda nenhuma.</p>'}
+   <h3>Classificação</h3>${rkTabelaHtml(r)}
+   ${gere?`<h3 style="margin-top:14px">Regras (clube gestor)</h3><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+     <label class="f">Conta por<select id="rkc_${r.id}"><option value="regata" ${r.contagem!=='prova'?'selected':''}>Regata</option><option value="prova" ${r.contagem==='prova'?'selected':''}>Prova</option></select></label>
+     <label class="f">1.º descarte a partir de<input type="number" min="0" max="100" id="rk1_${r.id}" value="${r.de1||''}" style="width:6em"></label>
+     <label class="f">2.º descarte a partir de<input type="number" min="0" max="100" id="rk2_${r.id}" value="${r.de2||''}" style="width:6em"></label>
+     <button data-act="rkregras" data-id="${esc(r.id)}">Gravar regras</button></div>`:''}
+   ${isAdmin()?`<details style="margin-top:14px"><summary>Alterar nome, período ou gestores (ARVS)</summary>${rkForm(r)}<div class="row" style="margin-top:10px"><button data-act="rkeditar" data-id="${esc(r.id)}">Gravar</button><button class="ghost" data-act="rkapagar" data-id="${esc(r.id)}">Apagar ranking</button></div></details>`:''}</div>`;
+}
+/* Cada etapa indica os seus rankings (ARVS: todas; clube: as que organiza) */
+function rkEtapasCard(){
+  const L=rkLista(), minhas=S.stages.filter(st=>isAdmin()||ehOrg(st,V.club));
+  if(!L.length||!minhas.length) return '';
+  const est={ok:'conta',pend:'à espera do gestor',nao:'rejeitada'};
+  return `<div class="card" style="margin-top:14px"><h2>Rankings de cada etapa</h2><p class="note">Marque os rankings para os quais a etapa conta. Se não gere o ranking, fica um pedido para o clube gestor aceitar.</p>
+   <div class="scroll"><table><thead><tr><th class="stick">Etapa / prova</th>${L.map(r=>`<th>${esc(r.nome)}</th>`).join('')}</tr></thead><tbody>
+   ${minhas.map(st=>`<tr><td class="stick">${esc(st.name)}</td>${L.map(r=>{ const e=(st.rks||{})[r.id]; return `<td><label class="row" style="gap:4px"><input type="checkbox" data-rkinc="${esc(r.id)}" data-st="${esc(st.id)}" ${e==='ok'||e==='pend'?'checked':''}> <span class="mute">${est[e]||''}</span></label></td>`; }).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+}
+/* Provas criadas pelo clube (nunca etapas do campeonato) */
+function rkProvaCard(){
+  if(isAdmin()) return '';
+  const N=V.rkp||(V.rkp=novaVazia()), minhas=S.stages.filter(st=>st.criador===V.club);
+  const inp=(f,lab,ph='')=>`<label class="f">${lab}<input data-rkp="${f}" value="${esc(N[f]||'')}" placeholder="${ph}"></label>`;
+  const opt=(v,t,sel)=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(t)}</option>`;
+  const daEpoca=clsCampeonato().some(c=>c.id===N.sel);
+  return `<div class="card" style="margin-top:14px"><h2>${N.edit?'Alterar prova':'Nova prova do clube'}</h2>
+   ${minhas.length?`<ul class="log">${minhas.map(st=>`<li><b>${esc(st.name)}</b> · ${esc(st.dates||'datas a definir')} · ${esc(orgTxt(st))} <button class="sm ghost" data-act="rkped" data-st="${esc(st.id)}">Alterar</button>${temDados(st)?'':` <button class="sm ghost" data-act="rkpdel" data-st="${esc(st.id)}">Apagar</button>`}</li>`).join('')}</ul>`:''}
+   <div class="grid2">${inp('name','Nome','ex.: Travessia da Baía')}${inp('dates','Datas','ex.: 25 e 26 set 2027')}${inp('code','Código curto','ex.: TRV')}
+   <label class="f">2.º clube organizador (opcional)<select data-rkp="club2">${opt('','— nenhum —',N.club2)}${orgCodes().filter(c=>c!==V.club&&c!=='ARVS').map(c=>opt(c,c,N.club2)).join('')}</select></label></div>
+   <h3>Classes</h3>${N.classes.length?`<ul class="log">${N.classes.map((k,i)=>`<li><b>${esc(k.name)}</b> · ${k.epoca?'inscritos da época':'lista de inscritos própria'} <button class="sm ghost" data-act="rkprm" data-i="${i}">Retirar</button></li>`).join('')}</ul>`:'<p class="mute">Ainda nenhuma. Acrescente uma a uma.</p>'}
+   <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f">Classe<select data-rkp="sel">${opt('','— escolher —',N.sel)}<optgroup label="Do campeonato">${clsCampeonato().map(c=>opt(c.id,c.name,N.sel)).join('')}</optgroup><optgroup label="Outras (monotipia)">${CLASSES_PROVA.map(n=>opt('n:'+n,n,N.sel)).join('')}${opt('outra','Outra classe…',N.sel)}</optgroup></select></label>
+   ${N.sel==='outra'?inp('outra','Nome da classe'):''}${daEpoca?`<label class="f">Inscritos<select data-rkp="lista">${opt('epoca','Os da época',N.lista)}${opt('nova','Lista nova',N.lista)}</select></label>`:''}
+   <button data-act="rkpadd">+ Acrescentar classe</button></div>
+   <div class="row" style="margin-top:14px"><button class="pri" data-act="rkpgravar">${N.edit?'Gravar prova':'Criar prova'}</button>${N.edit?'<button class="ghost" data-act="rkpcancel">Cancelar</button>':''}</div></div>`;
+}
+function secRankings(){
+  const L=rkLista();
+  if(!isAdmin()&&!RK_CLUBES) return rkProvaCard();
+  return `${isAdmin()?`<div class="card"><h2>Novo ranking</h2>${rkForm(null)}<div class="row" style="margin-top:12px"><button class="pri" data-act="rkcriar">Criar ranking</button></div></div>`:''}
+   ${rkProvaCard()}${rkEtapasCard()}${L.length?L.map(rkCard).join(''):`<p class="mute" style="margin-top:14px">Ainda não há rankings. ${isAdmin()?'':'Peça à ARVS para criar o do seu troféu.'}</p>`}
+   <p class="note" style="margin-top:14px">O Campeonato do Algarve e o PAR Optimist continuam como até aqui.</p>`;
+}
+const RK_ERR={denied:'Não tem permissão para esta alteração (ou a sessão expirou).',busy:'O servidor está ocupado. Tente outra vez.',nome:'Escreva o nome.',repetido:'Já existe um com esse nome.',
+  descartes:'O 2.º descarte tem de começar depois do 1.º.',classes:'Acrescente pelo menos uma classe (botão «+ Acrescentar classe»).',regatas:'Já há regatas ou documentos: não é possível.',fn:'O servidor ainda não foi atualizado (falta «Implementar» a versão nova).'};
+async function rkEnviar(d,ok){
+  if(!CAP.gas||!CAP.code){ V.msg=['err','Só disponível com sessão iniciada na página.']; render(); return false; }
+  V.msg=['warn','A gravar…']; render();
+  try{ const r=JSON.parse(await gasCall('rankings',CAP.code,d));
+    if(!r.ok){ V.msg=['err',RK_ERR[r.code]||'Não foi possível gravar ('+r.code+').']; render(); return false; }
+    await recarregarEstado(); V.msg=['ok',ok||'Gravado.']; render(); return true;
+  }catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; render(); return false; }
+}
+const rkVal = id => (($('#'+CSS.escape(id))||{}).value||'').trim();
+function rkProvaLer(){ const N=V.rkp||(V.rkp=novaVazia()); document.querySelectorAll('[data-rkp]').forEach(i=>N[i.dataset.rkp]=i.value); return N; }
+async function rkAccao(a,t){
+  const id=t.dataset.id;
+  if(a==='rkcls'){ V.rkCls=V.rkCls||{}; V.rkCls[id]=t.dataset.n; render(); return; }
+  if(a==='rkcriar'||a==='rkeditar'){ const p=a==='rkcriar'?'novo':id;
+    await rkEnviar({op:a==='rkcriar'?'criar':'editar',id,nome:rkVal('rkn_'+p),desde:rkVal('rkd_'+p),ate:rkVal('rka_'+p),gestores:[...document.querySelectorAll('[data-rkg="'+p+'"]:checked')].map(x=>x.value)}); return; }
+  if(a==='rkapagar'){ const r=rkLista().find(x=>x.id===id); if(!r) return; askConfirm(`Apagar o ranking «${r.nome}»? As etapas e os resultados ficam.`,()=>rkEnviar({op:'apagar',id},'Ranking apagado.')); return; }
+  if(a==='rkregras'){ await rkEnviar({op:'regras',id,contagem:rkVal('rkc_'+id),de1:rkVal('rk1_'+id),de2:rkVal('rk2_'+id)},'Regras gravadas.'); return; }
+  if(a==='rkdec'){ await rkEnviar({op:'decidir',id,stage:t.dataset.st,sim:!!t.dataset.sim}); return; }
+  if(a==='rkpcancel'){ V.rkp=novaVazia(); V.msg=null; render(); return; }
+  if(a==='rkped'){ const st=stage(t.dataset.st); V.rkp=Object.assign(novaVazia(),{edit:st.id,name:st.name,dates:st.dates||'',code:st.code||'',club2:st.club2||'',classes:classesDe(st).map(c=>({name:c.name,epoca:!c.prova,base:c.prova?'':c.id,id:c.prova?c.id:''}))}); V.msg=null; render(); return; }
+  if(a==='rkpdel'){ const st=stage(t.dataset.st); askConfirm(`Apagar a prova «${st.name}»? A lista própria de inscritos também é apagada.`,()=>rkEnviar({op:'apagarProva',stage:st.id},'Prova apagada.')); return; }
+  const N=rkProvaLer();
+  if(a==='rkprm'){ N.classes.splice(+t.dataset.i,1); V.msg=null; render(); return; }
+  if(a==='rkpadd'){ const m=nvAcrescenta(N); V.msg=m?['err',m]:null; render(); return; }
+  if(a==='rkpgravar'){ if(await rkEnviar({op:'prova',stage:N.edit,name:N.name,dates:N.dates,code:N.code,club2:N.club2,classes:N.classes},N.edit?'Prova gravada.':'Prova criada.')){ V.rkp=novaVazia(); render(); } }
+}
+document.addEventListener('change', ev=>{ const t=ev.target; if(!t||!t.dataset) return;
+  if(t.dataset.rkp==='sel'){ rkProvaLer(); V.msg=null; render(); return; }
+  if(t.dataset.rkinc) rkEnviar({op:'incluir',id:t.dataset.rkinc,stage:t.dataset.st,on:t.checked}); });
 
 /* ---------- rascunho (sobrevive ao recarregamento) ---------- */
 function stash(obj){ try{ sessionStorage.setItem('ca_draft', JSON.stringify(obj)); }catch(e){} }
@@ -3144,6 +3277,7 @@ document.addEventListener('click', async ev=>{
   if(a==='reabrirepoca'){ if(isAdmin()) await pedirReabrir(); return; }
   if(a==='antinscrever'||a==='anttransf'){ await antAccao(a); return; }
   if(a==='saveadmin'){ readCal(); await save('Calendário atualizado'); return; }
+  if(/^rk(cls|criar|editar|apagar|regras|dec|ped|pdel|pcancel|prm|padd|pgravar)$/.test(a)){ await rkAccao(a,t); return; }
   if(['provacls','delstage','nvadd','nvrm','nvsave','nvcancel'].includes(a)){ if(isAdmin()) await nvAccao(a,t); return; }
   if(a==='restore'){ const d=readDraft(); if(d?.race){ openEditor(d.race); V.sec=isAdmin()?'cr_chegadas':'chegadas'; V.stage=d.race.stage; V.cls=d.race.cls; } render(); return; }
   if(a==='dropdraft'){ clearDraft(); render(); return; }
