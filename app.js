@@ -2537,8 +2537,8 @@ function rkTabela(r, nome){
   if(!partes.length) return null;
   let races, cols, T;
   if(r.contagem==='prova'){ /* cada prova vale um resultado: o lugar na classificação da prova */
-    races=partes.map(p=>{ const t=etapaTable(p.c.id,p.st.id); let ant=null;
-      return {stage:p.st.id,results:(t?t.rows:[]).map(row=>{ const tie=ant===row.rank; ant=row.rank; return {e:p.k(row.id),tie}; }).filter(y=>y.e)}; });
+    races=partes.map(p=>{ const t=etapaTable(p.c.id,p.st.id), com=entriesWithResult(p.rs); let ant=null; /* só pontua quem tem pelo menos 1 resultado que não seja DNC */
+      return {stage:p.st.id,results:(t?t.rows:[]).filter(row=>com.has(p.k(row.id))).map(row=>{ const tie=ant===row.rank; ant=row.rank; return {e:p.k(row.id),tie}; }).filter(y=>y.e)}; });
     cols=partes.map(p=>p.st.code||p.st.name);
     T=scoreSeries([...entriesWithResult(races)], races, rkDescartes(r)); }
   else {
