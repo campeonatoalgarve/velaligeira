@@ -332,7 +332,7 @@ function sesGrav(r){ try{ let at=0; try{ at=(JSON.parse(localStorage.getItem('ca
     if(!at||Date.now()-at>SES_H) at=Date.now();
     localStorage.setItem('ca_ses',JSON.stringify({at:at,r:r})); }catch(e){} }
 function sesApagar(){ try{ localStorage.removeItem('ca_ses'); sessionStorage.removeItem('ca_ses'); }catch(e){} }
-function gasSessao(r){ STF.f=null; STF.ins=null; STF.msg=null; V.vista=''; V.minha=false; TR.minha=null; NASC.m=null; ATL.ins=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.etapa=r.etapa||''; CAP.nom=r.nomeacoes||{}; CAP.tcls=r.classes||[]; CAP.ldConta=r.ld||''; CAP.atlEstado=r.estado||''; CAP.ld=(r.tipo==='atleta'&&r.estado&&r.estado!=='ok')?'':(r.ld||''); ATL.conta=null; CONF.c=null; CONF.err=''; setTimeout(loadConf,0); if(r.tipo==='chegadas'){ V.role='chegadas'; V.club=null; V.sec='chegadas'; V.stage=CAP.etapa; } else if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.tipo==='atleta'){ V.role='athlete'; V.club=null; } else if(r.tipo==='treinador'){ V.role='coach'; V.club=r.clube; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
+function gasSessao(r){ OFPV=null; STF.f=null; STF.ins=null; STF.msg=null; V.vista=''; V.minha=false; TR.minha=null; NASC.m=null; ATL.ins=null; setTimeout(loadNasc,0); CAP.user=r.user||''; CAP.code=r.token; CAP.me=r.nome; CAP.etapa=r.etapa||''; CAP.nom=r.nomeacoes||{}; CAP.tcls=r.classes||[]; CAP.ldConta=r.ld||''; CAP.atlEstado=r.estado||''; CAP.ld=(r.tipo==='atleta'&&r.estado&&r.estado!=='ok')?'':(r.ld||''); ATL.conta=null; CONF.c=null; CONF.err=''; setTimeout(loadConf,0); if(r.tipo==='chegadas'){ V.role='chegadas'; V.club=null; V.sec='chegadas'; V.stage=CAP.etapa; } else if(r.tipo==='juiz'){ V.role='juiz'; V.club=null; V.sec='juri'; } else if(r.tipo==='atleta'){ V.role='athlete'; V.club=null; } else if(r.tipo==='treinador'){ V.role='coach'; V.club=r.clube; } else if(r.clube==='ARVS'){ V.role='admin'; V.club='ARVS'; } else { V.role='club'; V.club=r.clube; } }
 /* Datas de nascimento completas: só com sessão iniciada (nascimentos.json na pasta privada do Drive).
    O estado público (estado.json) só tem o ano. Chave: licença desportiva; sem licença, 'id:'+id do inscrito. */
 const NASC={m:null,busy:false};
@@ -1632,17 +1632,17 @@ function viewClubes(){
   const myStages=S.stages.filter(canRes);
   if(!myStages.some(s=>s.id===V.stage) && myStages.length && ['chegadas'].includes(V.sec)) V.stage=myStages[0].id;
   const _pr=[..._reg]; if(temAnteriores()) _pr.push(['anteriores','Inscrição rápida']); _pr.push(['inscritos','Inscritos']); if(CAP.gas) _pr.push(['conf','Confirmação de inscrições']);
-  if(temIRtab()) _pr.push(['ir','Instruções de Regata']); if(CAP.gas) _pr.push(['docsp','Documentos das etapas']); if(CAP.gas&&!isAdmin()) _pr.push(['rankings',RK_CLUBES?'Rankings e provas':'Provas do clube']);
+  if(temIRtab()) _pr.push(['ir','Instruções de Regata']); if(CAP.gas) _pr.push(['docsp','Documentos das etapas']); 
   const _dp=[]; if(CAP.gas&&S.stages.some(podeSinal)) _dp.push(['sinais','Sinais em terra']); _dp.push(['chegadas','Chegadas']); if(CAP.gas&&(isAdmin()||S.stages.some(orgDe))) _dp.push(['hlim','Hora limite protestos']);
   if(temAvctab()) _dp.push(['avc','Avisos aos concorrentes']); if(CAP.gas) _dp.push(['juri','Comissões e pedidos']);
-  const rowsClube=[...(CAP.gas?[['O meu clube',[['treins',isAdmin()?'Treinadores':'Treinadores do meu clube'],['catletas','Atletas']]]]:[]),['Preparar a etapa',_pr],['Dia da prova',_dp]];
+  const rowsClube=[...(CAP.gas?[['O meu clube',[['treins',isAdmin()?'Treinadores':'Treinadores do meu clube'],['catletas','Atletas'],...(isAdmin()?[]:[['rankings',RK_CLUBES?'Rankings e provas':'Provas do clube']])]]]:[]),['Preparar a etapa',_pr],['Dia da prova',_dp]];
   /* ARVS: grupos por competência, cada um com os mesmos separadores (linhas, nomes e ordem) da conta que faz essa função:
      Clubes = conta de clube; Comissão de Regatas e Comissão de Protestos = conta de oficial; Administração = só ARVS */
   let grupos=null, subtabs='', linhas=null, comSt=null, com='';
   if(isAdmin()){
     const g=CAP.gas;
     if(V.sec==='cr_av') V.sec='adm_avisos';
-    const rowsAdm=[['Administração',[['admin','Acessos'],['adm_cal','Calendário e regras'],['adm_cls','Classes e escalões'],['adm_rk','Rankings'],['adm_docs','Links, documentos e PDFs'],['adm_avisos','Quadro de avisos'],...(g?[['users','Utilizadores'],['adm_epoca','Fechar época']]:[])]]];
+    const rowsAdm=[['Administração',[['admin','Acessos'],['adm_rk','Rankings'],['adm_cal','Calendário e regras'],['adm_cls','Classes e escalões'],['adm_docs','Links, documentos e PDFs'],['adm_avisos','Quadro de avisos'],...(g?[['users','Utilizadores'],['adm_epoca','Fechar época']]:[])]]];
     grupos=[['clubes','Clubes','inscritos',rowsClube],['cr','Comissão de Regatas',g?'cr_ped':'cr_chegadas',linhasCom('cr_',true,false,true)],
       ...(g?[['cp','Comissão de Protestos','cp_ped',linhasCom('cp_',false,true,true)]]:[]),['adm','Administração','admin',rowsAdm]];
     if(temAtleta()) grupos.push(['eu','Eu, atleta','eu',[['Eu, atleta',[['eu','Eu, atleta']]]]]);
@@ -2606,12 +2606,42 @@ function rkProvaCard(){
 }
 function secRankings(){
   const L=rkLista();
-  if(!isAdmin()&&!RK_CLUBES) return rkProvaCard();
+  if(!isAdmin()&&!RK_CLUBES) return rkProvaCard()+ofProvasCard();
   return `${isAdmin()?`<div class="card"><h2>Novo ranking</h2>${rkForm(null)}<div class="row" style="margin-top:12px"><button class="pri" data-act="rkcriar">Criar ranking</button></div></div>`:''}
-   ${rkProvaCard()}${rkEtapasCard()}${L.length?L.map(rkCard).join(''):`<p class="mute" style="margin-top:14px">Ainda não há rankings. ${isAdmin()?'':'Peça à ARVS para criar o do seu troféu.'}</p>`}
+   ${rkProvaCard()}${ofProvasCard()}${rkEtapasCard()}${L.length?L.map(rkCard).join(''):`<p class="mute" style="margin-top:14px">Ainda não há rankings. ${isAdmin()?'':'Peça à ARVS para criar o do seu troféu.'}</p>`}
    <p class="note" style="margin-top:14px">O Campeonato do Algarve e o PAR Optimist continuam como até aqui.</p>`;
 }
-const RK_ERR={denied:'Não tem permissão para esta alteração (ou a sessão expirou).',busy:'O servidor está ocupado. Tente outra vez.',nome:'Escreva o nome.',repetido:'Já existe um com esse nome.',
+/* Oficiais das provas fora do campeonato: nomeia o clube organizador (nas etapas do campeonato só a ARVS, em «Utilizadores»).
+   A lista de contas de oficial vem do servidor (só o nome; sem utilizador nem contactos). */
+let OFPV=null, ofpLoading=false;
+async function loadOfp(){ if(ofpLoading) return; ofpLoading=true; const tk=CAP.code;
+  try{ const r=JSON.parse(await gasCall('oficiaisProva',tk)); if(tk===CAP.code) OFPV=r.ok?{contas:r.contas}:{err:r.code}; }
+  catch(e){ if(tk===CAP.code) OFPV={err:String(e&&e.message||e)}; } finally{ ofpLoading=false; render(); } }
+function ofProvasCard(){
+  if(isAdmin()||!CAP.gas||!CAP.code) return '';
+  const provas=S.stages.filter(st=>st.prova&&ehOrg(st,V.club)); if(!provas.length) return '';
+  const card=c=>`<div class="card" style="margin-top:14px"><h2>Oficiais das provas</h2>${c}</div>`;
+  if(OFPV===null){ loadOfp(); return card('<p class="mute">A carregar…</p>'); }
+  if(OFPV.err) return card(`<div class="msg err">${esc(RK_ERR[OFPV.err]||'Não foi possível ler os oficiais ('+OFPV.err+').')}</div><button class="ghost sm" data-act="rkofreload">Tentar outra vez</button>`);
+  const ordem=Object.keys(CARGOS);
+  return card(`<p class="note">Nas provas fora do campeonato é o clube organizador que nomeia os oficiais. Só aparecem as contas de oficial já validadas pela ARVS. O nomeado vê a prova da próxima vez que entrar.</p>
+   ${!OFPV.contas.length?'<p class="mute">Ainda não há contas de oficial.</p>':''}${provas.map(st=>{
+    const nom=OFPV.contas.filter(c=>c.noms[st.id]).sort((a,b)=>ordem.indexOf(a.noms[st.id])-ordem.indexOf(b.noms[st.id]));
+    return `<h3>${esc(st.name)} <span class="mute">· ${esc(st.dates||'datas a definir')}</span></h3>
+     ${nom.length?`<ul class="log">${nom.map(c=>`<li><b>${esc(c.nome)}</b> · ${esc(CARGOS[c.noms[st.id]]||c.noms[st.id])} <button class="sm ghost" data-act="rkofrm" data-st="${esc(st.id)}" data-id="${esc(c.id)}">Retirar</button></li>`).join('')}</ul>`:'<p class="mute">Ainda sem oficiais nomeados.</p>'}
+     ${OFPV.contas.length?`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f">Oficial<select id="ofp_u_${esc(st.id)}"><option value="">— escolher —</option>${OFPV.contas.map(c=>`<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('')}</select></label>
+     <label class="f">Cargo<select id="ofp_c_${esc(st.id)}"><option value="">— escolher —</option>${ordem.map(k=>`<option value="${k}">${esc(CARGOS[k])}</option>`).join('')}</select></label>
+     <button data-act="rkofadd" data-st="${esc(st.id)}">Nomear</button></div>`:''}`; }).join('')}`);
+}
+async function ofNomear(stId,id,cargo){
+  V.msg=['warn','A gravar…']; render();
+  try{ const r=JSON.parse(await gasCall('nomearOficial',CAP.code,{stage:stId,id,cargo}));
+    if(!r.ok) V.msg=['err',RK_ERR[r.code]||'Não foi possível gravar ('+r.code+').'];
+    else { OFPV={contas:r.contas}; V.msg=['ok',cargo?'Oficial nomeado.':'Nomeação retirada.']; }
+  }catch(e){ V.msg=['err','Não foi possível gravar: '+String(e&&e.message||e)]; }
+  render();
+}
+const RK_ERR={conta:'Essa conta de oficial já não existe. Recarregue a página.',cargo:'Escolha o oficial e o cargo.',denied:'Não tem permissão para esta alteração (ou a sessão expirou).',busy:'O servidor está ocupado. Tente outra vez.',nome:'Escreva o nome.',repetido:'Já existe um com esse nome.',
   descartes:'O 2.º descarte tem de começar depois do 1.º.',classes:'Acrescente pelo menos uma classe (botão «+ Acrescentar classe»).',regatas:'Já há regatas ou documentos: não é possível.',fn:'O servidor ainda não foi atualizado (falta «Implementar» a versão nova).'};
 async function rkEnviar(d,ok){
   if(!CAP.gas||!CAP.code){ V.msg=['err','Só disponível com sessão iniciada na página.']; render(); return false; }
@@ -2631,6 +2661,9 @@ async function rkAccao(a,t){
   if(a==='rkapagar'){ const r=rkLista().find(x=>x.id===id); if(!r) return; askConfirm(`Apagar o ranking «${r.nome}»? As etapas e os resultados ficam.`,()=>rkEnviar({op:'apagar',id},'Ranking apagado.')); return; }
   if(a==='rkregras'){ await rkEnviar({op:'regras',id,contagem:rkVal('rkc_'+id),de1:rkVal('rk1_'+id),de2:rkVal('rk2_'+id)},'Regras gravadas.'); return; }
   if(a==='rkdec'){ await rkEnviar({op:'decidir',id,stage:t.dataset.st,sim:!!t.dataset.sim}); return; }
+  if(a==='rkofreload'){ OFPV=null; render(); return; }
+  if(a==='rkofadd'){ const u=rkVal('ofp_u_'+t.dataset.st), c=rkVal('ofp_c_'+t.dataset.st); if(!u||!c){ V.msg=['err',RK_ERR.cargo]; render(); return; } await ofNomear(t.dataset.st,u,c); return; }
+  if(a==='rkofrm'){ await ofNomear(t.dataset.st,t.dataset.id,''); return; }
   if(a==='rkpcancel'){ V.rkp=novaVazia(); V.msg=null; render(); return; }
   if(a==='rkped'){ const st=stage(t.dataset.st); V.rkp=Object.assign(novaVazia(),{edit:st.id,name:st.name,dates:st.dates||'',code:st.code||'',club2:st.club2||'',classes:classesDe(st).map(c=>({name:c.name,epoca:!c.prova,base:c.prova?'':c.id,id:c.prova?c.id:''}))}); V.msg=null; render(); return; }
   if(a==='rkpdel'){ const st=stage(t.dataset.st); askConfirm(`Apagar a prova «${st.name}»? A lista própria de inscritos também é apagada.`,()=>rkEnviar({op:'apagarProva',stage:st.id},'Prova apagada.')); return; }
@@ -2690,7 +2723,7 @@ function gasCallT(ms,fn,...args){
       .catch(e=>{ throw e&&e.name==='AbortError'?Object.assign(new Error('tempo'),{code:'tempo'}):e; })
       .finally(()=>clearTimeout(lim)); };
   const p=GAS_FILA.then(run,run); GAS_FILA=p.catch(()=>{}); return p; }
-const GAS_LEITURAS=['atletasContactos','irLer','listarChegadas','minhaConta','listarAtletas','pedidosJuri','nascimentos','quadroJuri','pdfsAssinaturas','listarUtilizadores','docsEtapa'];
+const GAS_LEITURAS=['oficiaisProva','atletasContactos','irLer','listarChegadas','minhaConta','listarAtletas','pedidosJuri','nascimentos','quadroJuri','pdfsAssinaturas','listarUtilizadores','docsEtapa'];
 /* Sessão expirada (a cache do servidor esquece-a, ou foi publicada nova versão): uma resposta «denied» com sessão aberta é confirmada no servidor e, se a sessão já não existe, termina-se e pede-se novo login */
 let SESS_CHK=false;
 function gasCall(fn,...args){ const p=gasCall0(fn,...args);
@@ -3277,7 +3310,7 @@ document.addEventListener('click', async ev=>{
   if(a==='reabrirepoca'){ if(isAdmin()) await pedirReabrir(); return; }
   if(a==='antinscrever'||a==='anttransf'){ await antAccao(a); return; }
   if(a==='saveadmin'){ readCal(); await save('Calendário atualizado'); return; }
-  if(/^rk(cls|criar|editar|apagar|regras|dec|ped|pdel|pcancel|prm|padd|pgravar)$/.test(a)){ await rkAccao(a,t); return; }
+  if(/^rk(cls|criar|editar|apagar|regras|dec|ped|pdel|pcancel|prm|padd|pgravar|ofreload|ofadd|ofrm)$/.test(a)){ await rkAccao(a,t); return; }
   if(['provacls','delstage','nvadd','nvrm','nvsave','nvcancel'].includes(a)){ if(isAdmin()) await nvAccao(a,t); return; }
   if(a==='restore'){ const d=readDraft(); if(d?.race){ openEditor(d.race); V.sec=isAdmin()?'cr_chegadas':'chegadas'; V.stage=d.race.stage; V.cls=d.race.cls; } render(); return; }
   if(a==='dropdraft'){ clearDraft(); render(); return; }
