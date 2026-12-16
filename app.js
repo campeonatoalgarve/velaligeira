@@ -1523,7 +1523,7 @@ function nextStage(){ const L=etapas(), i=L.findIndex(st=>!stageStarted(st)); if
 const abertas = () => [nextStage(), ...S.stages.filter(st=>st.prova&&!stageStarted(st))].filter(Boolean);
 const slStage = () => { const L=abertas(); return L.find(x=>x.id===V.slStage)||L[0]||null; };
 const isOut = (stId,eid) => !!((S.out||{})[stId]||{})[eid] || foraIdade(stId,eid);
-const stageList = (stId,clsId) => S.entries[clsId].filter(e=>!isOut(stId,e.id));
+const stageList = (stId,clsId) => (S.entries[clsId]||[]).filter(e=>!isOut(stId,e.id));
 const sailAt = (e,stId) => (stId&&e.sailHist&&e.sailHist[stId])||e.sail;
 const sailNum = x => { const m=String(x||'').match(/\d+/); return m?+m[0]:Infinity; };
 const bySailClub = (a,b) => String(a.club).localeCompare(String(b.club))||(sailNum(a.sail)-sailNum(b.sail))||String(a.sail).localeCompare(String(b.sail))||String(a.name).localeCompare(String(b.name));
