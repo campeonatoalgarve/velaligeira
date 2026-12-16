@@ -554,6 +554,13 @@ function trPorPed(f,TA){ let por=f._por||'';
   if((por.startsWith('a:')||por==='tr')&&!f._emailSet){ if(CU.d&&CU.d.ok){ f._emailSet=1; if(!f.email&&CU.d.email) f.email=CU.d.email; if(!f.tel&&CU.d.tel) f.tel=CU.d.tel; }
     else if(!CU.d&&!CU.busy){ CU.busy=true; gasCall('contaU',CAP.code||'').then(t=>{ CU.d=JSON.parse(t); }).catch(e=>{ CU.d={ok:false}; }).finally(()=>{ CU.busy=false; render(); }); } }
   return por; }
+/* Barcos protestados / envolvidos: uma linha por barco, com classe (por predefinição a de quem pede) */
+const pedLinhas=f=>(f.barcos&&f.barcos.length)?f.barcos:[{sail:'',cls:''}];
+function barcosHtml(f,px,C,rot){ const L=pedLinhas(f);
+  return `<div class="fld" style="grid-column:1/-1"><span>${rot}</span>${L.map((b,i)=>`<div class="row" style="margin-bottom:6px;align-items:center"><input data-${px}b="${i}" data-k="sail" value="${esc(b.sail||'')}" maxlength="12" placeholder="n.º de vela" aria-label="Vela do barco ${i+1}" style="width:10em;flex:0 0 auto"><select data-${px}b="${i}" data-k="cls" aria-label="Classe do barco ${i+1}" style="width:auto;flex:0 0 auto">${f.cls?'':'<option value="">Classe de quem pede</option>'}${C.map(c=>`<option value="${c.id}" ${(b.cls||f.cls)===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>${L.length>1?`<button type="button" class="sm ghost" data-act="barco-" data-px="${px}" data-i="${i}" aria-label="Tirar o barco ${i+1}">Tirar</button>`:''}</div>`).join('')}<div class="row"><button type="button" class="sm ghost" data-act="barco+" data-px="${px}">+ outro barco</button></div></div>`; }
+/* Para o servidor: «contra» continua a ser o texto com as velas; «contraCls» leva a classe de cada uma, pela mesma ordem */
+function barcosEnvio(f){ const L=(f.barcos||[]).map(b=>({sail:String(b.sail||'').replace(/[\s,;\/+]+/g,''),cls:b.cls||f.cls||''})).filter(b=>b.sail); delete f.barcos;
+  if(L.length){ f.contra=L.map(b=>b.sail).join(', '); f.contraCls=L.map(b=>b.cls); } else { delete f.contra; delete f.contraCls; } return f; }
 function formPedido(st){ if(JURI.sent&&JURI.rec) return confPedido(); if(isAthlete()&&!minhasEnts().length) return '<div class="msg warn" style="margin-top:14px">A sua conta de atleta ainda não está ativa, por isso não pode entregar pedidos com ela. Veja «A minha conta».</div>';
   const f=JURI.form, v=k=>esc(f[k]||''), TA=isCoach()?trAtletasPed(st):null, por=TA?trPorPed(f,TA):'', PA=por.startsWith('a:')?TA.find(x=>trPorId(x)===por):null;
   const eu=TA?'':temAtleta()?(f._eu||'1'):'', A=(isAthlete()||eu==='1'||por==='eu')?atlPrefill(f):null, C=A||(PA?[PA.c]:classesDe(st)), g=f.tipo?pedGrupo(f.tipo):'', ro=(A||PA)?' readonly':'';
@@ -587,8 +594,8 @@ function formPedido(st){ if(JURI.sent&&JURI.rec) return confPedido(); if(isAthle
     ${g==='d'||g==='n'||semAtl?'':`${euTr?'':inp('resp','Treinador ou encarregado de educação'+(A?'':' *'),'maxlength="80"')}${inp('tel',euTr?'O seu telefone':'Telefone do responsável','maxlength="30" inputmode="tel"')}
     ${inp('email',euTr?'O seu email':'Email do responsável','maxlength="80" type="email"')}`}
     ${g==='r'?inp('pontos','Classificação publicada (lugar ou pontos)','maxlength="40"'):''}
-    ${g==='p'?inp('contra','Velas dos barcos envolvidos','maxlength="80" placeholder="ex.: 2805"'):''}
-    ${g==='a'||!g?`${inp('contra','Velas protestadas / envolvidas','maxlength="80" placeholder="ex.: 2805, 2731"')}
+    ${g==='p'?barcosHtml(f,'pf',classesDe(st),'Barcos envolvidos (vela e classe)'):''}
+    ${g==='a'||!g?`${barcosHtml(f,'pf',classesDe(st),'Barcos protestados / envolvidos (vela e classe)')}
     ${inp('quando','Quando (hora, perna, marca)','maxlength="200"')}${inp('onde','Onde (local no campo)','maxlength="200"')}
     ${inp('regras','Regras que acha que foram infringidas','maxlength="300" placeholder="ex.: 10, 31"')}${inp('avisou','Como avisou o protestado (grito «Protesto», bandeira…)','maxlength="200"')}`:''}
    </div>
@@ -606,7 +613,7 @@ function formPedido(st){ if(JURI.sent&&JURI.rec) return confPedido(); if(isAthle
    <p class="note">* obrigatório. ${g==='d'||g==='n'?'':euTr?'Indique o seu telefone ou email. ':'Indique telefone ou email do responsável. '}${euTr?'Pergunta em seu nome, com a sua conta de treinador.':PA?(f.nasc?'Os dados do atleta vêm da inscrição.':'Falta a data de nascimento deste atleta na inscrição: escreva-a para confirmar.'):A?'Entregue com a sua conta de atleta: não precisa da data de nascimento.':'A data de nascimento do atleta serve só para confirmar que é ele (ou o seu responsável) a entregar: é comparada com a inscrição e não fica guardada no pedido.'}</p>
    ${JURI.ferr?`<div class="msg err">${esc(JURI.ferr)}</div>`:''}<div class="row"><button class="pri" data-act="pedenviar" ${JURI.sending?'disabled':''}>${JURI.sending?'A entregar…':'Entregar'}</button></div></div>`; }
 const PED_ERR={denied:'Sem permissão ou sessão expirada. Saia e entre de novo.',antes:'Ainda não se aceitam pedidos para esta etapa: só a partir do 1.º dia de regatas.',terminada:'A etapa já está confirmada: só se aceitam pedidos de reparação e de reabertura.',conta:'Essa vela não é sua: escolha a sua classe.',etapa:'Etapa inválida.',classe:'Escolha a classe.',tipo:'Escolha o tipo de pedido.',vela:'A vela não está inscrita nessa classe. Confirme a vela e a classe.',licenca:'A licença não corresponde a essa vela.',campos:'Faltam campos obrigatórios (nome, responsável, telefone ou email, e a descrição com pelo menos 10 caracteres).',limite:'Limite de pedidos do dia atingido. Fale com a Comissão de Protestos no secretariado.',dest:'Escolha a quem é dirigida a pergunta.',regata:'Indique a regata.',pen:'Escolha a penalização que cumpriu.',anexos:'As fotografias são demasiado grandes ou não são imagens.',nasc:'Indique a data de nascimento do atleta.',nascerr:'Os dados não coincidem com a inscrição. Confirme a vela, a classe e a data de nascimento do atleta.',equip:'Escolha o equipamento a substituir e o motivo.',motivo:'Escolha o motivo da desistência.',jaexiste:'Já há um aviso de desistência deste barco para essa regata.',dia:'Indique o dia em que não sai para a água.',tripulante:'Indique o tripulante que sai e o que entra.',jaexisten:'Já há uma declaração deste barco para esse dia.'};
-async function enviarPedido(){ const f=Object.assign({},JURI.form,{stage:V.stage}); delete f._acls;
+async function enviarPedido(){ const f=barcosEnvio(Object.assign({},JURI.form,{stage:V.stage})); delete f._acls;
   if(isCoach()){ const por=f._por||''; ['_por','_pset','_emailSet'].forEach(k=>delete f[k]); if(por==='tr'){ f.porTreinador=1; f.tok=CAP.code; ['sail','ld','nome','nasc'].forEach(k=>delete f[k]); } else if(!por){ JURI.ferr='Escolha de quem é o pedido.'; render(); return; } } if(isAthlete()||(temAtleta()&&f._eu!=='0')) f.tok=CAP.code; delete f._eu; if(pedGrupo(f.tipo||'')==='n') f.quando=f.dia||hojeISO(); delete f.dia; if((JURI.anexos||[]).length&&['a','r','e'].includes(pedGrupo(f.tipo||''))) f.anexos=JURI.anexos; JURI.sending=true; JURI.sent=null; JURI.rec=null; JURI.ferr=null; V.msg=null; render();
   try{ const r=JSON.parse(await gasCall('entregarPedido',f));
     if(r.ok){ const g=pedGrupo(f.tipo); JURI.rec={n:r.n,at:new Date().toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'short'}),tipo:PED_TIPO[f.tipo]||f.tipo||'Pedido',etapa:(S.stages.find(x=>x.id===V.stage)||{}).name||'',vela:f.sail||'',cls:(cls(f.cls)||{}).name||'',conta:!!f.tok}; JURI.form={}; JURI.anexos=[]; V.pedForm=false; JURI.sent=g==='n'?`Declaração entregue: n.º ${r.n}. A comissão de regatas fica informada de que o barco não sai para a água.`:g==='s'?`Pedido de substituição de tripulante entregue: n.º ${r.n}. Só pode substituir depois de a comissão de regatas aprovar; a resposta aparece no Quadro Oficial de Avisos.`:g==='d'?`Aviso de desistência entregue: n.º ${r.n}. Lembre-se de avisar a comissão de regatas. O estado aparece no Quadro Oficial de Avisos.`:g==='e'?`Pedido de substituição de equipamento entregue: n.º ${r.n}. A comissão de regatas vai analisar; a resposta aparece no Quadro Oficial de Avisos.`:g==='p'?`Declaração entregue: n.º ${r.n}. Fica registada para a Comissão de Protestos e a Comissão de Regatas.`:g==='q'?`Pergunta entregue: n.º ${r.n}. A resposta aparece neste quadro se for publicada; se não, a organização contacta o responsável.`:g==='r'?`Pedido de revisão entregue: n.º ${r.n}. A comissão de regatas vai verificar; o estado aparece neste quadro.`:`Pedido entregue: n.º ${r.n}${r.fora?' (fora do prazo; a Comissão de Protestos decide se o aceita)':''}. Guarde este número. A audiência aparece neste quadro.`; JURI.q=null; JURI.full=null; }
@@ -680,10 +687,10 @@ function formOficial(st){ const f=JURI.of||{}, v=k=>esc(f[k]||''), por=pedPorDe(
    <label class="fld"><span>Feito por *</span><select data-po="por">${por.length>1?'<option value="">—</option>':''}${por.map(k=>`<option value="${k}" ${(JURI.of||{}).por===k?'selected':''}>${PED_POR[k]}</option>`).join('')}</select></label>
    <label class="fld"><span>Tipo *</span><select data-po="tipo"><option value="">—</option>${['protesto','reparacao','reabertura'].map(k=>`<option value="${k}" ${f.tipo===k?'selected':''}>${PED_TIPO[k]}</option>`).join('')}</select></label>
    <label class="fld"><span>Classe *</span><select data-po="cls"><option value="">—</option>${classesDe(st).map(c=>`<option value="${c.id}" ${f.cls===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
-   ${inp('race','Regata (ex.: R3)','maxlength="20"')}${inp('contra','Velas protestadas / a considerar','maxlength="80" placeholder="ex.: 2805, 2731"')}${inp('regras','Regras','maxlength="300"')}${inp('quando','Quando / onde','maxlength="200"')}</div>
+   ${inp('race','Regata (ex.: R3)','maxlength="20"')}${barcosHtml(f,'po',classesDe(st),'Barcos protestados / a considerar (vela e classe)')}${inp('regras','Regras','maxlength="300"')}${inp('quando','Quando / onde','maxlength="200"')}</div>
    <label class="fld"><span>Descrição *</span><textarea data-po="desc" rows="4" maxlength="4000">${v('desc')}</textarea></label>
    ${JURI.oferr?`<div class="msg err">${esc(JURI.oferr)}</div>`:''}<div class="row"><button class="pri" data-act="pedofenviar">Registar pedido</button><button class="ghost" data-act="pedof">Cancelar</button></div></div>`; }
-async function enviarOficial(){ const f=Object.assign({},JURI.of||{},{stage:V.stage}); JURI.oferr=null;
+async function enviarOficial(){ const f=barcosEnvio(Object.assign({},JURI.of||{},{stage:V.stage})); JURI.oferr=null;
   try{ const r=JSON.parse(await gasCall('pedidoOficial',CAP.code||'',f));
     if(r.ok){ JURI.of={}; V.pedOf=false; JURI.full=null; JURI.q=null; V.msg=['ok',`Pedido registado: n.º ${r.n}.`+(r.aviso?` Publicado no Quadro de avisos: «${r.aviso}» (regra 60.3(b)).`:'')]; if(r.aviso) recarregarEstado().then(render).catch(()=>{}); }
     else JURI.oferr=r.code==='denied'?'Sem permissão para registar pedidos desta comissão nesta etapa.':r.code==='campos'?'Preencha «Feito por», tipo, classe e a descrição (pelo menos 10 caracteres).':'Não foi possível registar ('+r.code+').'; }
@@ -776,7 +783,8 @@ const aplEnt=(p,x)=>(S.entries[aplCls(p,x)]||[]).find(e=>e.id===x.e);
 function pqBarcos(p){ const fam=familia(p.cls), outras=clsEtapa(p).filter(c=>!fam.includes(c));
   const acha=(v,papel)=>{ const em=C=>C.flatMap(c=>(S.entries[c]||[]).filter(e=>pedVela(e.sail)===pedVela(v)).slice(0,1).map(e=>({e,c,papel})));
     const f=em(fam).slice(0,1); if(f.length) return f; const o=em(outras); return o.map(x=>Object.assign(x,{duvida:o.length>1})); };
-  const L=(p.contra||[]).flatMap(x=>acha(x.sail,'protestado'));
+  const exato=x=>{ const e=x.cls&&(S.entries[x.cls]||[]).find(e=>pedVela(e.sail)===pedVela(x.sail)); return e?[{e,c:x.cls,papel:'protestado'}]:null; };
+  const L=(p.contra||[]).flatMap(x=>exato(x)||acha(x.sail,'protestado'));
   if(p.de&&p.de.sail) L.push(...acha(p.de.sail,'quem pede'));
   return L.filter((x,i)=>L.findIndex(y=>y.c===x.c&&y.e.id===x.e.id)===i); }
 function pqRegata(p,c){ const n=+(String(p.race||'').match(/\d+/)||[])[0]; if(!n) return '';
@@ -1237,13 +1245,15 @@ async function prazoGravar(){ const dia=($('#przDia')||{}).value||'', hora=(docu
   try{ const r=JSON.parse(await gasCall('gravarPrazo',CAP.code||'',V.stage,dia,hora,mapa)); if(r.ok){ V.przDia=dia; JURI.full.prazos=r.prazos; JURI.q=null; V.msg=['ok','Prazos gravados.']; } else V.msg=['err','Prazo não gravado ('+r.code+').']; }
   catch(e){ V.msg=['err','Prazo não gravado: '+String(e&&e.message||e)]; } render(); }
 document.addEventListener('input', ev=>{ const t=ev.target;
+  if(t.dataset&&(t.dataset.pfb||t.dataset.pob)){ const of_=!!t.dataset.pob, f=of_?(JURI.of=JURI.of||{}):JURI.form, i=+(of_?t.dataset.pob:t.dataset.pfb);
+    f.barcos=pedLinhas(f).map(b=>({...b})); f.barcos[i][t.dataset.k]=t.value; return; }
   if(t.dataset&&t.dataset.pf){ JURI.form[t.dataset.pf]=t.value; if(t.dataset.pf==='_eu'){ ['cls','sail','ld','nome','_acls'].forEach(k=>delete JURI.form[k]); }
     if(t.dataset.pf==='tipo'||t.dataset.pf==='cls'||t.dataset.pf==='_eu'||t.dataset.pf==='_por') render(); return; }
   if(t.dataset&&t.dataset.ed&&V.editor){ V.editor[t.dataset.ed]=t.value; return; }
   if(t.dataset&&t.dataset.sinf){ SIN.f=SIN.f||{}; if(t.dataset.sinf==='cod'){ SIN.f={cod:t.value,cls:(SIN.f||{}).cls}; SIN.q=null; SIN.open=true; render(); } else if(t.dataset.sinf==='n'){ SIN.f={cod:'AP sobre nº',n:t.value,cls:(SIN.f||{}).cls}; SIN.q=null; SIN.open=true; render(); } else SIN.f.text=t.value; return; }
   if(t.dataset&&t.dataset.docf){ JURI.docf=JURI.docf||{}; JURI.docf[t.dataset.docf]=t.value; return; }
   if(t.dataset&&t.dataset.otw){ JURI.otwf=JURI.otwf||{}; const k=t.dataset.otw; JURI.otwf[k]=t.value; if(k==='cumpriu'||k==='sail'){ delete JURI.otwf.code; const c=document.querySelector('[data-otw="code"]'); if(c) c.value=otwSugere(otwNOrd(JURI.otwf),JURI.otwf.cumpriu); } return; }
-  if(t.dataset&&t.dataset.po){ JURI.of=JURI.of||{}; JURI.of[t.dataset.po]=t.value; return; }
+  if(t.dataset&&t.dataset.po){ JURI.of=JURI.of||{}; JURI.of[t.dataset.po]=t.value; if(t.dataset.po==='cls') render(); return; }
   if(t.dataset&&(t.dataset.cf==='velas'||t.dataset.cf==='texto')){ JURI.cf[t.dataset.cf]=t.value; return; }
   if(t.dataset&&t.dataset.ped){ const id=t.dataset.ped; (JURI.edit[id]=JURI.edit[id]||{})[t.dataset.f]=t.value; rascAgendar(id); } });
 function cartaoEtapa(s){ return `<a class="stage" href="#etapas" data-gostage="${s.id}"><b>${pontua(s)?nEtapa(s)+'. ':''}${esc(s.name)}</b>
@@ -3252,6 +3262,8 @@ document.addEventListener('click', async ev=>{
   if(a==='sairrasc'){ closeDlg(); guardarRascunho(); await terminarSessao(); return; }
   if(a==='pedform'){ V.pedForm=!V.pedForm; JURI.sent=null; JURI.rec=null; JURI.ferr=null; render(); return; }
   if(a==='pedof'){ V.pedOf=!V.pedOf; JURI.oferr=null; render(); return; }
+  if(a==='barco+'||a==='barco-'){ const f=t.dataset.px==='po'?(JURI.of=JURI.of||{}):JURI.form; f.barcos=pedLinhas(f).map(b=>({...b}));
+    if(a==='barco+') f.barcos.push({sail:'',cls:''}); else f.barcos.splice(+t.dataset.i,1); render(); return; }
   if(a==='pedofenviar'){ await enviarOficial(); return; }
   if(a==='anexoslimpar'){ JURI.anexos=[]; render(); return; }
   if(a==='quadroreload'){ JURI.q=null; render(); return; }
