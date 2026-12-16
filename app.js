@@ -190,9 +190,9 @@ function drawAlgarveMap(box,S,M){
   const mun=Object.entries(M.mun).map(([n,d])=>`<path d="${d}"/>`).join('');
   const labs=narrow?'':Object.entries(M.lab).map(([n,p])=>{const q=MUN_LAB[n]||p, L=MUN_NAME[n].split('|');
     return `<text x="${q[0]}" y="${q[1]-(L.length-1)*7}" text-anchor="middle">${L.map((t,i)=>`<tspan x="${q[0]}" dy="${i?14:0}">${e(t)}</tspan>`).join('')}</text>`;}).join('');
-  /* cruzeiros: sem nomes no mapa; cada clube organizador (o 2.º não conta) leva o número de todas as suas etapas */
+  /* cruzeiros: sem nomes no mapa; cada clube organizador (o 2.º não conta) leva o número de todas as suas etapas; o nome aparece ao passar o rato */
   const cru=MOD==='cru', doClube={}; (S.stages||[]).filter(s=>!s.prova).forEach((s,i)=>{ if(s.club)(doClube[s.club]=doClube[s.club]||[]).push({s,i}); });
-  const stageOf={}; Object.keys(doClube).forEach(c=>stageOf[c]=doClube[c][0]); let nums='';
+  const stageOf={}; Object.keys(doClube).forEach(c=>stageOf[c]=doClube[c][0]); let nums='', tips='', tipCss='';
   const R=Math.min(30,Math.max(24,13/k)), r2=Math.min(24,Math.max(20,11/k)), fs=Math.max(15,11/k);
   let marks='';
   Object.entries(M.clubs).forEach(([club,[x,y]],j)=>{
@@ -205,12 +205,14 @@ function drawAlgarveMap(box,S,M){
     if(st){ const s=st.s, t=status(s), fill=t==='conf'?'#ffffff':t==='prov'?'#f4c20d':'#0a4a6e', tf=fill==='#0a4a6e'?'#fff':'#0a4a6e', br=r*.42, bx=cx+r*.74, by=cy-r*.74;
       badge=`<circle cx="${bx}" cy="${by}" r="${br}" fill="${fill}" stroke="#fff" stroke-width="1.5"/><text x="${bx}" y="${by+br*.42}" text-anchor="middle" font-size="${br*1.2}" font-weight="700" fill="${tf}" font-family="${F}">${st.i+1}</text>`;
       const ex=cx>900, rt=false; if(cru){ badge=''; const L=doClube[club]; L.forEach((o,k)=>{ const f=status(o.s), cor=f==='conf'?'#ffffff':f==='prov'?'#f4c20d':'#0a4a6e', nx=bx+(k-(L.length-1)/2)*br*2.1-(L.length-1)*br*.4;
-        nums+=`<a href="#etapas" data-gostage="${o.s.id}" class="mapstage"><title>${e(o.s.name)}: ver classificações</title><circle cx="${nx}" cy="${by}" r="${br}" fill="${cor}" stroke="#fff" stroke-width="1.5"/><text x="${nx}" y="${by+br*.42}" text-anchor="middle" font-size="${br*1.2}" font-weight="700" fill="${cor==='#0a4a6e'?'#fff':'#0a4a6e'}" font-family="${F}">${o.i+1}</text></a>`; }); }
+        nums+=`<a href="#etapas" data-gostage="${o.s.id}" class="mapstage c${j}" aria-label="${e(o.s.name)}: ver classificações"><circle cx="${nx}" cy="${by}" r="${br}" fill="${cor}" stroke="#fff" stroke-width="1.5"/><text x="${nx}" y="${by+br*.42}" text-anchor="middle" font-size="${br*1.2}" font-weight="700" fill="${cor==='#0a4a6e'?'#fff':'#0a4a6e'}" font-family="${F}">${o.i+1}</text></a>`; }); }
       else if(!narrow) label=`<text x="${rt?cx+r+5:ex?cx+r:cx}" y="${rt?cy+fs*.35:cy+r+fs+2}" text-anchor="${rt?'start':ex?'end':'middle'}" stroke="#062f48" stroke-width="4" stroke-linejoin="round" paint-order="stroke" fill="#fff" font-family="${F}" font-weight="700" font-size="${fs}">${e(s.short||s.name)}</text>`; }
     const body=`      <clipPath id="mc${j}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath><circle cx="${cx}" cy="${cy}" r="${r+2.2}" fill="#062f48" fill-opacity=".55"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff"/>
       ${img}
       <circle class="ring" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#fff" stroke-width="${st?2.5:2}"/>${badge}${label}`;
-    marks+=st?`<a href="#etapas" data-gostage="${st.s.id}" class="mapstage"><title>${e(st.s.name)}: ver classificações</title>${body}</a>`
+    if(st&&cru){ tipCss+=`svg:has(.c${j}:hover) .t${j},svg:has(.c${j}:focus-visible) .t${j}{visibility:visible}`;
+      tips+=`<g class="tip t${j}" data-x="${cx}" data-y="${cy}" data-r="${r}"><rect rx="8" fill="#fff" stroke="#8c1d2c" stroke-width="1.5"/><text text-anchor="middle" fill="#0c1f2e" font-family="${F}" font-weight="700" font-size="${fs}">${doClube[club].map((o,k)=>`<tspan x="0" dy="${k?fs*1.25:0}">${o.i+1}. ${e(o.s.name)}</tspan>`).join('')}</text></g>`; }
+    marks+=st?`<a href="#etapas" data-gostage="${st.s.id}" class="mapstage c${j}"${cru?` aria-label="${e(st.s.name)}: ver classificações">`:`><title>${e(st.s.name)}: ver classificações</title>`}${body}</a>`
              :`<g opacity=".85"><title>${e((S.clubs||[]).find(z=>z.code===club)?.name||CLUB_NAME[club]||club)}</title>${body}</g>`;
   });
   /* etapas sem clube atribuído */
@@ -231,7 +233,12 @@ function drawAlgarveMap(box,S,M){
    <text x="22" y="${M.H-18}" fill="rgba(255,255,255,.55)" font-size="15" font-style="italic" font-family="Barlow,sans-serif">Oceano Atlântico</text>
    ${narrow?'':`<g transform="translate(${M.W-34},40)" fill="#fff"><path d="M0,-22 L9,8 L0,2 L-9,8 Z" fill-opacity=".9"/><text y="26" text-anchor="middle" font-family="${F}" font-weight="700" font-size="14">N</text></g>
    <g stroke="#fff" stroke-width="2" fill="#fff" font-family="${F}" font-size="12"><line x1="${sx}" y1="${sy}" x2="${sx+km}" y2="${sy}"/><line x1="${sx}" y1="${sy-5}" x2="${sx}" y2="${sy+1}"/><line x1="${sx+km}" y1="${sy-5}" x2="${sx+km}" y2="${sy+1}"/><text x="${sx}" y="${sy-8}" stroke="none" text-anchor="middle">0</text><text x="${sx+km}" y="${sy-8}" stroke="none" text-anchor="middle">10 km</text></g>`}
-   ${marks}${nums}</svg>`;
+   ${marks}${nums}${tips?`<style>.tip{visibility:hidden;pointer-events:none}${tipCss}</style>${tips}`:''}</svg>`;
+  /* caixas com os nomes: medidas depois de desenhadas, por cima do clube e sem sair do mapa */
+  box.querySelectorAll('.tip').forEach(g=>{ const t=g.querySelector('text'), b=t.getBBox(), w=b.width+22, h=b.height+12, d=g.dataset;
+    const x=Math.min(M.W-w-6,Math.max(6,+d.x-w/2)); let y=+d.y-(+d.r)*1.5-h-4; if(y<6) y=+d.y+(+d.r)+8;
+    const q=g.querySelector('rect'); q.setAttribute('x',x); q.setAttribute('y',y); q.setAttribute('width',w); q.setAttribute('height',h);
+    t.setAttribute('transform',`translate(${x+w/2},${y+6-b.y})`); });
 }
 function drawCoast(){ drawAlgarveMap(document.getElementById('coast'),S,MAP); }
 const coastRO = new ResizeObserver(()=>drawCoast());
