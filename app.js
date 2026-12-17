@@ -9,6 +9,8 @@ let BASE_TXT=JSON.stringify(S);
    documentos e sinais seguem a etapa e, sem etapa (gerais), o seu próprio «mod». */
 const MOD = (window.GAS&&GAS.mod)==='cru'?'cru':'lig';
 const modDe = x => x&&x.mod==='cru'?'cru':'lig';
+/* Chaves do navegador (rascunhos, vista, posição): nos cruzeiros levam «_cru», para não se misturarem com as da vela ligeira (que não mudam). */
+const SK = k => MOD==='cru'?k+'_cru':k;
 const NOME_CAMP = MOD==='cru'?'Campeonato do Algarve de Vela de Cruzeiro':'Campeonato do Algarve de Vela Ligeira';
 const CLS_ORC='cru-orc';
 /* Funções só dos cruzeiros (cruzeiros.js, carregado só por essa página); ligadas mais abaixo, antes de desenhar a página. */
@@ -37,6 +39,18 @@ function juntarMod(T){
     ['stages','classes','rankings'].forEach(k=>(T[k]||[]).forEach(marca)); ['notices','docs'].forEach(k=>(T[k]||[]).forEach(x=>{ if(x&&!x.stage) marca(x); })); }
   if('__season' in OUTRA){ T.seasonCru=T.season; T.season=OUTRA.__season; }
   if('__rules' in OUTRA){ T.rulesCru=T.rules; T.rules=OUTRA.__rules; }
+  /* Segunda defesa: o que esta página envia leva só o que é desta modalidade; o da outra vem sempre de OUTRA (como chegou do servidor). */
+  const stM={}, clM={[CLS_ORC]:'cru'};
+  [T.stages,OUTRA.stages].forEach(L=>(L||[]).forEach(x=>{ if(x&&x.id!=null&&!(x.id in stM)) stM[x.id]=modDe(x); }));
+  [T.classes,OUTRA.classes].forEach(L=>(L||[]).forEach(x=>{ if(x&&x.id!=null&&!(x.id in clM)) clM[x.id]=modDe(x); }));
+  const daSt=id=>(stM[id]||'lig')===MOD, daCl=id=>(clM[id]||'lig')===MOD, daItem=x=>x&&x.stage&&stM[x.stage]?stM[x.stage]===MOD:modDe(x)===MOD;
+  let tirados=0;
+  const arr=(k,f)=>{ if(!Array.isArray(T[k])) return; const n=T[k].length; T[k]=T[k].filter(f); tirados+=n-T[k].length; };
+  const obj=(k,f)=>{ const v=T[k]; if(!v||typeof v!=='object'||Array.isArray(v)) return; Object.keys(v).forEach(id=>{ if(!f(id)){ delete v[id]; tirados++; } }); };
+  ['stages','classes','rankings'].forEach(k=>arr(k,x=>modDe(x)===MOD));
+  arr('races',r=>daSt(r&&r.stage)); ['notices','docs','sinais'].forEach(k=>arr(k,daItem));
+  obj('entries',daCl); obj('present',daSt); obj('out',daSt);
+  if(tirados&&window.console) console.warn('juntarMod: '+tirados+' elemento(s) da outra modalidade não foram enviados');
   Object.keys(OUTRA).forEach(k=>{ if(k==='__season'||k==='__rules') return; const b=OUTRA[k]; if(Array.isArray(b)) T[k]=(Array.isArray(T[k])?T[k]:[]).concat(b); else T[k]=Object.assign({},b,(T[k]&&typeof T[k]==='object')?T[k]:{}); });
   return T; }
 let OUTRA=partirMod(S);
@@ -2349,7 +2363,7 @@ async function pedirReabrir(){
   askConfirm(`Reabrir a época ${S.fechada}? Perde-se o que foi feito na época ${S.season}: ${feitoNaEpoca()}.`, async ()=>{
     V.msg=['warn','A reabrir… não feche a página.']; render();
     try{
-      const r=JSON.parse(await gasCall('reabrirEpoca',CAP.code||'',S.rev||0));
+      const r=JSON.parse(await gasCall('reabrirEpoca',CAP.code||'',S.rev||0,MOD));
       if(!r.ok) return erro(FECHO_ERR[r.code]||'Não foi possível reabrir ('+r.code+').');
       delete S.history; HIST.p=null; IR.m={}; await recarregarEstado();
       V.fecho=null; V.ant=null; V.slStage=null; V.stage=(S.stages[0]||{}).id; V.hseason=0; V.hcls=null;
@@ -2373,7 +2387,7 @@ async function pedirFecho(){
     V.msg=['warn','A fechar a época… não feche a página.']; render();
     try{
       await recarregarEstado();
-      const d={rev:S.rev||0, nova:F.nova, historico:historicoDaEpoca(Object.keys(F.provas).filter(k=>F.provas[k]), rkDoFecho().filter(r=>F.rks[r.id]!==false).map(r=>r.id)), etapas:et.map(st=>({de:st.id, dates:F.et[st.id].dates}))};
+      const d={rev:S.rev||0, mod:MOD, nova:F.nova, historico:historicoDaEpoca(Object.keys(F.provas).filter(k=>F.provas[k]), rkDoFecho().filter(r=>F.rks[r.id]!==false).map(r=>r.id)), etapas:et.map(st=>({de:st.id, dates:F.et[st.id].dates}))};
       const r=JSON.parse(await gasCall('fecharEpoca',CAP.code||'',d));
       if(!r.ok) return erro(FECHO_ERR[r.code]||'Não foi possível fechar a época ('+r.code+').');
       delete S.history; HIST.p=null; IR.m={}; await recarregarEstado();
@@ -2799,9 +2813,9 @@ document.addEventListener('change', ev=>{ const t=ev.target; if(!t||!t.dataset) 
   if(t.dataset.rkinc) rkEnviar({op:'incluir',id:t.dataset.rkinc,stage:t.dataset.st,on:t.checked}); });
 
 /* ---------- rascunho (sobrevive ao recarregamento) ---------- */
-function stash(obj){ try{ sessionStorage.setItem('ca_draft', JSON.stringify(obj)); }catch(e){} }
-function readDraft(){ try{ return JSON.parse(sessionStorage.getItem('ca_draft')||'null'); }catch(e){ return null; } }
-function clearDraft(){ try{ sessionStorage.removeItem('ca_draft'); }catch(e){} }
+function stash(obj){ try{ sessionStorage.setItem(SK('ca_draft'), JSON.stringify(obj)); }catch(e){} }
+function readDraft(){ try{ return JSON.parse(sessionStorage.getItem(SK('ca_draft'))||'null'); }catch(e){ return null; } }
+function clearDraft(){ try{ sessionStorage.removeItem(SK('ca_draft')); }catch(e){} }
 /* Trabalho por gravar ao terminar a sessão.
    - Regata a meio (rascunho): pode ficar guardada neste dispositivo, só para o mesmo utilizador; volta quando ele entrar outra vez.
    - Alterações em tabelas (inscritos, presenças, utilizadores…): avisa para gravar antes de sair. */
@@ -2811,12 +2825,12 @@ document.addEventListener('change', ev=>{ if(ev.target&&ev.target.id==='usrclube
 document.addEventListener('input', ev=>{ const t=ev.target; if(CAP.code&&t.closest&&t.closest('#root')&&(t.dataset.ent||t.dataset.pres||t.dataset.reg||t.dataset.usr||t.dataset.atl||t.dataset.atlin)) DIRTY=true; });
 window.addEventListener('beforeunload', ev=>{ if(!LEAVING&&CAP.code&&(DIRTY||V.editor?.lines?.length)){ ev.preventDefault(); ev.returnValue=''; } });
 function draftPendente(){ const d=readDraft(); if(!d||!d.race) return null; const r=S.races.find(x=>x.id===d.race.id); return r&&r.at===d.race.at?null:d; }
-const rascKey = () => CAP.user?'ca_rasc_'+CAP.user:'';
+const rascKey = () => CAP.user?SK('ca_rasc_'+CAP.user):'';
 function guardarRascunho(){ const d=draftPendente(), k=rascKey(); if(!d||!k) return; try{ d.savedAt=nowTxt(); localStorage.setItem(k,JSON.stringify(d)); }catch(e){} }
-function trazerRascunho(){ const k=rascKey(); if(!k) return; try{ const t=localStorage.getItem(k); if(t){ sessionStorage.setItem('ca_draft',t); localStorage.removeItem(k); } }catch(e){} }
+function trazerRascunho(){ const k=rascKey(); if(!k) return; try{ const t=localStorage.getItem(k); if(t){ sessionStorage.setItem(SK('ca_draft'),t); localStorage.removeItem(k); } }catch(e){} }
 async function terminarSessao(){ try{ await rascFlushAll(); }catch(e){} const tk=CAP.code; if(tk){ try{ await Promise.race([gasCall('sair',tk), new Promise(r=>setTimeout(r,2500))]); }catch(e){} }
   NASC.m=null; CAP.code=''; CAP.me=null; CAP.user=''; V.role='public'; LEAVING=true;
-  sesApagar(); try{ ['ca_draft','ca_view'].forEach(k=>sessionStorage.removeItem(k)); }catch(e){}
+  sesApagar(); try{ [SK('ca_draft'),SK('ca_view')].forEach(k=>sessionStorage.removeItem(k)); }catch(e){}
   history.replaceState(null,'',location.pathname+'#inicio'); location.reload(); }
 function avisoSair(){ const d=draftPendente(); if(V.editor) stash({race:editorToRace(V.editor,true)}); const dd=draftPendente();
   const txt=dd?`Há uma regata por gravar (${esc(cls(dd.race.cls)?.name||'')} R${esc(dd.race.n)}). Pode guardá-la como rascunho neste dispositivo: volta a aparecer quando ${esc(CAP.me||'este utilizador')} entrar outra vez. Mais ninguém a vê.`
@@ -2851,7 +2865,7 @@ let SESS_CHK=false;
 function gasCall(fn,...args){ const p=gasCall0(fn,...args);
   if(!window.GAS||!GAS.api||['sair','sessaoValida'].includes(fn)) return p;
   return p.then(t=>{ if(typeof t==='string'&&CAP.code&&!SESS_CHK&&t.indexOf('"denied"')>=0&&t.length<200){ SESS_CHK=true; const tk=CAP.code;
-      gasCallT(15000,'sessaoValida',tk).then(x=>{ const r=JSON.parse(x); if(r.ok&&r.valida===false&&CAP.code===tk){ sesApagar(); try{ ['ca_draft','ca_view'].forEach(k=>sessionStorage.removeItem(k)); }catch(e){} CAP.code=''; CAP.me=null; CAP.user=''; V.role='public'; alert('A sua sessão expirou. Entre outra vez.'); LEAVING=true; history.replaceState(null,'',location.pathname+'#inicio'); location.reload(); } }).catch(()=>{}).finally(()=>{ SESS_CHK=false; }); }
+      gasCallT(15000,'sessaoValida',tk).then(x=>{ const r=JSON.parse(x); if(r.ok&&r.valida===false&&CAP.code===tk){ sesApagar(); try{ [SK('ca_draft'),SK('ca_view')].forEach(k=>sessionStorage.removeItem(k)); }catch(e){} CAP.code=''; CAP.me=null; CAP.user=''; V.role='public'; alert('A sua sessão expirou. Entre outra vez.'); LEAVING=true; history.replaceState(null,'',location.pathname+'#inicio'); location.reload(); } }).catch(()=>{}).finally(()=>{ SESS_CHK=false; }); }
     return t; }); }
 function gasCall0(fn,...args){
   if(window.GAS&&GAS.api){
@@ -2894,7 +2908,7 @@ async function saveGas(){
   try{
     for(let tent=0; tent<4; tent++){
       const txt=JSON.stringify(juntarMod(JSON.parse(JSON.stringify(S,semPrivados))));
-      const r=JSON.parse(await gasCall('guardarEstado', txt, S.rev||0, CAP.code||''));
+      const r=JSON.parse(await gasCall('guardarEstado', txt, S.rev||0, CAP.code||'', MOD));
       if(r.ok){ S.rev=r.rev; DIRTY=false; BASE_TXT=JSON.stringify(Object.assign(JSON.parse(txt),{rev:r.rev})); V.msg=['ok','Gravado. Já está visível na página pública.']; if(r.otw){ await recarregarEstado(); V.msg=['ok','Gravado. As penalizações na água foram aplicadas a esta classificação.']; } render(); agendarPdfs(); return true; }
       if(r.code==='busy'){ await new Promise(ok=>setTimeout(ok,1500+tent*1500)); continue; }
       if(r.code==='idade'){ V.msg=['err',idadeMsg(r.nomes||[])]; render(); return false; }
@@ -2914,7 +2928,7 @@ async function save(logTxt){
   if(!CAP.artifact){ V.msg=['err','Gravar não está disponível nesta vista.']; render(); return false; }
   if(logTxt){ S.log=(S.log||[]).concat([{at:nowTxt(),txt:logTxt}]).slice(-40); }
   S.updated=new Date().toISOString();
-  try{ sessionStorage.setItem('ca_view',JSON.stringify({route:V.route,sec:V.sec,cls:V.cls,stage:V.stage})); }catch(e){}
+  try{ sessionStorage.setItem(SK('ca_view'),JSON.stringify({route:V.route,sec:V.sec,cls:V.cls,stage:V.stage})); }catch(e){}
   V.msg=['warn','A gravar…']; render();
   try{ await CAP.artifact.publish(buildDoc(juntarMod(JSON.parse(JSON.stringify(S))))); return true; }
   catch(e){
@@ -4044,7 +4058,7 @@ function render(){
       const h='<div class="msg '+V.msg[0]+'" role="status">'+esc(V.msg[1])+'</div>';
       if(sl) sl.innerHTML=h; else { const d=document.createElement('div'); d.className='nearmsg2'; d.innerHTML=h; ref.after(d); } } }
   const cz=document.getElementById('coast'); if(cz){ coastRO.disconnect(); coastRO.observe(cz); drawCoast(); }
-  try{ sessionStorage.setItem('ca_pos',JSON.stringify({stage:V.stage,cls:V.cls,cat:V.cat,etab:V.etab,etabStage:V.etabStage,sec:V.sec,rk:V.rk,hseason:V.hseason,hcls:V.hcls})); }catch(e){}
+  try{ sessionStorage.setItem(SK('ca_pos'),JSON.stringify({stage:V.stage,cls:V.cls,cat:V.cat,etab:V.etab,etabStage:V.etabStage,sec:V.sec,rk:V.rk,hseason:V.hseason,hcls:V.hcls})); }catch(e){}
 }
 function route(){ V.minha=!!V.minhaPend; V.minhaPend=false; const h=(location.hash||'#inicio').slice(1); if(h==='tv'||h.startsWith('tv-')){ V.route='tv'; V.tvStage=h.slice(3); TV.i=0; render(); return; }
   const m=h.match(/^(quadro|pedidos|resultados|sinais)-(.+)$/);
@@ -4052,17 +4066,17 @@ function route(){ V.minha=!!V.minhaPend; V.minhaPend=false; const h=(location.ha
   V.route=['inicio','ranking','etapas','historico','documentos','clubes'].includes(h)?h:'inicio'; render(); window.scrollTo(0,0); }
 window.addEventListener('hashchange', route);
 if(MOD==='cru'&&window.CRUZEIROS) CRU=window.CRUZEIROS({S,esc,fmt,stage,stageYear,etapas,racesOf,entriesWithResult,scoreSeries});
-let POS=null, CA_POS=null; try{ CA_POS=sessionStorage.getItem('ca_pos'); }catch(e){}
+let POS=null, CA_POS=null; try{ CA_POS=sessionStorage.getItem(SK('ca_pos')); }catch(e){}
 route();
 /* Atualizar a página (F5) mantém a etapa, o separador e a classe em que estava (só neste separador do navegador) */
 try{ const p=JSON.parse(CA_POS||'null'), h=(location.hash||'').slice(1);
-  if(p&&!sessionStorage.getItem('ca_view')){ const espec=/^(quadro|pedidos|resultados|sinais)-/.test(h);
+  if(p&&!sessionStorage.getItem(SK('ca_view'))){ const espec=/^(quadro|pedidos|resultados|sinais)-/.test(h);
     if(!espec&&p.stage&&S.stages.some(s=>s.id===p.stage)){ V.stage=p.stage; if(p.etab&&p.etabStage===p.stage){ V.etab=p.etab; V.etabStage=p.etabStage; } }
     if(p.cls&&S.classes.some(c=>c.id===p.cls)) V.cls=p.cls;
     if(typeof p.cat==='string') V.cat=p.cat;
     if(p.sec) V.sec=p.sec; if(p.stage) V.jIni=true; POS=p; if(p.rk) V.rk=p.rk; if(p.hseason!=null) V.hseason=p.hseason; if(p.hcls) V.hcls=p.hcls;
     render(); } }catch(e){}
-try{ const sv=JSON.parse(sessionStorage.getItem('ca_view')||'null'); if(sv){ sessionStorage.removeItem('ca_view'); Object.assign(V,{sec:sv.sec,cls:sv.cls,stage:sv.stage}); V.backTo=sv.route; } }catch(e){}
+try{ const sv=JSON.parse(sessionStorage.getItem(SK('ca_view'))||'null'); if(sv){ sessionStorage.removeItem(SK('ca_view')); Object.assign(V,{sec:sv.sec,cls:sv.cls,stage:sv.stage}); V.backTo=sv.route; } }catch(e){}
 /* Arranque com a cópia guardada no navegador (index.html): quando chegam os dados do servidor, troca-os e volta a desenhar.
    Se a pessoa estiver a escrever numa caixa, espera que saia dela para não perder o que escreveu. */
 if(window.DADOS_FRESCOS){ window.DADOS_FRESCOS.then(t=>{ const aplicar=()=>{ const a=document.activeElement; if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){ setTimeout(aplicar,1000); return; }
