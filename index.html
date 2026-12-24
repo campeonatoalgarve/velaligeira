@@ -171,7 +171,7 @@ window.GAS = { modo: 'publico', api: 'https://script.google.com/macros/s/AKfycbz
   function erro(msg) { document.getElementById('root').innerHTML = '<div class="loading">' + msg + '</div>'; }
   /* app.js começa a descarregar já, em paralelo com os dados */
   /* Versão do app.js: mudar a cada publicação (o navegador guarda o ficheiro e só o volta a descarregar quando muda). */
-  var VERSAO = '20261224c';
+  var VERSAO = '20261224d';
   var appUrl = 'app.js?v=' + VERSAO;
   window.APP_NOME = 'Vela Ligeira'; window.APP_VERSAO = VERSAO;
   var am = document.createElement('script'); am.src = 'app-movel.js?v=' + VERSAO; am.async = false; document.head.appendChild(am);   /* app instalável */
